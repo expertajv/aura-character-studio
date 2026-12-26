@@ -22,7 +22,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 #left .seg{flex-wrap:wrap;box-shadow:none;border:1px solid var(--line);background:var(--chip)}#left .seg button{padding:6px 11px;min-height:34px;font-size:13px}#motion{margin-top:6px}
 .stack{display:flex;flex-direction:column;gap:6px;align-items:stretch}.stack .ctl{box-shadow:none;border:1px solid var(--line);background:var(--chip)}.stack .ctl input[type=range]{flex:1;width:auto}.stack .ctl input[type=checkbox]{width:20px;height:20px}.stack .pill{box-shadow:none;border:1px solid var(--line);background:var(--chip)}
 .zoomctl{display:flex;align-items:center;gap:6px;padding:4px 8px}.zoomctl button{border:0;background:var(--chip);border-radius:8px;width:32px;height:32px;font-size:18px;line-height:1;padding:0}.zoomctl input{width:120px;accent-color:var(--acc)}
-#viewbar{position:absolute;top:12px;right:12px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#viewbar{position:absolute;top:12px;left:12px;display:flex;flex-direction:column;gap:6px;align-items:stretch;width:92px;max-height:calc(100% - 24px);overflow-y:auto;scrollbar-width:none;z-index:2}#viewbar .pill{min-height:32px;padding:6px 8px;font-size:12.5px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}#viewbar .zoomctl{flex-direction:column;padding:6px 4px;gap:4px}#viewbar .zoomctl button{width:30px;height:30px}#viewbar .zoomctl input{width:auto;height:110px;writing-mode:vertical-lr;direction:rtl;margin:0}
 #stage{position:relative;background:var(--stage);overflow:hidden;touch-action:none}
 #stage.placing #view{cursor:crosshair}
 #view{display:block;width:100%;height:100%}
@@ -316,7 +316,7 @@ body.fsmode{overflow:hidden}
     <div id="viewbar">
       <button class="pill" id="undo" disabled>Undo</button>
       <button class="pill" id="redo" disabled>Redo</button>
-      <div class="pill zoomctl" role="group" aria-label="Zoom"><button id="zoomout" aria-label="Zoom out">−</button><input type="range" id="zoomr" min="0" max="1" step="0.001" value="0.5" aria-label="Zoom"><button id="zoomin" aria-label="Zoom in">+</button></div>
+      <div class="pill zoomctl" role="group" aria-label="Zoom"><button id="zoomin" aria-label="Zoom in">+</button><input type="range" id="zoomr" min="0" max="1" step="0.001" value="0.5" aria-label="Zoom" aria-orientation="vertical"><button id="zoomout" aria-label="Zoom out">−</button></div>
       <button class="pill" id="capture" title="Save a picture of the view">Capture</button>
       <button class="pill" id="fullview" title="Frame her whole body (F)">Full view</button>
       <button class="pill" id="fullscreen" title="Full screen (Esc to leave)">Full screen</button>

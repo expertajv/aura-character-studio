@@ -2390,8 +2390,11 @@ function legIK(sd, dx, dy, dz) {
   D.copy(tg).sub(T.p); let dist = D.length(); if (dist < 1e-6) return;
   D.divideScalar(dist); dist = Math.min((L1 + L2) * 0.9995, Math.max(Math.abs(L1 - L2) + 1e-4, dist));
   tg.copy(T.p).addScaledVector(D, dist);
-  pole.copy(K.p).sub(T.p); pole.addScaledVector(D, -pole.dot(D));
-  if (pole.lengthSq() < 1e-10) pole.set(0, 0, 1).applyQuaternion(T.q).addScaledVector(D, -D.dot(_p.set(0, 0, 1).applyQuaternion(T.q)));
+  // the knee is a hinge: it always bends toward the front of the thigh (its rest forward, carried by the thigh's
+  // turn), never toward wherever the knee happens to sit, which flips backward once the hip passes a planted foot
+  pole.set(0, 0, 1).applyQuaternion(_iq.copy(T.q).multiply(RQi['thigh_' + sd])); pole.addScaledVector(D, -pole.dot(D));
+  if (pole.lengthSq() < 1e-8) { pole.copy(K.p).sub(T.p); pole.addScaledVector(D, -pole.dot(D)); }
+  if (pole.lengthSq() < 1e-10) return;
   pole.normalize();
   const ca = Math.max(-1, Math.min(1, (L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist))), sa = Math.sqrt(1 - ca * ca);
   nk.copy(T.p).addScaledVector(D, L1 * ca).addScaledVector(pole, L1 * sa);
@@ -2442,7 +2445,7 @@ function plantFeet(dt, air) {
   let sink = 0;
   for (const sd of on) {
     const T = TGT['thigh_' + sd], Kb = TGT['shin_' + sd], F = TGT['foot_' + sd], w = want[sd];
-    const R = (Kb.p.distanceTo(T.p) + F.p.distanceTo(Kb.p)) * 0.985, hx = w[0] - T.p.x, hz = w[2] - T.p.z, hd2 = hx * hx + hz * hz, vd = T.p.y - w[1];
+    const R = (Kb.p.distanceTo(T.p) + F.p.distanceTo(Kb.p)) * 0.996, hx = w[0] - T.p.x, hz = w[2] - T.p.z, hd2 = hx * hx + hz * hz, vd = T.p.y - w[1];
     if (hd2 < R * R) sink = Math.max(sink, vd - Math.sqrt(R * R - hd2));
   }
   sink = Math.min(sink, 0.12 * u);
@@ -2689,7 +2692,7 @@ function poseFingers(dt) {
         const n = `f${f + 1}${j + 1}_${sd}`, bo = bonesObj[n];
         bo.position.copy(RP[n]).sub(RP[par]).applyQuaternion(_fq).add(bonesObj[par].position);
         const curl = Math.max(-0.4, F.c[f][j] + F.th * (f ? [1, 0.7, 0.45][j] : 0.3)), spr = j ? 0 : F.c[f][3] * (sd === 'L' ? 1 : -1) * FSPR;
-        _q.setFromEuler(_e.set(curl, 0, spr, 'ZXY'));
+        _q.setFromEuler(_e.set(-curl, 0, spr, 'ZXY')); // the bone frames' x points so that negative is toward the palm
         bo.quaternion.copy(_fq).multiply(RQ[n]).multiply(_q);
         _fq.copy(bo.quaternion).multiply(RQi[n]); par = n;
       }
@@ -3549,7 +3552,7 @@ function poseClone(rot) {
   for (const n of A.BONES) {
     const par = A.PARENT[n], r = rot[n];
     if (r) _cq.setFromEuler(_ce.set(r[0], r[1], r[2], 'YXZ')); else _cq.identity();
-    if (n[0] === 'f' && n[2] && /^f\d\d_/.test(n)) { const c = n[1] === '1' ? 0.45 : 1.25; _cq2.setFromEuler(_ce.set(c, 0, 0)); _cq.copy(RQ[n]).multiply(_cq2).multiply(RQi[n]); }
+    if (n[0] === 'f' && n[2] && /^f\d\d_/.test(n)) { const c = n[1] === '1' ? 0.45 : 1.25; _cq2.setFromEuler(_ce.set(-c, 0, 0)); _cq.copy(RQ[n]).multiply(_cq2).multiply(RQi[n]); }
     const D = CDQ[n] || (CDQ[n] = new THREE.Quaternion()), P = CPP[n] || (CPP[n] = new THREE.Vector3());
     if (!par) { D.copy(_cq); P.copy(RP[n]); } else { D.copy(CDQ[par]).multiply(_cq); P.copy(RP[n]).sub(RP[par]).applyQuaternion(CDQ[par]).add(CPP[par]); }
     const b = FE.bones[n]; b.position.copy(P); b.quaternion.copy(D).multiply(RQ[n]);
