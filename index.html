@@ -35,18 +35,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .pill:disabled{opacity:.45;cursor:default}
 #hint{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:10px;font-size:14px;max-width:calc(100% - 24px);text-align:center;pointer-events:none}
 #hint[hidden]{display:none}
-#hpbar{position:absolute;left:0;top:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:3px;will-change:transform}
-#hpbar[hidden],#revive[hidden],#hpbar2[hidden],#fightmsg[hidden],#fighthud[hidden],#fightnext[hidden]{display:none}
-#hpbar2{position:absolute;left:0;top:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:3px;will-change:transform}
-#hpbar2 .hptrack{width:120px;height:9px;border-radius:6px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.35);overflow:hidden}
-#hp2fill{height:100%;width:100%;background:#e5484d;transition:width .25s ease-out}
-#hp2name,#hp2txt{font:600 11px/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000}
-#fightmsg{position:absolute;left:50%;top:22%;transform:translateX(-50%);font:900 44px/1 system-ui,sans-serif;color:#fff;text-shadow:0 3px 12px rgba(0,0,0,.7);letter-spacing:.02em;pointer-events:none;text-align:center;white-space:nowrap}
-#fighthud{position:absolute;left:12px;bottom:12px;right:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-#fighthud span{background:rgba(0,0,0,.55);color:#fff;font:500 12px/1.3 system-ui,sans-serif;padding:7px 10px;border-radius:8px}
-#hpbar .hptrack{width:120px;height:9px;border-radius:6px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.35);overflow:hidden}
-#hpfill{height:100%;width:100%;background:#3ccf6e;transition:width .25s ease-out,background .25s}
-#hptxt{font:600 11px/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000}
 #revive{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);font-size:16px;padding:10px 22px}
 .dmgnum{position:absolute;pointer-events:none;font:800 18px/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,.6);animation:dmgup 1s ease-out forwards;transform:translate(-50%,-50%)}
 .dmgnum.crit{color:#ffd34d;font-size:24px}
@@ -129,26 +117,9 @@ body.fsmode{overflow:hidden}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 .tabs button{font-size:13px;padding:10px 2px}
-#lvl{position:absolute;left:50%;top:16%;transform:translateX(-50%);font:800 30px/1.1 system-ui,sans-serif;color:#fff;text-align:center;letter-spacing:.04em;text-shadow:0 0 18px var(--lc,#ffd34d),0 2px 8px rgba(0,0,0,.6);pointer-events:none;white-space:nowrap;transition:opacity .5s}
-#lvl small{display:block;font-size:14px;font-weight:600;letter-spacing:.2em;opacity:.85;margin-bottom:4px}
-#photofx{position:absolute;inset:0;pointer-events:none}
-#photofx .vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(0,0,0,.85) 100%);opacity:0}
-#photofx .grain{position:absolute;inset:0;opacity:0;mix-blend-mode:overlay}
-#photofx .lb{position:absolute;left:0;right:0;height:0;background:#000}#photofx .lb.t{top:0}#photofx .lb.b{bottom:0}
-#photobar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(760px,calc(100% - 24px));background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;max-height:48%;overflow:auto;z-index:3}
-#photobar .chips{margin:0}#photobar .rowx{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px}#photobar .rowx label{display:flex;gap:6px;align-items:center}
-#flyhud{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:10px;font-size:13px;pointer-events:none;opacity:.85;white-space:nowrap}
-body.photo #app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;height:calc(100dvh - var(--dock))!important}
-body.photo #left,body.photo #side,body.photo #viewbar{display:none!important}body.photo #stage{order:0;height:100%}
 .tl{display:flex;flex-direction:column;gap:6px}.tl .st{display:flex;gap:4px;align-items:center}.tl .st select{flex:1;min-width:0}.tl .st input{width:52px}.tl .st.cur{outline:2px solid var(--acc);border-radius:8px}
 .tl .st button{min-width:30px;min-height:30px;padding:0 6px}
 .pbones{display:flex;flex-wrap:wrap;gap:4px}
-#flypad{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,56px);grid-template-rows:repeat(3,56px);gap:6px;grid-template-areas:"fast fw up" "lt . rt" ". bk dn";touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;z-index:6}
-#flypad[hidden]{display:none}
-#flypad button{border:0;border-radius:14px;background:color-mix(in srgb,var(--ink) 72%,transparent);color:var(--bg);font:600 14px/1 inherit;touch-action:none}
-#flypad button.on{background:var(--accent,#6b7cff);color:#fff}
-#flypad [data-fk=w]{grid-area:fw}#flypad [data-fk=a]{grid-area:lt}#flypad [data-fk=s]{grid-area:bk}#flypad [data-fk=d]{grid-area:rt}#flypad [data-fk=space]{grid-area:up}#flypad [data-fk=q]{grid-area:dn}#flypad [data-fk=Shift]{grid-area:fast}
-@media (pointer:coarse){#flyhud{display:none}}
 .librow{display:flex;gap:8px;margin:6px 0 10px}.librow input{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--line,#ccc);background:transparent;color:inherit;font:inherit}
 .libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-bottom:14px}
 .libcard{border:1px solid var(--line,#ccc);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:5px;min-width:0}
@@ -157,16 +128,7 @@ body.photo #left,body.photo #side,body.photo #viewbar{display:none!important}bod
 .libcard b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .libbtns{display:flex;flex-wrap:wrap;gap:4px}.libbtns .chip{font-size:12px;padding:4px 8px}.chip.warn{background:#c0392b;color:#fff;border-color:#c0392b}
 label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}label.sel select{flex:1;min-width:0}
-#photobar .rowx.act{justify-content:flex-end}
 .libgrid>.note{grid-column:1/-1}
-@media (max-width:820px){
-  #photobar{left:8px;right:8px;width:auto;transform:none;bottom:max(8px,env(safe-area-inset-bottom));padding:8px;gap:5px;max-height:none;overflow:visible}
-  #photobar .chips,#photobar .rowx{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-  #photobar .chips::-webkit-scrollbar,#photobar .rowx::-webkit-scrollbar{display:none}
-  #photobar .chip,#photobar .pill{flex:none;font-size:12px;padding:6px 10px}
-  #photobar .rowx label{flex:none}#photobar input[type=range]{width:84px}
-  #flypad{grid-template-columns:repeat(3,50px);grid-template-rows:repeat(3,50px)}
-}
 </style>
 </head>
 <body>
@@ -186,176 +148,20 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <div class="seg" id="motcat" role="group" aria-label="Motion set">
           <button data-cat="every" aria-pressed="true" class="on">Everyday</button>
           <button data-cat="pose" aria-pressed="false">Poses</button>
-          <button data-cat="dnc" aria-pressed="false">Dance</button>
-          <button data-cat="fit" aria-pressed="false">Fitness</button>
-          <button data-cat="life" aria-pressed="false">Life</button>
-          <button data-cat="flirt" aria-pressed="false">Flirty</button>
-          <button data-cat="power" aria-pressed="false">Powers</button>
-          <button data-cat="trans" aria-pressed="false">Transform</button>
-          <button data-cat="chain" aria-pressed="false">Level up</button>
-          <button data-cat="gym" aria-pressed="false">Gym</button>
         </div>
         <div class="seg" id="motion" role="group" aria-label="Motion">
           <button data-mot="still" data-cat="every" aria-pressed="false">Still</button>
           <button data-mot="idle" data-cat="every" aria-pressed="true" class="on">Breathing</button>
           <button data-mot="turn" data-cat="every" aria-pressed="false">Turn</button>
-          <button data-mot="walk" data-cat="every" aria-pressed="false">Walk</button>
-          <button data-mot="catwalk" data-cat="every" aria-pressed="false">Catwalk</button>
-          <button data-mot="run" data-cat="every" aria-pressed="false">Run</button>
-          <button data-mot="wave" data-cat="every" aria-pressed="false">Wave</button>
           <button data-mot="pose" data-cat="pose" aria-pressed="false" hidden>Model poses</button>
           <button data-mot="sway" data-cat="pose" aria-pressed="false" hidden>Hip sway</button>
           <button data-mot="hula" data-cat="pose" aria-pressed="false" hidden>Hip circles</button>
-          <button data-mot="dance" data-cat="dnc" aria-pressed="false" hidden>Groove</button>
-          <button data-mot="club" data-cat="dnc" aria-pressed="false" hidden>Club</button>
-          <button data-mot="salsa" data-cat="dnc" aria-pressed="false" hidden>Salsa</button>
-          <button data-mot="belly" data-cat="dnc" aria-pressed="false" hidden>Belly dance</button>
-          <button data-mot="bodyroll" data-cat="flirt" aria-pressed="false" hidden>Body roll</button>
-          <button data-mot="sultry" data-cat="flirt" aria-pressed="false" hidden>Slow sway</button>
-          <button data-mot="twirl" data-cat="dnc" aria-pressed="false" hidden>Twirl</button><button data-mot="shimmy" data-cat="dnc" aria-pressed="false" hidden>Shimmy</button><button data-mot="samba" data-cat="dnc" aria-pressed="false" hidden>Samba</button><button data-mot="bollywood" data-cat="dnc" aria-pressed="false" hidden>Bollywood</button><button data-mot="hiphop" data-cat="dnc" aria-pressed="false" hidden>Hip-hop</button><button data-mot="waltz" data-cat="dnc" aria-pressed="false" hidden>Waltz</button><button data-mot="latin" data-cat="dnc" aria-pressed="false" hidden>Latin pop</button>
-          <button data-mot="tango" data-cat="dnc" aria-pressed="false" hidden>Tango</button>
-          <button data-mot="flamenco" data-cat="dnc" aria-pressed="false" hidden>Flamenco</button>
-          <button data-mot="hula" data-cat="dnc" aria-pressed="false" hidden>Hula</button>
-          
-          <button data-mot="bachata" data-cat="dnc" aria-pressed="false" hidden>Bachata</button>
-          
-          
-          
-          
-          
-          <button data-mot="contemporary" data-cat="dnc" aria-pressed="false" hidden>Contemporary</button>
-          <button data-mot="bhangra" data-cat="dnc" aria-pressed="false" hidden>Bhangra</button>
-          <button data-mot="ballet" data-cat="dnc" aria-pressed="false" hidden>Ballet</button>
-          
-          <button data-mot="rumba" data-cat="dnc" aria-pressed="false" hidden>Rumba</button>
-          <button data-mot="tease" data-cat="flirt" aria-pressed="false" hidden>Hair tease</button>
-          <button data-mot="lookback" data-cat="flirt" aria-pressed="false" hidden>Over the shoulder</button>
-          <button data-mot="blowkiss" data-cat="flirt" aria-pressed="false" hidden>Blow a kiss</button>
-          <button data-mot="shy" data-cat="flirt" aria-pressed="false" hidden>Shy twist</button>
-          <button data-mot="hippop" data-cat="flirt" aria-pressed="false" hidden>Hip pop</button>
-          <button data-mot="hairflip" data-cat="flirt" aria-pressed="false" hidden>Hair flip</button>
-          <button data-mot="hairtwirl" data-cat="flirt" aria-pressed="false" hidden>Hair twirl</button>
-          <button data-mot="beckon" data-cat="flirt" aria-pressed="false" hidden>Come here</button>
-          <button data-mot="shoulders" data-cat="flirt" aria-pressed="false" hidden>Shoulder roll</button>
-          <button data-mot="lazystretch" data-cat="flirt" aria-pressed="false" hidden>Lazy stretch</button>
-          <button data-mot="heart" data-cat="flirt" aria-pressed="false" hidden>Heart hands</button>
-          <button data-mot="giggle" data-cat="flirt" aria-pressed="false" hidden>Giggle</button>
-          <button data-mot="fingerwave" data-cat="flirt" aria-pressed="false" hidden>Finger wave</button>
-          <button data-mot="leanin" data-cat="flirt" aria-pressed="false" hidden>Lean in</button>
           <button data-mot="cheer" data-cat="pose" aria-pressed="false" hidden>Cheer</button>
-          <button data-mot="stretch" data-cat="fit" aria-pressed="false" hidden>Stretch</button>
-          <button data-mot="squat" data-cat="fit" aria-pressed="false" hidden>Squat</button>
-          <button data-mot="lunge" data-cat="fit" aria-pressed="false" hidden>Lunges</button>
-          <button data-mot="kick" data-cat="fit" aria-pressed="false" hidden>Kicks</button>
-          <button data-mot="twist" data-cat="fit" aria-pressed="false" hidden>Twist</button>
-          <button data-mot="yoga" data-cat="fit" aria-pressed="false" hidden>Tree pose</button>
-          <button data-mot="jacks" data-cat="fit" aria-pressed="false" hidden>Jumping jacks</button>
-          <button data-mot="bounce" data-cat="fit" aria-pressed="false" hidden>Bounce</button>
-          <button data-mot="jump" data-cat="fit" aria-pressed="false" hidden>Jump</button>
-          <button data-mot="boxing" data-cat="fit" aria-pressed="false" hidden>Boxing</button>
-          <button data-mot="sidebend" data-cat="fit" aria-pressed="false" hidden>Side bends</button>
-          <button data-mot="circles" data-cat="fit" aria-pressed="false" hidden>Arm circles</button>
-          <button data-mot="fly" data-cat="power" aria-pressed="false" hidden>Flying</button>
-          <button data-mot="hover" data-cat="power" aria-pressed="false" hidden>Hover</button>
-          <button data-mot="charge" data-cat="power" aria-pressed="false" hidden>Power up</button>
-          <button data-mot="blast" data-cat="power" aria-pressed="false" hidden>Energy blast</button>
-          <button data-mot="forcepush" data-cat="power" aria-pressed="false" hidden>Force push</button>
-          <button data-mot="levspin" data-cat="power" aria-pressed="false" hidden>Levitation spin</button>
-          <button data-mot="flycircle" data-cat="power" aria-pressed="false" hidden>Circling flight</button>
-          <button data-mot="fireball" data-cat="power" aria-pressed="false" hidden>Fireball</button>
-          <button data-mot="beam" data-cat="power" aria-pressed="false" hidden>Energy beam</button>
-          <button data-mot="lightning" data-cat="power" aria-pressed="false" hidden>Lightning call</button>
-          <button data-mot="shield" data-cat="power" aria-pressed="false" hidden>Force field</button>
-          <button data-mot="telekinesis" data-cat="power" aria-pressed="false" hidden>Telekinesis</button>
-          <button data-mot="meditate" data-cat="power" aria-pressed="false" hidden>Floating meditation</button>
-          <button data-mot="ascend" data-cat="trans" aria-pressed="false" hidden>Golden ascension</button>
-          <button data-mot="inferno" data-cat="trans" aria-pressed="false" hidden>Crimson inferno</button>
-          <button data-mot="frost" data-cat="trans" aria-pressed="false" hidden>Frost empress</button>
-          <button data-mot="shadow" data-cat="trans" aria-pressed="false" hidden>Shadow form</button>
-          <button data-mot="storm" data-cat="trans" aria-pressed="false" hidden>Storm goddess</button>
-          <button data-mot="celestial" data-cat="trans" aria-pressed="false" hidden>Celestial radiance</button>
-          <button data-mot="ascend2" data-cat="trans" aria-pressed="false" hidden>Golden ascension II</button>
-          <button data-mot="emerald" data-cat="trans" aria-pressed="false" hidden>Emerald fury</button>
-          <button data-mot="azure" data-cat="trans" aria-pressed="false" hidden>Azure tide</button>
-          <button data-mot="rose" data-cat="trans" aria-pressed="false" hidden>Rose blaze</button>
-          <button data-mot="solar" data-cat="trans" aria-pressed="false" hidden>Solar flare</button>
-          <button data-mot="demoness" data-cat="trans" aria-pressed="false" hidden>Infernal form</button>
-          <button data-mot="glacier" data-cat="trans" aria-pressed="false" hidden>Glacier form</button>
-          <button data-mot="stone" data-cat="trans" aria-pressed="false" hidden>Living stone</button>
-          <button data-mot="golden" data-cat="trans" aria-pressed="false" hidden>Golden goddess</button>
-          <button data-mot="voidform" data-cat="trans" aria-pressed="false" hidden>Void walker</button>
-          <button data-mot="serpent" data-cat="trans" aria-pressed="false" hidden>Jade serpent</button>
-          <button data-mot="cyber" data-cat="trans" aria-pressed="false" hidden>Cyber goddess</button>
-          <button data-mot="cosmic" data-cat="trans" aria-pressed="false" hidden>Cosmic being</button>
-          <button data-mot="angelic" data-cat="trans" aria-pressed="false" hidden>Seraph</button>
-          <button data-mot="unicorn" data-cat="trans" aria-pressed="false" hidden>Unicorn spirit</button>
-          <button data-mot="magma" data-cat="trans" aria-pressed="false" hidden>Magma titan</button>
-          <button data-mot="crystal" data-cat="trans" aria-pressed="false" hidden>Crystal queen</button>
-          <button data-mot="valkyrie" data-cat="trans" aria-pressed="false" hidden>Thunder valkyrie</button>
-          <button data-mot="phoenix" data-cat="trans" aria-pressed="false" hidden>Phoenix rebirth</button>
-          <button data-mot="siren" data-cat="trans" aria-pressed="false" hidden>Abyssal siren</button>
-          <button data-mot="oni" data-cat="trans" aria-pressed="false" hidden>Oni warlord</button>
-          <button data-mot="nebula" data-cat="trans" aria-pressed="false" hidden>Nebula empress</button>
-          <button data-mot="titan" data-cat="trans" aria-pressed="false" hidden>Gilded titan</button>
-          <button data-mot="eclipse" data-cat="trans" aria-pressed="false" hidden>Eclipse queen</button>
-          <button data-mot="venom" data-cat="trans" aria-pressed="false" hidden>Venom form</button>
-          <button data-mot="ember" data-cat="trans" aria-pressed="false" hidden>Ember spirit</button>
-          <button data-mot="aurora" data-cat="trans" aria-pressed="false" hidden>Aurora spirit</button>
-          <button data-mot="chrome" data-cat="trans" aria-pressed="false" hidden>Chrome sentinel</button>
-          <button data-mot="sakura" data-cat="trans" aria-pressed="false" hidden>Sakura spirit</button>
-          <button data-mot="steel" data-cat="trans" aria-pressed="false" hidden>Steel titaness</button>
-          <button data-mot="plasma" data-cat="trans" aria-pressed="false" hidden>Plasma surge</button>
-          <button data-mot="quantum" data-cat="trans" aria-pressed="false" hidden>Quantum flux</button>
-          <button data-mot="obsidian" data-cat="trans" aria-pressed="false" hidden>Obsidian queen</button>
-          <button data-mot="mercury" data-cat="trans" aria-pressed="false" hidden>Liquid silver</button>
-          <button data-mot="starborn" data-cat="trans" aria-pressed="false" hidden>Starborn</button>
-          <button data-mot="biolume" data-cat="trans" aria-pressed="false" hidden>Bioluminescent</button>
-          <button data-mot="guardian" data-cat="trans" aria-pressed="false" hidden>Solar guardian</button>
-          <button data-mot="stalker" data-cat="trans" aria-pressed="false" hidden>Shadow stalker</button>
-          <button data-mot="thunder" data-cat="trans" aria-pressed="false" hidden>Thunder titaness</button>
-          <button data-mot="quartz" data-cat="trans" aria-pressed="false" hidden>Rose quartz</button>
-          <button data-mot="dragon" data-cat="trans" aria-pressed="false" hidden>Dragon empress</button>
-          <button data-mot="tornado" data-cat="power" aria-pressed="false" hidden>Whirlwind</button>
-          <button data-mot="superpunch" data-cat="power" aria-pressed="false" hidden>Power punch</button>
-          <button data-mot="superspeed" data-cat="power" aria-pressed="false" hidden>Super speed</button>
-          <button data-mot="pushup" data-cat="gym" aria-pressed="false" hidden>Push-ups</button>
-          <button data-mot="plank" data-cat="gym" aria-pressed="false" hidden>Plank</button>
-          <button data-mot="pullup" data-cat="gym" aria-pressed="false" hidden>Pull-ups</button>
-          <button data-mot="dips" data-cat="gym" aria-pressed="false" hidden>Dips</button>
-          <button data-mot="benchpress" data-cat="gym" aria-pressed="false" hidden>Bench press</button>
-          <button data-mot="chestpress" data-cat="gym" aria-pressed="false" hidden>Chest press</button>
-          <button data-mot="shoulderpress" data-cat="gym" aria-pressed="false" hidden>Shoulder press</button>
-          <button data-mot="bsquat" data-cat="gym" aria-pressed="false" hidden>Barbell squat</button>
-          <button data-mot="deadlift" data-cat="gym" aria-pressed="false" hidden>Deadlift</button>
-          <button data-mot="curl" data-cat="gym" aria-pressed="false" hidden>Bicep curls</button>
-          <button data-mot="crunch" data-cat="gym" aria-pressed="false" hidden>Crunches</button>
-          <button data-mot="climber" data-cat="gym" aria-pressed="false" hidden>Mountain climbers</button>
-          <button data-mot="situps" data-cat="gym" aria-pressed="false" hidden>Sit-ups</button>
-          <button data-mot="legraise" data-cat="gym" aria-pressed="false" hidden>Lying leg raises</button>
-          <button data-mot="balloon" data-cat="life" aria-pressed="false" hidden>Blow up a balloon</button>
-          <button data-mot="hairtie" data-cat="life" aria-pressed="false" hidden>Tie her hair up</button>
-          <button data-mot="brushoff" data-cat="life" aria-pressed="false" hidden>Brush herself off</button>
-          <button data-mot="shower" data-cat="life" aria-pressed="false" hidden>Shower</button>
-          <button data-mot="rain" data-cat="life" aria-pressed="false" hidden>In the rain</button>
-          <button data-mot="quake" data-cat="power" aria-pressed="false" hidden>Ground slam</button>
-          <button data-mot="nova" data-cat="power" aria-pressed="false" hidden>Nova burst</button>
-          <button data-mot="thunderclap" data-cat="power" aria-pressed="false" hidden>Thunder clap</button>
-          <button data-mot="stream" data-cat="power" aria-pressed="false" hidden>Energy stream</button>
-          <button data-mot="orbit" data-cat="power" aria-pressed="false" hidden>Spiral orbs</button>
-          <button data-mot="launch" data-cat="power" aria-pressed="false" hidden>Sky launch</button>
-          <button data-mot="pulse" data-cat="power" aria-pressed="false" hidden>Pulse wave</button>
-          <button data-mot="starfall" data-cat="power" aria-pressed="false" hidden>Starfall</button>
-          <span id="chains" data-cat="chain" hidden></span>
         </div>
-      <h2>World</h2>
-      <div id="world"></div>
       <h2>Scene</h2>
       <div class="stack">
       <label class="ctl" title="She hovers in the air, so her feet never need to meet the floor"><input type="checkbox" id="floattog"> Float in air</label>
-      <label class="ctl" title="A power rack, dumbbells, kettlebells and a bench around her"><input type="checkbox" id="gymtog"> Gym equipment</label>
       <label class="ctl" title="Lighter hair, shadows and resolution for phones and slower devices"><input type="checkbox" id="perftog"> Performance mode</label>
-      <label class="ctl" title="Power-up, transformation and hit sounds"><input type="checkbox" id="sndtog" checked> Sound</label>
-      <label class="ctl">Volume <input type="range" id="sndvol" min="0" max="1" step="0.01" value="0.6"><output id="sndvol-o">60%</output></label>
       <label class="ctl" title="Wear the base layer or take it off completely"><input type="checkbox" id="baseon" checked> Base layer</label>
       <label class="ctl">Wind <input type="range" id="wind" min="0" max="1.5" step="0.01" value="0"><output id="wind-o">0%</output></label>
       <label class="ctl physonly" hidden><input type="checkbox" id="hold" checked style="width:20px;height:20px"> Hold upright</label>
@@ -377,21 +183,10 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <button class="pill" id="redo" disabled>Redo</button>
       <div class="pill zoomctl" role="group" aria-label="Zoom"><button id="zoomin" aria-label="Zoom in">+</button><input type="range" id="zoomr" min="0" max="1" step="0.001" value="0.5" aria-label="Zoom" aria-orientation="vertical"><button id="zoomout" aria-label="Zoom out">−</button></div>
       <button class="pill" id="capture" title="Save a picture of the view">Capture</button>
-      <button class="pill" id="photo" title="Photo mode: filters, vignette, frames">Photo</button>
       <button class="pill" id="fullview" title="Frame her whole body (F)">Full view</button>
       <button class="pill" id="fullscreen" title="Full screen (Esc to leave)">Full screen</button>
     </div>
     <div id="hint" hidden></div>
-    <div id="lvl" hidden></div>
-    <div id="photofx" hidden><div class="vig"></div><div class="grain"></div><div class="lb t"></div><div class="lb b"></div></div>
-    <div id="photobar" hidden></div>
-    <div id="flypad" hidden></div>
-    <div id="flyhud" hidden>W/S forward · A/D turn · Space up · Q down · Shift fast</div>
-    <div id="hpbar" hidden aria-label="Health"><div class="hptrack"><div id="hpfill"></div></div><span id="hptxt">100 / 100</span></div>
-    <button class="pill" id="revive" hidden>Revive</button>
-    <div id="hpbar2" hidden aria-label="Opponent health"><span id="hp2name"></span><div class="hptrack"><div id="hp2fill"></div></div><span id="hp2txt"></span></div>
-    <div id="fightmsg" hidden></div>
-    <div id="fighthud" hidden><span>A/D move · W/S up/down · J jab · K cross · L kick · U grab · I weapon · O blast · Space dodge · Shift block</span><button class="pill" id="fightnext" hidden>Next opponent</button><button class="pill" id="fightend">End fight</button></div>
   </main>
   <aside id="side">
     <nav class="tabs" role="tablist">
@@ -401,14 +196,13 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <button data-tab="draw" role="tab" aria-selected="false">Draw</button>
       <button data-tab="style" role="tab" aria-selected="false">Style</button>
       <button data-tab="pose" role="tab" aria-selected="false">Pose</button>
-      <button data-tab="cast" role="tab" aria-selected="false">Cast</button>
+      <button data-tab="cast" role="tab" aria-selected="false">Library</button>
     </nav>
     <div class="scrollarea">
       <section id="tab-body" class="tab"></section>
       <section id="tab-face" class="tab" hidden></section>
       <section id="tab-hair" class="tab" hidden></section>
       <section id="tab-draw" class="tab" hidden></section>
-      <section id="tab-combat" class="tab" hidden></section>
       <section id="tab-style" class="tab" hidden></section>
       <section id="tab-pose" class="tab" hidden></section>
       <section id="tab-cast" class="tab" hidden></section>
