@@ -127,6 +127,22 @@ footer .btn{flex:1}
 #app.fs #stage{order:0;height:100%}
 body.fsmode{overflow:hidden}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.tabs button{font-size:13px;padding:10px 2px}
+#lvl{position:absolute;left:50%;top:16%;transform:translateX(-50%);font:800 30px/1.1 system-ui,sans-serif;color:#fff;text-align:center;letter-spacing:.04em;text-shadow:0 0 18px var(--lc,#ffd34d),0 2px 8px rgba(0,0,0,.6);pointer-events:none;white-space:nowrap;transition:opacity .5s}
+#lvl small{display:block;font-size:14px;font-weight:600;letter-spacing:.2em;opacity:.85;margin-bottom:4px}
+#photofx{position:absolute;inset:0;pointer-events:none}
+#photofx .vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(0,0,0,.85) 100%);opacity:0}
+#photofx .grain{position:absolute;inset:0;opacity:0;mix-blend-mode:overlay}
+#photofx .lb{position:absolute;left:0;right:0;height:0;background:#000}#photofx .lb.t{top:0}#photofx .lb.b{bottom:0}
+#photobar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(760px,calc(100% - 24px));background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;max-height:48%;overflow:auto;z-index:3}
+#photobar .chips{margin:0}#photobar .rowx{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px}#photobar .rowx label{display:flex;gap:6px;align-items:center}
+#flyhud{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:10px;font-size:13px;pointer-events:none;opacity:.85;white-space:nowrap}
+body.photo #app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;height:calc(100dvh - var(--dock))!important}
+body.photo #left,body.photo #side,body.photo #viewbar{display:none!important}body.photo #stage{order:0;height:100%}
+.tl{display:flex;flex-direction:column;gap:6px}.tl .st{display:flex;gap:4px;align-items:center}.tl .st select{flex:1;min-width:0}.tl .st input{width:52px}.tl .st.cur{outline:2px solid var(--acc);border-radius:8px}
+.tl .st button{min-width:30px;min-height:30px;padding:0 6px}
+.pbones{display:flex;flex-wrap:wrap;gap:4px}
 </style>
 </head>
 <body>
@@ -152,7 +168,7 @@ body.fsmode{overflow:hidden}
           <button data-cat="flirt" aria-pressed="false">Flirty</button>
           <button data-cat="power" aria-pressed="false">Powers</button>
           <button data-cat="trans" aria-pressed="false">Transform</button>
-          <button data-cat="cmb" aria-pressed="false">Combat</button>
+          <button data-cat="chain" aria-pressed="false">Level up</button>
           <button data-cat="gym" aria-pressed="false">Gym</button>
         </div>
         <div class="seg" id="motion" role="group" aria-label="Motion">
@@ -275,10 +291,6 @@ body.fsmode{overflow:hidden}
           <button data-mot="thunder" data-cat="trans" aria-pressed="false" hidden>Thunder titaness</button>
           <button data-mot="quartz" data-cat="trans" aria-pressed="false" hidden>Rose quartz</button>
           <button data-mot="dragon" data-cat="trans" aria-pressed="false" hidden>Dragon empress</button>
-          <button data-mot="wguard" data-cat="cmb" aria-pressed="false" hidden>Guard stance</button>
-          <button data-mot="wslash" data-cat="cmb" aria-pressed="false" hidden>Slash</button>
-          <button data-mot="wthrust" data-cat="cmb" aria-pressed="false" hidden>Thrust</button>
-          <button data-mot="wshoot" data-cat="cmb" aria-pressed="false" hidden>Draw bow</button>
           <button data-mot="tornado" data-cat="power" aria-pressed="false" hidden>Whirlwind</button>
           <button data-mot="superpunch" data-cat="power" aria-pressed="false" hidden>Power punch</button>
           <button data-mot="superspeed" data-cat="power" aria-pressed="false" hidden>Super speed</button>
@@ -309,7 +321,10 @@ body.fsmode{overflow:hidden}
           <button data-mot="launch" data-cat="power" aria-pressed="false" hidden>Sky launch</button>
           <button data-mot="pulse" data-cat="power" aria-pressed="false" hidden>Pulse wave</button>
           <button data-mot="starfall" data-cat="power" aria-pressed="false" hidden>Starfall</button>
+          <span id="chains" data-cat="chain" hidden></span>
         </div>
+      <h2>World</h2>
+      <div id="world"></div>
       <h2>Scene</h2>
       <div class="stack">
       <label class="ctl" title="She hovers in the air, so her feet never need to meet the floor"><input type="checkbox" id="floattog"> Float in air</label>
@@ -338,10 +353,15 @@ body.fsmode{overflow:hidden}
       <button class="pill" id="redo" disabled>Redo</button>
       <div class="pill zoomctl" role="group" aria-label="Zoom"><button id="zoomin" aria-label="Zoom in">+</button><input type="range" id="zoomr" min="0" max="1" step="0.001" value="0.5" aria-label="Zoom" aria-orientation="vertical"><button id="zoomout" aria-label="Zoom out">−</button></div>
       <button class="pill" id="capture" title="Save a picture of the view">Capture</button>
+      <button class="pill" id="photo" title="Photo mode: filters, vignette, frames">Photo</button>
       <button class="pill" id="fullview" title="Frame her whole body (F)">Full view</button>
       <button class="pill" id="fullscreen" title="Full screen (Esc to leave)">Full screen</button>
     </div>
     <div id="hint" hidden></div>
+    <div id="lvl" hidden></div>
+    <div id="photofx" hidden><div class="vig"></div><div class="grain"></div><div class="lb t"></div><div class="lb b"></div></div>
+    <div id="photobar" hidden></div>
+    <div id="flyhud" hidden>W/S forward · A/D turn · Space up · Q down · Shift fast</div>
     <div id="hpbar" hidden aria-label="Health"><div class="hptrack"><div id="hpfill"></div></div><span id="hptxt">100 / 100</span></div>
     <button class="pill" id="revive" hidden>Revive</button>
     <div id="hpbar2" hidden aria-label="Opponent health"><span id="hp2name"></span><div class="hptrack"><div id="hp2fill"></div></div><span id="hp2txt"></span></div>
@@ -354,7 +374,8 @@ body.fsmode{overflow:hidden}
       <button data-tab="face" role="tab" aria-selected="false">Face</button>
       <button data-tab="hair" role="tab" aria-selected="false">Hair</button>
       <button data-tab="draw" role="tab" aria-selected="false">Draw</button>
-      <button data-tab="combat" role="tab" aria-selected="false">Combat</button>
+      <button data-tab="style" role="tab" aria-selected="false">Style</button>
+      <button data-tab="pose" role="tab" aria-selected="false">Pose</button>
     </nav>
     <div class="scrollarea">
       <section id="tab-body" class="tab"></section>
@@ -362,6 +383,8 @@ body.fsmode{overflow:hidden}
       <section id="tab-hair" class="tab" hidden></section>
       <section id="tab-draw" class="tab" hidden></section>
       <section id="tab-combat" class="tab" hidden></section>
+      <section id="tab-style" class="tab" hidden></section>
+      <section id="tab-pose" class="tab" hidden></section>
       <section id="tab-parts" class="tab" hidden></section>
       <section id="tab-add" class="tab" hidden></section>
     </div>
