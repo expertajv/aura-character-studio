@@ -4417,65 +4417,66 @@ function buildDrawTab() {
   for (const [id, k, f] of [['d-size', 'size', mm], ['d-op', 'op', pc], ['d-hard', 'hard', pc]]) $(id).addEventListener('input', e => { draw[k] = +e.target.value; $(id + '-o').textContent = f(draw[k]); });
   sync();
 }
-function savePaintSoon() { clearTimeout(paintT); paintT = setTimeout(savePaint, 800); }
+function savePaintSoon() { clearTimeout(paintT); paintT = setTimeout(() => { paintT = 0; savePaint(); }, 800); }
 function loadClothPaint() { try { return JSON.parse(localStorage.getItem(PKEY + '-cloth') || '{}'); } catch { return {}; } }
-// the drawing as plain data: body paint as runs of painted cells, cloth paint as images; Copy design carries it
-function paintSnap() {
-  const out = {body: null, cloth: {}};
-  if (pData) {
-    const runs = [], bytes = [], n = pData.length / 4;
-    for (let i = 0; i < n; i++) {
-      if (!pData[4 * i + 3]) continue;
-      let j = i; while (j < n && pData[4 * j + 3]) j++;
-      runs.push(i, j - i); for (let k = 4 * i; k < 4 * j; k++) bytes.push(pData[k]); i = j;
-    }
-    if (runs.length) { let bin = ''; const u8 = Uint8Array.from(bytes); for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode(...u8.subarray(i, i + 8192)); out.body = {runs, data: btoa(bin)}; }
+// the drawing as data: the body grid as runs of painted cells packed into bytes and deflated (a whole-body drawing
+// is megabytes raw, a few hundred KB packed), the cloth paint as PNG images. Saved in this browser, and carried by Copy design.
+const b64 = u8 => { let bin = ''; for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(bin); };
+const unb64 = s => { const bin = atob(s), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8; };
+async function zipBytes(u8, inflate) {
+  const cs = inflate ? new DecompressionStream('deflate-raw') : new CompressionStream('deflate-raw');
+  return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(cs)).arrayBuffer());
+}
+async function packBody() {
+  if (!pData) return null;
+  const n = pData.length / 4, runs = []; let cells = 0;
+  for (let i = 0; i < n; i++) { if (!pData[4 * i + 3]) continue; let j = i; while (j < n && pData[4 * j + 3]) j++; runs.push(i, j - i); cells += j - i; i = j; }
+  if (!runs.length) return null;
+  const out = new Uint8Array(4 + runs.length * 4 + cells * 4), dv = new DataView(out.buffer); dv.setUint32(0, runs.length / 2, true);
+  let o = 4; for (const v of runs) { dv.setUint32(o, v, true); o += 4; }
+  for (let r = 0; r < runs.length; r += 2) { out.set(pData.subarray(4 * runs[r], 4 * (runs[r] + runs[r + 1])), o); o += 4 * runs[r + 1]; }
+  try { return {z: b64(await zipBytes(out))}; } catch { return {r: b64(out)}; }
+}
+async function unpackBody(sv) {
+  paintTex(); pData.fill(0);
+  if (sv?.runs) { const bin = atob(sv.data); let o = 0; for (let r = 0; r < sv.runs.length; r += 2) { const i = sv.runs[r], len = sv.runs[r + 1]; for (let k = 0; k < 4 * len; k++) pData[4 * i + k] = bin.charCodeAt(o++); } } // older saves
+  else if (sv?.z || sv?.r) {
+    const u8 = sv.z ? await zipBytes(unb64(sv.z), true) : unb64(sv.r), dv = new DataView(u8.buffer), nr = dv.getUint32(0, true);
+    let o = 4 + nr * 8;
+    for (let r = 0; r < nr; r++) { const i = dv.getUint32(4 + r * 8, true), len = dv.getUint32(8 + r * 8, true); pData.set(u8.subarray(o, o + 4 * len), 4 * i); o += 4 * len; }
   }
+  pTex.needsUpdate = true; pDirty = null;
+}
+async function paintSnap() {
+  const out = {body: await packBody(), cloth: {}};
   const saved = loadClothPaint();
   for (const k in saved) out.cloth[k] = saved[k];
   for (const k in CP) { const d = CP[k].ctx.getImageData(0, 0, 1024, 512).data; let any = false; for (let i = 3; i < d.length; i += 64) if (d[i]) { any = true; break; } if (any) out.cloth[k] = CP[k].cv.toDataURL('image/png'); else delete out.cloth[k]; }
   return out;
 }
-function applyPaint(sn) {
-  if (pData) pData.fill(0);
-  if (sn?.body?.runs) { paintTex(); const bin = atob(sn.body.data); let o = 0; for (let r = 0; r < sn.body.runs.length; r += 2) { const i = sn.body.runs[r], len = sn.body.runs[r + 1]; for (let k = 0; k < 4 * len; k++) pData[4 * i + k] = bin.charCodeAt(o++); } }
-  if (pTex) pTex.needsUpdate = true;
+async function applyPaint(sn) {
+  if (sn?.body) await unpackBody(sn.body); else if (pData) { pData.fill(0); pTex.needsUpdate = true; }
   const cl = sn?.cloth || {};
   try { localStorage.setItem(PKEY + '-cloth', JSON.stringify(cl)); } catch {}
   for (const k in CP) { const c = CP[k]; c.ctx.clearRect(0, 0, 1024, 512); c.tex.needsUpdate = true;
     if (cl[k]) { const im = new Image(); im.onload = () => { c.ctx.drawImage(im, 0, 0); c.tex.needsUpdate = true; }; im.src = cl[k]; } }
-  draw.undo = []; savePaint();
+  draw.undo = []; await savePaint();
 }
-function savePaint() {
+let paintSaving = null;
+async function savePaint() {
+  clearTimeout(paintT);
+  const sn = await paintSnap();
   try {
-    if (pData) {
-      const runs = [], bytes = [];
-      const n = pData.length / 4;
-      for (let i = 0; i < n; i++) {
-        if (!pData[4 * i + 3]) continue;
-        let j = i; while (j < n && pData[4 * j + 3]) j++;
-        runs.push(i, j - i); for (let k = 4 * i; k < 4 * j; k++) bytes.push(pData[k]); i = j;
-      }
-      if (!runs.length) localStorage.removeItem(PKEY);
-      else {
-        let bin = ''; const u8 = Uint8Array.from(bytes); for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode(...u8.subarray(i, i + 8192));
-        localStorage.setItem(PKEY, JSON.stringify({runs, data: btoa(bin)}));
-      }
-    }
-    const cl = {};
-    for (const k in CP) { const d = CP[k].ctx.getImageData(0, 0, 1024, 512).data; let any = false; for (let i = 3; i < d.length; i += 64) if (d[i]) { any = true; break; } if (any) cl[k] = CP[k].cv.toDataURL('image/png'); }
-    localStorage.setItem(PKEY + '-cloth', JSON.stringify(cl));
-  } catch { showHint('The drawing is too big to save in this browser; it stays until you close the page.', 3500); }
+    if (sn.body) localStorage.setItem(PKEY, JSON.stringify(sn.body)); else localStorage.removeItem(PKEY);
+    localStorage.setItem(PKEY + '-cloth', JSON.stringify(sn.cloth));
+  } catch { showHint('This drawing is too big to keep in this browser. Use Copy design to keep it.', 4000); }
 }
-function loadPaint() {
-  try {
-    const sv = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (!sv) return;
-    paintTex();
-    const bin = atob(sv.data); let o = 0;
-    for (let r = 0; r < sv.runs.length; r += 2) { const i = sv.runs[r], len = sv.runs[r + 1]; for (let k = 0; k < 4 * len; k++) pData[4 * i + k] = bin.charCodeAt(o++); }
-    pTex.needsUpdate = true;
-  } catch {}
+async function loadPaint() {
+  try { const sv = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (sv) await unpackBody(sv); } catch {}
 }
+// save straight away when the page is hidden or closed, not only after the short pause
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && paintT) savePaint(); });
+addEventListener('pagehide', () => { if (paintT) savePaint(); });
 
 
 function placeAt(hit) {
@@ -5239,10 +5240,14 @@ $('undo').addEventListener('click', undo);
 $('redo').addEventListener('click', redo);
 $('randomchar').addEventListener('click', randomCharacter);
 $('reset').addEventListener('click', () => { S = clone(DEFAULT); sel = null; restore(JSON.stringify(S)); commit(); });
-const designText = () => { const sn = paintSnap(); return JSON.stringify(sn.body || Object.keys(sn.cloth).length ? {...S, paint: sn} : S); };
+const designText = async () => { const sn = await paintSnap(); return JSON.stringify(sn.body || Object.keys(sn.cloth).length ? {...S, paint: sn} : S); };
 $('copy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(designText()); showHint('Design copied. Paste it into Load design later to bring it back.', 3000); }
-  catch { $('loadbox').hidden = false; $('loadtext').value = designText(); $('loadtext').select(); showHint('Copy the text in the box.', 3000); }
+  // the clipboard item is handed over at once with the text still being packed, so Safari keeps the click's permission
+  const txt = designText();
+  try {
+    if (window.ClipboardItem && navigator.clipboard.write) await navigator.clipboard.write([new ClipboardItem({'text/plain': txt.then(t => new Blob([t], {type: 'text/plain'}))})]);
+    else await navigator.clipboard.writeText(await txt); showHint('Design copied. Paste it into Load design later to bring it back.', 3000); }
+  catch { $('loadbox').hidden = false; $('loadtext').value = await txt; $('loadtext').select(); showHint('Copy the text in the box.', 3000); }
 });
 $('paste').addEventListener('click', () => { $('loadbox').hidden = false; $('loadtext').value = ''; $('loadtext').focus(); });
 $('loadcancel').addEventListener('click', () => { $('loadbox').hidden = true; });
@@ -5251,7 +5256,7 @@ $('loadapply').addEventListener('click', () => {
   if (!o) { $('loaderr').hidden = false; return; }
   $('loaderr').hidden = true; $('loadbox').hidden = true;
   S = o; sel = null; restore(JSON.stringify(S)); commit();
-  applyPaint(paint); // a design copied with its drawing brings the drawing back; one without clears it
+  applyPaint(paint).then(() => showHint(paint ? 'Design and drawing loaded.' : 'Design loaded.', 2500)); // a design copied with its drawing brings the drawing back; one without clears it
 });
 addEventListener('keydown', e => {
   const typing = /input|textarea/i.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox';
