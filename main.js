@@ -2219,7 +2219,32 @@ const TRANS = {
   chrome: {name: 'Chrome sentinel', hair: '#d8dce4', fx: '#ff8a90', aura: '#ff3040', glow: 0.8, lift: 0.7, pose: 'raise', zap: 1, flick: 0.6,
     body: {skin: '#b4b8c2', k: 0.9, mark: '#ff3040', mk: 1.6, pat: 4}, horns: 'antelope', hornCol: '#9aa0aa'},
   sakura: {name: 'Sakura spirit', hair: '#ffc8dc', fx: '#ffe0ec', aura: '#ff8ab8', glow: 1.0, lift: 0.5, pose: 'spread', calm: 1, rise: 0.15,
-    body: {skin: '#f6d0dc', k: 0.5, mark: '#ff80b0', mk: 1.0, pat: 5}, horns: 'halo', hornCol: '#ffd0e4'}};
+    body: {skin: '#f6d0dc', k: 0.5, mark: '#ff80b0', mk: 1.0, pat: 5}, horns: 'halo', hornCol: '#ffd0e4'},
+  // superhuman forms
+  steel: {name: 'Steel titaness', hair: '#d8dde3', fx: '#e8f4ff', aura: '#9fc4ff', glow: 0.7, lift: 0.8, pose: 'roar', flick: 0.3,
+    body: {skin: '#9aa3ad', k: 0.92, mark: '#e8f4ff', mk: 0.9, pat: 4}},
+  plasma: {name: 'Plasma surge', hair: '#ff7af0', fx: '#ffc8fa', aura: '#ff4ae0', glow: 1.2, lift: 1.0, pose: 'raise', zap: 1, flick: 0.8,
+    body: {skin: '#3a1f6e', k: 0.85, mark: '#ff5cf0', mk: 1.8, pat: 1}},
+  quantum: {name: 'Quantum flux', hair: '#bff8ff', fx: '#d8fcff', aura: '#5af8ff', glow: 1.1, lift: 0.7, pose: 'spread', calm: 1, rise: 0.2, flick: 0.4,
+    body: {skin: '#1c3a5a', k: 0.85, mark: '#5af8ff', mk: 1.6, pat: 5}},
+  obsidian: {name: 'Obsidian queen', hair: '#0e0c10', fx: '#ff8aa8', aura: '#ff3b6b', glow: 0.5, lift: 0.7, pose: 'claw', flick: 0.2,
+    body: {skin: '#141216', k: 0.92, mark: '#ff3b6b', mk: 1.7, pat: 0}, horns: 'crown', hornCol: '#2a2026'},
+  mercury: {name: 'Liquid silver', hair: '#eef2f8', fx: '#ffffff', aura: '#cfe0ff', glow: 1.2, lift: 0.6, pose: 'spread', calm: 1, rise: 0.15,
+    body: {skin: '#c9ced6', k: 0.95, mark: '#ffffff', mk: 0.7, pat: 2}},
+  starborn: {name: 'Starborn', hair: '#fff2c8', fx: '#fff8e0', aura: '#ffd870', glow: 1.5, lift: 0.8, pose: 'raise', rise: 0.3, flick: 0.2,
+    body: {skin: '#f4dcb8', k: 0.6, mark: '#ffd040', mk: 1.5, pat: 3}, horns: 'halo', hornCol: '#ffe08a'},
+  biolume: {name: 'Bioluminescent', hair: '#2ad8c0', fx: '#b0fff0', aura: '#2affc8', glow: 0.9, lift: 0.5, pose: 'flame', calm: 1,
+    body: {skin: '#1d3b46', k: 0.85, mark: '#4dffd2', mk: 1.7, pat: 2}},
+  guardian: {name: 'Solar guardian', hair: '#ffe066', fx: '#fff6c0', aura: '#ffb020', glow: 1.4, lift: 1.1, pose: 'roar', flick: 0.5, zap: 1,
+    body: {skin: '#e8a43a', k: 0.7, mark: '#fff6c0', mk: 1.6, pat: 4}},
+  stalker: {name: 'Shadow stalker', hair: '#16161c', fx: '#a0f4ff', aura: '#3ac8ff', glow: 0.4, lift: 0.6, pose: 'claw', flick: 0.3,
+    body: {skin: '#202028', k: 0.9, mark: '#7cf0ff', mk: 1.5, pat: 0}, horns: 'nubs', hornCol: '#0c0c10'},
+  thunder: {name: 'Thunder titaness', hair: '#e8f2ff', fx: '#d0ecff', aura: '#6ab0ff', glow: 1.2, lift: 1.2, pose: 'raise', zap: 1, flick: 1,
+    body: {skin: '#4a5a7a', k: 0.85, mark: '#bfe8ff', mk: 1.9, pat: 4}, horns: 'antelope', hornCol: '#dfe8f8'},
+  quartz: {name: 'Rose quartz', hair: '#ffd6e4', fx: '#fff0f6', aura: '#ff9ec0', glow: 1.1, lift: 0.5, pose: 'spread', calm: 1, rise: 0.15,
+    body: {skin: '#f2b8c6', k: 0.65, mark: '#fff0f6', mk: 1.1, pat: 2}, horns: 'unicorn', hornCol: '#fff0f6'},
+  dragon: {name: 'Dragon empress', hair: '#d8a030', fx: '#ffe080', aura: '#ff9a20', glow: 0.8, lift: 0.9, pose: 'roar', flick: 0.5,
+    body: {skin: '#3a5a2e', k: 0.88, mark: '#ffd040', mk: 1.5, pat: 1}, horns: 'dragon', hornCol: '#3a2a16'}};
 const TPOSE = { // [release pose, held pose] for the arms, and the body's attitude: chest, head, knees
   roar: {a: {u: [0.25, 0, 0.45], f: -0.35, h: [0.2, 0, 0]}, b: {u: [0.1, 0, 0.32], f: -0.5, h: [0.1, 0, 0]}, chest: -0.25, head: -0.55, knee: 0.15},
   flame: {a: {u: [-0.5, -0.35, 0.45], f: -1.8, h: [0.1, 0, 0]}, b: {u: [-0.35, -0.25, 0.5], f: -1.6, h: [0.1, 0, 0]}, chest: -0.12, head: -0.15, knee: 0.35, wide: 0.12},
@@ -2480,7 +2505,7 @@ const fxLight = new THREE.PointLight(0x7fc8ff, 0, 1.6, 2); scene.add(fxLight);
 const _fxp = new THREE.Vector3(), _fxc = new THREE.Color(), FXBLUE = new THREE.Color(0x9fe0ff), FXGOLD = new THREE.Color(0xffe070), AURABLUE = new THREE.Color(0x6fb8ff), AURAGOLD = new THREE.Color(0xffc22e);
 function stepFX(dt) {
   for (let k = 0; k < 4; k++) FXS[k] += (FXA[k] - FXS[k]) * Math.min(1, dt * 12);
-  PWR.g += (PWR.gold - PWR.g) * Math.min(1, dt * 4); PWR.l += (Math.max(PWR.lift, PWR.gold) - PWR.l) * Math.min(1, dt * 3);
+  PWR.g += (PWR.gold - PWR.g) * Math.min(1, dt * 4); PWR.l += (Math.max(PWR.lift, PWR.gold) - 0.3 * WET.k - PWR.l) * Math.min(1, dt * 3);
   // energy turns from blue to gold as she ascends
   // the colours drift toward the transformations playing now, weighted by how far each has come
   let tws = 0; for (const k in PWR.tw) tws += PWR.tw[k];
@@ -3186,6 +3211,158 @@ function stepGym() {
     if (lie) { GP.bench.position.set((pel.x + ch.x) / 2, 0, (pel.z + ch.z) / 2); GP.bench.rotation.set(0, Math.atan2(ch.x - pel.x, ch.z - pel.z), 0); }
     else { GP.bench.position.set(pel.x - fwd.x * 0.1, 0, pel.z - fwd.z * 0.1); GP.bench.rotation.set(0, yaw + HP2, 0); } }
   if (want.has('mat')) { GP.mat.visible = true; GP.mat.position.set(pel.x, 0, pel.z); GP.mat.rotation.set(0, yaw, 0); }
+}
+// ---- everyday life: a balloon, tying her hair up, brushing herself off, a shower, standing in the rain; and two more
+// floor exercises. The props (balloon, shower head, rain) are driven by stepLife each frame. ----
+const LIFE = ['balloon', 'hairtie', 'brushoff', 'shower', 'rain'], BAL_P = 11, BRUSH_P = 6;
+const balPhase = () => { const lt = pLt('balloon') % BAL_P, nb = Math.min(4, Math.floor(lt / 1.8)), ph = (lt % 1.8) / 1.8;
+  return {lt, cy: Math.floor(pLt('balloon') / BAL_P), blowing: lt < 7.2, ph, nb, inhale: lt < 7.2 ? (ph < 0.35 ? sm3(ph / 0.35) : 1 - sm3((ph - 0.35) / 0.65)) : 0,
+    prog: lt < 7.2 ? (nb + (ph > 0.35 ? sm3((ph - 0.35) / 0.65) : 0)) / 4 : 1, admire: sm3((lt - 7.4) / 0.6) * (1 - sm3((lt - 9.55) / 0.12)), pop: lt > 9.65}; };
+Object.assign(MOTIONS, {
+  balloon(t) {
+    // blowing up a balloon: four long breaths, each swelling it more; she holds it up to admire it, then it pops and she flinches
+    const B = balPhase(), pv = 0.04, fl = B.pop ? Math.exp(-(B.lt - 9.65) * 3) * Math.min(1, (B.lt - 9.65) / 0.07) : 0;
+    const M = {u: [-0.85, -1.05, 0.05], f: -2.25, h: [0.3, 0, 0]}, UP = {u: [-2.1, -0.35, 0.45], f: -0.9, h: [0.25, 0, 0]}, F = {u: [-0.9, -0.3, 0.7], f: -2.3, h: [-0.6, 0, 0]};
+    const arm = sd => B.pop ? armTo(sd, F, M, sm3((B.lt - 10.4) / 0.6)) : armTo(sd, M, UP, B.admire);
+    return {br: 1.4 * B.inhale - 0.4, off: [0, 0, -0.03 * fl], r: {pelvis: [pv, 0, 0], abdomen: [0.04 * fl, 0, 0],
+      chest: [-0.1 * B.inhale - 0.05 * B.admire + 0.25 * fl, 0, 0], neck: [0.04 * B.inhale - 0.1 * B.admire + 0.2 * fl, 0, 0],
+      head: [0.06 - 0.12 * B.inhale - 0.3 * B.admire + 0.3 * fl, 0.25 * fl, 0], ...stance(0.2, pv, 0.03 * fl), ...arm('L'), ...arm('R')}};
+  },
+  hairtie(t) {
+    // tying her hair up: both hands reach back and gather it, twist it, loop the band round twice, then smooth it down
+    const lt = pLt('hairtie') % 6.5, pv = 0.05, up = sm3(lt / 0.8) * (1 - sm3((lt - 5.3) / 0.9));
+    const tw = lt > 1.6 && lt < 4.8 ? Math.sin((lt - 1.6) * TAU * 0.9) : 0, g = lt < 1.6 ? Math.sin(lt * TAU * 1.2) * up : 0;
+    const GL = {u: [-2.55, -0.25, 0.75], f: -2.35, h: [-0.25, 0, -0.2]}, GR = {u: [-2.6, -0.45, 0.55], f: -2.2, h: [0.2, 0, 0.35]};
+    const L = armTo('L', AP.rest, GL, up), R = armTo('R', AP.rest, GR, up);
+    L.forearm_L[0] += 0.15 * g; R.forearm_R[0] -= 0.15 * g; R.hand_R[0] += 0.35 * tw; R.forearm_R[0] += 0.12 * Math.abs(tw);
+    return {br: 0.4 * Math.sin(t * 1.3), off: [0, 0, 0], r: {pelvis: [pv, 0, 0], abdomen: [0, 0, 0], chest: [-0.08 * up, 0.04 * tw, 0],
+      neck: [0.15 * up, 0, 0], head: [0.18 * up, 0, 0.05 * tw], ...stance(0.35 * Math.sin(t * 0.6), pv), ...L, ...R}};
+  },
+  brushoff(t) {
+    // brushing herself off: hands sweep down from chest to thighs in turn, she bends to brush her knees, then dusts her hands
+    const lt = pLt('brushoff') % BRUSH_P, pv = 0.06, C = {u: [-0.55, -0.35, 0.2], f: -1.45, h: [-0.1, 0, 0]}, T = {u: [-0.3, 0, 0.12], f: -0.35, h: [-0.2, 0, 0]}, K = {u: [-0.75, 0, 0.12], f: -0.2, h: [-0.2, 0, 0]};
+    const CL = {u: [-1.0, -0.35, 0.3], f: -1.9, h: [0, 0, 0]};
+    let L, R, bend = 0;
+    if (lt < 3) { const s = (lt * 1.6) % 1, a = Math.floor(lt * 1.6) % 2, k = sm3(s / 0.7) * (1 - sm3((s - 0.75) / 0.25));
+      L = armTo('L', C, T, a ? 0.4 : k); R = armTo('R', C, T, a ? k : 0.4); }
+    else if (lt < 5) { bend = sm3((lt - 3) / 0.5) * (1 - sm3((lt - 4.6) / 0.4)); const s = Math.sin((lt - 3) * TAU * 1.6);
+      L = armTo('L', T, K, bend * (0.6 + 0.4 * s)); R = armTo('R', T, K, bend * (0.6 - 0.4 * s)); }
+    else { const c = Math.abs(Math.sin((lt - 5) * TAU * 1.5)); L = armTo('L', CL, CL, 0); R = armTo('R', CL, CL, 0); L.upperArm_L[2] += 0.12 * c; R.upperArm_R[2] -= 0.12 * c; }
+    return {br: 0.4 * Math.sin(t * 1.4), off: [0, 0, 0], r: {pelvis: [pv + 0.55 * bend, 0, 0], abdomen: [0.2 * bend, 0, 0], chest: [0.15 * bend, 0, 0], neck: [0.1 * bend, 0, 0], head: [0.15 + 0.1 * bend, 0, 0],
+      ...stance(0, pv, 0.06 * bend), thigh_L: [-0.03 - 0.45 * bend, 0, 0.04], thigh_R: [-0.03 - 0.45 * bend, 0, -0.04], ...L, ...R}};
+  },
+  shower(t) {
+    // in the shower: face tipped up into the water, hands sliding back through her hair, then rubbing her shoulders and arms
+    const lt = pLt('shower') % 9, pv = 0.04, hair = 1 - sm3((lt - 4.2) / 0.6) + sm3((lt - 8.4) / 0.6), s = Math.sin(lt * TAU * 0.7);
+    const HU = {u: [-2.5, -0.2, 0.9], f: -2.2, h: [-0.2, 0, 0]}, HB = {u: [-2.2, 0.1, 1.2], f: -2.5, h: [-0.3, 0, 0]}, SH = {u: [-1.15, -1.1, 0.2], f: -2.35, h: [0.15, 0, 0]}, AR = {u: [-0.75, -1.0, 0.15], f: -2.0, h: [0.1, 0, 0]};
+    const L = hair > 0.5 ? armTo('L', HU, HB, 0.5 + 0.5 * s) : armTo('L', SH, AR, 0.5 + 0.5 * s), R = hair > 0.5 ? armTo('R', HU, HB, 0.5 - 0.5 * s) : armTo('R', SH, AR, 0.5 - 0.5 * Math.sin(lt * TAU * 0.7 + 1));
+    return {br: 0.5 * Math.sin(t * 1.2), off: [0, 0, 0], r: {pelvis: [pv, 0.06 * s, 0], abdomen: [-0.03 * hair, 0, 0], chest: [-0.12 * hair, -0.05 * s, 0],
+      neck: [-0.2 * hair + 0.08 * (1 - hair), 0, 0], head: [-0.3 * hair + 0.12 * (1 - hair), 0.1 * s, 0.05 * s], ...stance(0.25 * s, pv), ...L, ...R}};
+  },
+  rain(t) {
+    // standing in the rain and loving it: face up, arms open, palms up to catch it, a slow turn on the spot
+    const s = Math.sin(t * TAU / 7), pv = 0.03, O = {u: [-0.55, 0, 0.95], f: -0.45, fy: 1.2, h: [-0.15, 0, 0]};
+    const L = armTo('L', O, O, 0), R = armTo('R', O, O, 0); L.upperArm_L[0] += 0.1 * s; R.upperArm_R[0] -= 0.1 * s;
+    return {br: 0.8 * Math.sin(t * 1.1), yaw: 0.5 * Math.sin(t * TAU / 14), off: [0, 0, 0], r: {pelvis: [pv, 0.05 * s, 0.04 * s], abdomen: [-0.04, 0, 0], chest: [-0.14, 0.06 * s, 0],
+      neck: [-0.22, 0, 0], head: [-0.38, 0.12 * s, 0.06 * s], ...stance(0.5 * s, pv), ...L, ...R}};
+  },
+  situps(t) {
+    // full sit-ups on the mat: knees bent, hands behind the head, all the way up and slowly back down
+    const d = cyc('situps', 2.8), A = {u: [-2.5, 0, 1.25], f: -2.3, h: [0, 0, 0]};
+    return {br: 0.6 * d, yaw: HP2, gnd: {front: [['pelvis', 0.1], ['foot_L', 0.07], ['foot_R', 0.07]], y: 0.02}, prop: ['mat'], r: {
+      pelvis: [-1.57 + 0.35 * d, 0, 0], abdomen: [0.5 * d, 0, 0], chest: [0.5 * d, 0, 0], neck: [0.12 + 0.1 * d, 0, 0], head: [0.15 + 0.1 * d, 0, 0],
+      ...armTo('L', A, A, 0), ...armTo('R', A, A, 0), thigh_L: [-0.95 - 0.35 * d, 0, 0.1], thigh_R: [-0.95 - 0.35 * d, 0, -0.1], shin_L: [1.9, 0, 0], shin_R: [1.9, 0, 0], foot_L: [0.2, 0, 0], foot_R: [0.2, 0, 0]}};
+  },
+  legraise(t) {
+    // lying leg raises: flat on her back, palms down by her hips, straight legs lifted to vertical and lowered slowly
+    const d = cyc('legraise', 3.2), A = {u: [0.15, 0, 0.18], f: -0.05, h: [-0.3, 0, 0]};
+    return {br: 0.5 * d, yaw: HP2, gnd: {front: [['chest', 0.11]], back: [['pelvis', 0.1]], y: 0.02}, prop: ['mat'], r: {
+      pelvis: [-1.57, 0, 0], abdomen: [0, 0, 0], chest: [0, 0, 0], neck: [0.1, 0, 0], head: [0.12 + 0.08 * d, 0, 0], ...armTo('L', A, A, 0), ...armTo('R', A, A, 0),
+      thigh_L: [-0.04 - 1.45 * d, 0, 0.03], thigh_R: [-0.04 - 1.45 * d, 0, -0.03], shin_L: [0.04 + 0.08 * d, 0, 0], shin_R: [0.04 + 0.08 * d, 0, 0], foot_L: [0.6, 0, 0], foot_R: [0.6, 0, 0]}};
+  }});
+GYM_MOVES.push('situps', 'legraise');
+for (const k of [...LIFE, 'situps', 'legraise']) W[k] = 0;
+Object.assign(HANDS, {steel: 'fist', plasma: 'open', quantum: 'graceful', obsidian: 'loose', mercury: 'graceful', starborn: 'open', biolume: 'graceful', guardian: 'fist', stalker: 'loose', thunder: 'open', quartz: 'graceful', dragon: 'loose'});
+Object.assign(HANDS, {balloon: 'kiss', hairtie: 'loose', brushoff: 'flat', shower: 'loose', rain: 'open', situps: 'loose', legraise: 'flat'});
+// the balloon: its knot at her lips, swelling with each breath; then held up between her hands; then it pops
+const balMat = new THREE.MeshPhysicalMaterial({color: 0xe8344a, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, sheen: 0.4, sheenColor: new THREE.Color(1, 1, 1), transparent: true, opacity: 0.93});
+const balloon = new THREE.Group(), balBody = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), balMat), balKnot = new THREE.Mesh(new THREE.ConeGeometry(1, 1.6, 12), balMat);
+balloon.add(balBody, balKnot); balloon.visible = false; balBody.castShadow = true; scene.add(balloon);
+const BAL = {cy: -1, popped: false, at: new THREE.Vector3(), r: 0};
+const _lq = new THREE.Quaternion(), _lu = new THREE.Vector3(), _lf = new THREE.Vector3(), _lm = new THREE.Vector3(), _lp = new THREE.Vector3(), _lY = new THREE.Vector3(0, 1, 0);
+function stepBalloon() {
+  balloon.visible = false; if ((W.balloon ?? 0) < 0.5 || !bonesObj.head || world) return;
+  const B = balPhase(), u = SK.pelvis.u;
+  if (B.cy !== BAL.cy) { BAL.cy = B.cy; BAL.popped = false; balMat.color.setHSL(Math.random(), 0.75, 0.52); }
+  if (B.pop) { if (!BAL.popped) { BAL.popped = true; burst(BAL.at, _lY, balMat.color, 34, 1.7, 0.35, 0.6, 1.3); flash(BAL.at, SKY.set('#ffffff'), 0.25 * u, 0.15); SFX.hit('blunt', 0.6); } return; }
+  bonesObj.head.getWorldQuaternion(_lq).multiply(RQi.head);
+  _lf.set(0, 0, 1).applyQuaternion(_lq); _lu.set(0, 1, 0).applyQuaternion(_lq);
+  const mouth = bonesObj.head.getWorldPosition(_lm).addScaledVector(_lu, 0.055 * u).addScaledVector(_lf, 0.1 * u);
+  const r = (0.02 + 0.13 * Math.pow(B.prog, 0.85)) * u * (1 + 0.04 * B.inhale * (B.ph < 0.35 ? -1 : 1));
+  bonesObj.hand_L.localToWorld(_lp.set(0, 0.075 * u, 0.02 * u)); const mid = bonesObj.hand_R.localToWorld(_v3.set(0, 0.075 * u, 0.02 * u)).add(_lp).multiplyScalar(0.5);
+  const dir = _lf.addScaledVector(_lu, -0.15).normalize().lerp(_lY, B.admire).normalize();
+  balloon.position.copy(mouth).lerp(mid.addScaledVector(_lY, 0.04 * u - r * 1.15), B.admire);
+  balloon.quaternion.setFromUnitVectors(_lY, dir); balloon.visible = true;
+  balBody.scale.set(r, r * 1.15, r); balBody.position.set(0, r * 1.15 + 0.01 * u, 0); balKnot.scale.set(0.008 * u, 0.012 * u, 0.008 * u); balKnot.position.set(0, 0.004 * u, 0); balKnot.rotation.x = Math.PI;
+  BAL.at.copy(balBody.position).applyQuaternion(balloon.quaternion).add(balloon.position);
+}
+// water: rain over the whole floor, or a shower head's spray over her; drops that reach her or the floor splash.
+// Her skin turns glossy as she gets wet and dries slowly afterwards; her hair darkens and hangs heavier.
+const WET = {k: 0};
+const WAT = (() => {
+  const N = PERF.on ? 900 : 1800, pos = new Float32Array(N * 6), v = new Float32Array(N * 3), geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setDrawRange(0, 0);
+  const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({color: 0xc6dcf0, transparent: true, opacity: 0.5, depthWrite: false}));
+  lines.frustumCulled = false; lines.renderOrder = 5; scene.add(lines);
+  const head = new THREE.Group(); head.add(gm(new THREE.CylinderGeometry(0.1, 0.07, 0.035, 28), gmat.steel), gm(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 10), gmat.steel, 0, 0.31, 0));
+  head.visible = false; scene.add(head);
+  return {N, pos, v, geo, lines, head, mode: null, n: 0, init: false};
+})();
+const _wc = new THREE.Color(0.32, 0.4, 0.5);
+function stepWater(dt, mode) {
+  const Wt = WAT, u = SK.pelvis.u, pel = bonesObj.pelvis.getWorldPosition(_lp), hy = bonesObj.head.getWorldPosition(_lm).y + 0.13 * u;
+  Wt.head.visible = mode === 'shower';
+  const fwd = _lf.set(Math.sin(ROOT.yaw), 0, Math.cos(ROOT.yaw)), hp = bonesObj.head.getWorldPosition(_v3), sx = hp.x + fwd.x * 0.03 * u, sz = hp.z + fwd.z * 0.03 * u, sy = hy + 0.5 * u;
+  if (mode === 'shower') Wt.head.position.set(sx, sy, sz);
+  const want = mode === 'rain' ? Wt.N : mode === 'shower' ? Math.round(Wt.N * 0.35) : 0;
+  if (mode !== Wt.mode) { Wt.mode = mode; Wt.init = false; }
+  Wt.n = want; Wt.geo.setDrawRange(0, want * 2); Wt.lines.visible = want > 0; if (!want) return;
+  const P = Wt.pos, V = Wt.v, R2 = (0.2 * u) ** 2;
+  const spawn = (i, anyY) => {
+    if (mode === 'rain') { const a = Math.random() * TAU, rr = 3.2 * Math.sqrt(Math.random()); P[i * 6] = pel.x + Math.cos(a) * rr; P[i * 6 + 2] = pel.z + Math.sin(a) * rr; P[i * 6 + 1] = anyY ? Math.random() * 4.5 : 4 + Math.random() * 0.8;
+      V[i * 3] = 0.3; V[i * 3 + 1] = -(6.5 + Math.random() * 2); V[i * 3 + 2] = 0.1; }
+    else { const a = Math.random() * TAU, rr = 0.08 * u * Math.sqrt(Math.random()); P[i * 6] = sx + Math.cos(a) * rr; P[i * 6 + 2] = sz + Math.sin(a) * rr; P[i * 6 + 1] = sy - (anyY ? Math.random() * sy : 0);
+      V[i * 3] = Math.cos(a) * rr / (0.08 * u) * 0.3; V[i * 3 + 1] = -(2.2 + Math.random()); V[i * 3 + 2] = Math.sin(a) * rr / (0.08 * u) * 0.3; }
+  };
+  if (!Wt.init) { for (let i = 0; i < want; i++) spawn(i, true); Wt.init = true; }
+  let splash = 0;
+  for (let i = 0; i < want; i++) {
+    const o = i * 6, q = i * 3; V[q + 1] -= 9.8 * dt * (mode === 'shower' ? 1 : 0.2);
+    P[o] += V[q] * dt; P[o + 1] += V[q + 1] * dt; P[o + 2] += V[q + 2] * dt;
+    const dx = P[o] - (mode === 'shower' ? sx : pel.x), dz = P[o + 2] - (mode === 'shower' ? sz : pel.z), onBody = P[o + 1] < hy && dx * dx + dz * dz < R2;
+    if (P[o + 1] < 0.005 || onBody) {
+      if (splash < (mode === 'rain' ? 6 : 10) && Math.random() < (onBody ? 0.5 : 0.25)) { splash++; _v1.set(P[o], Math.max(0.01, P[o + 1]), P[o + 2]); _v2.set((Math.random() - 0.5) * 0.8, 0.6 + Math.random() * 0.6, (Math.random() - 0.5) * 0.8); emit(_v1, _v2, _wc, 0.3, 1); }
+      spawn(i, false);
+    }
+    const k = mode === 'rain' ? 0.018 : 0.03; P[o + 3] = P[o] - V[q] * k; P[o + 4] = P[o + 1] - V[q + 1] * k; P[o + 5] = P[o + 2] - V[q + 2] * k;
+  }
+  Wt.geo.attributes.position.needsUpdate = true;
+}
+const _dp = {L: new THREE.Vector3(), R: new THREE.Vector3()}, _dc = new THREE.Color(0.3, 0.26, 0.2);
+function stepLife(dt) {
+  if (!SK || !bonesObj.head) return;
+  const wet = Math.max(W.shower ?? 0, W.rain ?? 0), on = wet > 0.5 && !world;
+  WET.k += ((on ? 1 : 0) - WET.k) * Math.min(1, dt * (on ? 0.7 : 0.08)); // she gets wet quickly and dries slowly
+  for (const m of [matSk, matRg, matHF]) { m.clearcoat = 0.06 + 0.6 * WET.k; m.clearcoatRoughness = 0.45 - 0.32 * WET.k; m.roughness = 0.52 - 0.17 * WET.k; }
+  stepWater(dt, world ? null : (W.rain ?? 0) > 0.3 ? 'rain' : (W.shower ?? 0) > 0.3 ? 'shower' : null);
+  stepBalloon();
+  // dust off her palms while she brushes herself down
+  const u = SK.pelvis.u;
+  for (const sd of ['L', 'R']) {
+    const p = bonesObj['hand_' + sd].localToWorld(_v1.set(0, 0.075 * u, 0.02 * u)), pr = _dp[sd];
+    if ((W.brushoff ?? 0) > 0.5 && dt > 0 && pr.y - p.y > 0.5 * dt && Math.random() < 0.6) { _v2.set((Math.random() - 0.5) * 0.3, 0.1 + Math.random() * 0.2, (Math.random() - 0.5) * 0.3); emit(p, _v2, _dc, 0.6, 0.35); }
+    pr.copy(p);
+  }
 }
 const SKY = new THREE.Color();
 function impact(atk, p, dir, n, str) {
@@ -4242,6 +4419,33 @@ function buildDrawTab() {
 }
 function savePaintSoon() { clearTimeout(paintT); paintT = setTimeout(savePaint, 800); }
 function loadClothPaint() { try { return JSON.parse(localStorage.getItem(PKEY + '-cloth') || '{}'); } catch { return {}; } }
+// the drawing as plain data: body paint as runs of painted cells, cloth paint as images; Copy design carries it
+function paintSnap() {
+  const out = {body: null, cloth: {}};
+  if (pData) {
+    const runs = [], bytes = [], n = pData.length / 4;
+    for (let i = 0; i < n; i++) {
+      if (!pData[4 * i + 3]) continue;
+      let j = i; while (j < n && pData[4 * j + 3]) j++;
+      runs.push(i, j - i); for (let k = 4 * i; k < 4 * j; k++) bytes.push(pData[k]); i = j;
+    }
+    if (runs.length) { let bin = ''; const u8 = Uint8Array.from(bytes); for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode(...u8.subarray(i, i + 8192)); out.body = {runs, data: btoa(bin)}; }
+  }
+  const saved = loadClothPaint();
+  for (const k in saved) out.cloth[k] = saved[k];
+  for (const k in CP) { const d = CP[k].ctx.getImageData(0, 0, 1024, 512).data; let any = false; for (let i = 3; i < d.length; i += 64) if (d[i]) { any = true; break; } if (any) out.cloth[k] = CP[k].cv.toDataURL('image/png'); else delete out.cloth[k]; }
+  return out;
+}
+function applyPaint(sn) {
+  if (pData) pData.fill(0);
+  if (sn?.body?.runs) { paintTex(); const bin = atob(sn.body.data); let o = 0; for (let r = 0; r < sn.body.runs.length; r += 2) { const i = sn.body.runs[r], len = sn.body.runs[r + 1]; for (let k = 0; k < 4 * len; k++) pData[4 * i + k] = bin.charCodeAt(o++); } }
+  if (pTex) pTex.needsUpdate = true;
+  const cl = sn?.cloth || {};
+  try { localStorage.setItem(PKEY + '-cloth', JSON.stringify(cl)); } catch {}
+  for (const k in CP) { const c = CP[k]; c.ctx.clearRect(0, 0, 1024, 512); c.tex.needsUpdate = true;
+    if (cl[k]) { const im = new Image(); im.onload = () => { c.ctx.drawImage(im, 0, 0); c.tex.needsUpdate = true; }; im.src = cl[k]; } }
+  draw.undo = []; savePaint();
+}
 function savePaint() {
   try {
     if (pData) {
@@ -5035,17 +5239,19 @@ $('undo').addEventListener('click', undo);
 $('redo').addEventListener('click', redo);
 $('randomchar').addEventListener('click', randomCharacter);
 $('reset').addEventListener('click', () => { S = clone(DEFAULT); sel = null; restore(JSON.stringify(S)); commit(); });
+const designText = () => { const sn = paintSnap(); return JSON.stringify(sn.body || Object.keys(sn.cloth).length ? {...S, paint: sn} : S); };
 $('copy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(JSON.stringify(S)); showHint('Design copied. Paste it into Load design later to bring it back.', 3000); }
-  catch { $('loadbox').hidden = false; $('loadtext').value = JSON.stringify(S); $('loadtext').select(); showHint('Copy the text in the box.', 3000); }
+  try { await navigator.clipboard.writeText(designText()); showHint('Design copied. Paste it into Load design later to bring it back.', 3000); }
+  catch { $('loadbox').hidden = false; $('loadtext').value = designText(); $('loadtext').select(); showHint('Copy the text in the box.', 3000); }
 });
 $('paste').addEventListener('click', () => { $('loadbox').hidden = false; $('loadtext').value = ''; $('loadtext').focus(); });
 $('loadcancel').addEventListener('click', () => { $('loadbox').hidden = true; });
 $('loadapply').addEventListener('click', () => {
-  let o = null; try { o = sane(JSON.parse($('loadtext').value)); } catch {}
+  let o = null, paint; try { const raw = JSON.parse($('loadtext').value); paint = raw?.paint; o = sane(raw); } catch {}
   if (!o) { $('loaderr').hidden = false; return; }
   $('loaderr').hidden = true; $('loadbox').hidden = true;
   S = o; sel = null; restore(JSON.stringify(S)); commit();
+  applyPaint(paint); // a design copied with its drawing brings the drawing back; one without clears it
 });
 addEventListener('keydown', e => {
   const typing = /input|textarea/i.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox';
@@ -5238,6 +5444,7 @@ function updateHair(dt) {
   hairU.uOp.value = S.p.hairOp ?? 0.9; hairU.uThick.value = (S.p.hairThick ?? 1) * (PERF.on ? 1.4 : 1);
   hairU.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, renderer.domElement.height);
   const V = camera.position.clone().sub(controls.target).normalize(), H = norm(add(LDIR.k, V.toArray())), base = new THREE.Color(S.p.hair);
+  if (WET.k > 0.01) base.multiplyScalar(1 - 0.3 * WET.k);
   if (PWR.sw > 0.01 && S.p.formHair && TRANS[PWR.skin]) base.lerp(_fxc.set(TRANS[PWR.skin].hair), PWR.sw);
   if (PWR.g > 0.01) base.lerp(PWR.hair, PWR.g).multiplyScalar(1 + PWR.glow * PWR.g * (0.9 + 0.1 * Math.sin(time * 13)));
   for (const s of strands) s.draw(LDIR.k, H, base);
@@ -5252,7 +5459,7 @@ function frame() {
   if (world) { computePose(dt); world.step(HSTEP, dt, 6); syncBones(); }
   else if (rig) applyPose(dt);
   if (rig) { poseFingers(dt); softStep(dt); }
-  stepPowerFX(dt); stepGym();
+  stepPowerFX(dt); stepGym(); stepLife(dt);
   stepFocus(dt); stepZoom(dt); syncZoom();
   followCam(dt);
   { // the camera may sink right down to the floor and look up, but never below it
