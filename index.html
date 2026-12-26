@@ -143,6 +143,29 @@ body.photo #left,body.photo #side,body.photo #viewbar{display:none!important}bod
 .tl{display:flex;flex-direction:column;gap:6px}.tl .st{display:flex;gap:4px;align-items:center}.tl .st select{flex:1;min-width:0}.tl .st input{width:52px}.tl .st.cur{outline:2px solid var(--acc);border-radius:8px}
 .tl .st button{min-width:30px;min-height:30px;padding:0 6px}
 .pbones{display:flex;flex-wrap:wrap;gap:4px}
+#flypad{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,56px);grid-template-rows:repeat(3,56px);gap:6px;grid-template-areas:"fast fw up" "lt . rt" ". bk dn";touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;z-index:6}
+#flypad[hidden]{display:none}
+#flypad button{border:0;border-radius:14px;background:color-mix(in srgb,var(--ink) 72%,transparent);color:var(--bg);font:600 14px/1 inherit;touch-action:none}
+#flypad button.on{background:var(--accent,#6b7cff);color:#fff}
+#flypad [data-fk=w]{grid-area:fw}#flypad [data-fk=a]{grid-area:lt}#flypad [data-fk=s]{grid-area:bk}#flypad [data-fk=d]{grid-area:rt}#flypad [data-fk=space]{grid-area:up}#flypad [data-fk=q]{grid-area:dn}#flypad [data-fk=Shift]{grid-area:fast}
+@media (pointer:coarse){#flyhud{display:none}}
+.librow{display:flex;gap:8px;margin:6px 0 10px}.librow input{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--line,#ccc);background:transparent;color:inherit;font:inherit}
+.libgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-bottom:14px}
+.libcard{border:1px solid var(--line,#ccc);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.libcard img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;background:#0002}
+.libcard b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.libbtns{display:flex;flex-wrap:wrap;gap:4px}.libbtns .chip{font-size:12px;padding:4px 8px}.chip.warn{background:#c0392b;color:#fff;border-color:#c0392b}
+label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}label.sel select{flex:1;min-width:0}
+#photobar .rowx.act{justify-content:flex-end}
+.libgrid>.note{grid-column:1/-1}
+@media (max-width:820px){
+  #photobar{left:8px;right:8px;width:auto;transform:none;bottom:max(8px,env(safe-area-inset-bottom));padding:8px;gap:5px;max-height:none;overflow:visible}
+  #photobar .chips,#photobar .rowx{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  #photobar .chips::-webkit-scrollbar,#photobar .rowx::-webkit-scrollbar{display:none}
+  #photobar .chip,#photobar .pill{flex:none;font-size:12px;padding:6px 10px}
+  #photobar .rowx label{flex:none}#photobar input[type=range]{width:84px}
+  #flypad{grid-template-columns:repeat(3,50px);grid-template-rows:repeat(3,50px)}
+}
 </style>
 </head>
 <body>
@@ -361,6 +384,7 @@ body.photo #left,body.photo #side,body.photo #viewbar{display:none!important}bod
     <div id="lvl" hidden></div>
     <div id="photofx" hidden><div class="vig"></div><div class="grain"></div><div class="lb t"></div><div class="lb b"></div></div>
     <div id="photobar" hidden></div>
+    <div id="flypad" hidden></div>
     <div id="flyhud" hidden>W/S forward · A/D turn · Space up · Q down · Shift fast</div>
     <div id="hpbar" hidden aria-label="Health"><div class="hptrack"><div id="hpfill"></div></div><span id="hptxt">100 / 100</span></div>
     <button class="pill" id="revive" hidden>Revive</button>
@@ -376,6 +400,7 @@ body.photo #left,body.photo #side,body.photo #viewbar{display:none!important}bod
       <button data-tab="draw" role="tab" aria-selected="false">Draw</button>
       <button data-tab="style" role="tab" aria-selected="false">Style</button>
       <button data-tab="pose" role="tab" aria-selected="false">Pose</button>
+      <button data-tab="cast" role="tab" aria-selected="false">Cast</button>
     </nav>
     <div class="scrollarea">
       <section id="tab-body" class="tab"></section>
@@ -385,6 +410,7 @@ body.photo #left,body.photo #side,body.photo #viewbar{display:none!important}bod
       <section id="tab-combat" class="tab" hidden></section>
       <section id="tab-style" class="tab" hidden></section>
       <section id="tab-pose" class="tab" hidden></section>
+      <section id="tab-cast" class="tab" hidden></section>
       <section id="tab-parts" class="tab" hidden></section>
       <section id="tab-add" class="tab" hidden></section>
     </div>

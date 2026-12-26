@@ -353,11 +353,11 @@ const SEL = `
   if (sl > 0.0) { float fr = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.2, 0.36, 1.0), 0.14 + 0.55 * fr * fr); } }
 `;
-function skinMat(clothOn) {
+function skinMat(clothOn, Uo = U) {
   const m = new THREE.MeshPhysicalMaterial({vertexColors: true, roughness: 0.52, sheen: 0.18, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.7, 0.36, 0.28),
     clearcoat: 0.06, clearcoatRoughness: 0.45, envMapIntensity: 0.6, specularIntensity: 0.5});
   m.onBeforeCompile = sh => {
-    for (const k in U) sh.uniforms[k] = U[k];
+    for (const k in Uo) sh.uniforms[k] = Uo[k];
     sh.uniforms.uClothOn = {value: clothOn ? 1 : 0};
     sh.vertexShader = 'attribute vec2 jig;\nuniform vec3 uJigL;\nuniform vec3 uJigR;\nattribute float bid;\nattribute float hw;\nattribute float zone;\nattribute float cut;\nvarying float vBid;\nvarying float vHw;\nvarying float vArm;\nvarying float vCut;\nvarying vec3 vOP;\n' +
       sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += jig.x * uJigL + jig.y * uJigR;\nvBid = bid; vHw = hw; vArm = zone; vCut = cut; vOP = position;');
@@ -4727,6 +4727,12 @@ const clampF = x => Math.max(-1, Math.min(1, x));
 // a whole new character: body, face, hair, colours and an outfit, each drawn around natural values
 const choose = a => a[Math.floor(Math.random() * a.length)];
 function randomCharacter() {
+  randomizeS();
+  eyeMat.map.dispose(); eyeMat.map = eyeTexture(S.p.eyes); eyeMat.needsUpdate = true;
+  paint(); syncBodyTab(); commit(); requestLive(); requestBuild('full');
+  showHint('New random character. Press again for another, or Undo to go back.', 3000);
+}
+function randomizeS() {
   const base = choose(Object.values(PRESETS)), keys = new Set(Object.values(PRESETS).flatMap(Object.keys));
   for (const k of keys) S.p[k] = base[k] ?? MHB.MH_P[k];
   for (const g of SLG) for (const [k, , lo, hi] of g[1]) {
@@ -4747,9 +4753,6 @@ function randomCharacter() {
   S.att = S.att.filter(a => !A.LIB[a.type]?.scalp);
   const hs = choose(HAIRS.slice(1).map(h => h[0]).concat(['hair_long', 'hair_waves']));
   S.att.push({id: S.nid++, type: hs, bone: 'head', p: [0, 0.2, 0], n: [0, 1, 0], size: 1, spin: 0, d: 0});
-  eyeMat.map.dispose(); eyeMat.map = eyeTexture(S.p.eyes); eyeMat.needsUpdate = true;
-  paint(); syncBodyTab(); commit(); requestLive(); requestBuild('full');
-  showHint('New random character. Press again for another, or Undo to go back.', 3000);
 }
 function faceQuick(kind, name) {
   const keys = FACE_KEYS();
@@ -5191,7 +5194,7 @@ function refreshUI() { renderParts(); renderInspector(); if (!$('tab-add').hidde
 document.querySelector('.tabs').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   document.querySelectorAll('.tabs button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
-  for (const t of ['body', 'face', 'hair', 'style', 'pose', 'draw', 'combat']) $('tab-' + t).hidden = t !== b.dataset.tab;
+  for (const t of ['body', 'face', 'hair', 'style', 'pose', 'cast', 'draw', 'combat']) $('tab-' + t).hidden = t !== b.dataset.tab;
   if (b.dataset.tab === 'add') renderAdd();
   if (b.dataset.tab === 'parts') renderParts();
 });
@@ -5703,7 +5706,7 @@ function syncWorld() {
 // when moving and hovers when still; the camera swings round behind her as she goes.
 const FLY = {on: false, x: 0, z: 0, y: 0, yaw: 0, v: new THREE.Vector3(), keys: {}, moving: false};
 function setFlight(on) {
-  FLY.on = on; $('flyhud').hidden = !on;
+  FLY.on = on; $('flyhud').hidden = !on; syncFlyPad();
   if (on) { FLY.x = ROOT.x; FLY.z = ROOT.z; FLY.yaw = ROOT.yaw; FLY.v.set(0, 0, 0); FLY.y = Math.max(FLY.y, 0.6); FLY.moving = false; playMotion('hover'); }
   else { FLY.keys = {}; playMotion('idle'); }
   if ($('flytog')) $('flytog').checked = on;
@@ -6186,7 +6189,7 @@ function syncPhoto() {
 function buildPhotoBar() {
   $('photobar').innerHTML = `<div class="chips" role="group" aria-label="Filter">${FILTERS.map(([k, n]) => `<button class="chip" data-pf="${k}" aria-pressed="false">${n}</button>`).join('')}</div>` +
     `<div class="rowx"><label>Vignette <input type="range" id="ph-vig" min="0" max="1" step="0.01" value="${PHOTO.vig}"></label><label>Grain <input type="range" id="ph-grain" min="0" max="1" step="0.01" value="${PHOTO.grain}"></label><label>Brightness <input type="range" id="ph-bright" min="0.6" max="1.5" step="0.01" value="1"></label></div>` +
-    `<div class="rowx"><span>Frame</span>${LBS.map(([k, n]) => `<button class="chip" data-plb="${k}" aria-pressed="false">${n}</button>`).join('')}<label><input type="checkbox" id="ph-freeze"> Freeze</label><button class="pill" id="ph-shot">Take photo</button><button class="pill" id="ph-exit">Done</button></div>`;
+    `<div class="rowx"><span>Frame</span>${LBS.map(([k, n]) => `<button class="chip" data-plb="${k}" aria-pressed="false">${n}</button>`).join('')}</div><div class="rowx act"><label><input type="checkbox" id="ph-freeze"> Freeze</label><button class="pill" id="ph-shot">Take photo</button><button class="pill" id="ph-exit">Done</button></div>`;
   $('photobar').addEventListener('click', e => {
     const f = e.target.closest('[data-pf]'); if (f) { PHOTO.filter = f.dataset.pf; syncPhoto(); }
     const l = e.target.closest('[data-plb]'); if (l) { PHOTO.lb = l.dataset.plb; syncPhoto(); }
@@ -6214,13 +6217,241 @@ function takePhoto() {
   $('shotimg').src = url; $('shotbox').hidden = false;
 }
 
+
+// ---------------- second character ----------------
+// To build her fully (body shape, skin, makeup, clothes, eyes, hair, horns, accessories) the main figure briefly
+// takes on her look; once it has settled, everything is copied onto a second skeleton of her own, and the main
+// character is put back. Her hair is kept as styled, riding on her head. Each frame she copies the main character's
+// moves, mirrors them, or plays her own motion, standing wherever she is placed.
+const DUO = {c: null, mode: lsGet('bc_duo_mode', 'copy'), x: +lsGet('bc_duo_x', 0.9), z: +lsGet('bc_duo_z', 0.1), turn: +lsGet('bc_duo_turn', -25), busy: false, spec: null, t0: 0};
+try { DUO.spec = JSON.parse(localStorage.getItem('bc_duo') || 'null'); } catch {}
+const nFrames = n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+function cloneU() {
+  const o = {};
+  for (const k in U) { const v = U[k].value; o[k] = {value: v && typeof v.clone === 'function' && !v.isTexture ? v.clone() : v}; }
+  o.uSel.value = -1; o.uHitK.value = 0; o.uJigL.value.set(0, 0, 0); o.uJigR.value.set(0, 0, 0); o.uPaint.value = null; o.uTime = U.uTime;
+  return o;
+}
+// her hair is drawn from positions on her own bones, so the strand shader places them through the mesh's matrix
+function duoHairMat(src) {
+  const u = src.uniforms, m = new THREE.ShaderMaterial({
+    uniforms: {...hairU, uColor: {value: u.uColor.value.clone()}, uW: {value: u.uW.value}, uShade: {value: u.uShade.value}, uMinA: {value: u.uMinA.value}},
+    vertexShader: src.vertexShader.replace('vec3 p = position;', 'vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;').replace('normalize(aTan + vec3(1e-7))', 'normalize(mat3(modelMatrix) * aTan + vec3(1e-7))'),
+    fragmentShader: src.fragmentShader});
+  for (const k of ['alphaToCoverage', 'side', 'transparent', 'depthWrite', 'depthTest', 'blending']) m[k] = src[k];
+  return m;
+}
+const boneName = new Map();
+function takeSnapshot(name) {
+  rig.updateMatrixWorld(true);
+  if (!boneName.size) for (const n of A.BONES) boneName.set(bonesObj[n], n);
+  const g = new THREE.Group(), list = [], bones = {}, RQc = {}, RPc = {};
+  for (const n of A.BONES) { const b = new THREE.Bone(); g.add(b); bones[n] = b; list.push(b); RQc[n] = RQ[n].clone(); RPc[n] = RP[n].clone(); }
+  const sk = new THREE.Skeleton(list, skel.boneInverses.map(m => m.clone()));
+  const src = bodyMesh.geometry, geo = new THREE.BufferGeometry();
+  for (const k in src.attributes) geo.setAttribute(k, src.attributes[k].clone());
+  geo.setIndex(src.index.clone()); geo.boundingSphere = src.boundingSphere.clone(); geo.attributes.jig.array.fill(0);
+  const Uc = cloneU(), mat = skinMat(true, Uc);
+  for (const k of ['roughness', 'clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'specularIntensity', 'envMapIntensity']) mat[k] = matSk[k];
+  mat.color.copy(matSk.color); mat.sheenColor.copy(matSk.sheenColor);
+  const mesh = new THREE.SkinnedMesh(geo, mat); mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh); mesh.bind(sk, new THREE.Matrix4());
+  const mats = [mat], geos = [geo];
+  const own = o => { o.traverse(x => { if (x.material) { x.material = Array.isArray(x.material) ? x.material.map(m => m.clone()) : x.material.clone(); mats.push(...[].concat(x.material)); } }); return o; };
+  // eyes, horns and accessories ride on bones: copy them onto hers
+  const eyeM = eyeMat.clone(); eyeM.map = eyeTexture(S.p.eyes); mats.push(eyeM);
+  for (const e of eyes) { const c = e.clone(true); c.traverse(x => { if (x.material === eyeMat) x.material = eyeM; }); bones.head.add(c); }
+  if (hornGrp) bones.head.add(own(hornGrp.clone(true)));
+  for (const a of ACX.grp) { const n = boneName.get(a.parent); if (n) bones[n].add(own(a.clone(true))); }
+  // hair, brows and lashes: from the world into the frame of the bone each grows from
+  const inv = new THREE.Matrix4(), rot = new THREE.Matrix3(), v = new THREE.Vector3();
+  for (const s of strands) {
+    const n = s.a.bone, bo = bonesObj[n]; if (!bo || !s.line.visible) continue;
+    inv.copy(bo.matrixWorld).invert(); rot.setFromMatrix4(inv);
+    const sg = s.line.geometry, hg = new THREE.BufferGeometry();
+    for (const k in sg.attributes) hg.setAttribute(k, sg.attributes[k].clone());
+    hg.setIndex(sg.index.clone());
+    const P = hg.attributes.position.array, T = hg.attributes.aTan.array;
+    for (let i = 0; i < P.length; i += 3) {
+      v.set(P[i], P[i + 1], P[i + 2]).applyMatrix4(inv); P[i] = v.x; P[i + 1] = v.y; P[i + 2] = v.z;
+      v.set(T[i], T[i + 1], T[i + 2]).applyMatrix3(rot); T[i] = v.x; T[i + 1] = v.y; T[i + 2] = v.z;
+    }
+    const hm = duoHairMat(s.mat), m = new THREE.Mesh(hg, hm); m.frustumCulled = false; bones[n].add(m); mats.push(hm); geos.push(hg);
+  }
+  scene.add(g);
+  const D = {}, Pp = {}; for (const n of A.BONES) { D[n] = new THREE.Quaternion(); Pp[n] = new THREE.Vector3(); }
+  return {g, bones, mesh, mats, geos, RQ: RQc, RP: RPc, u: SK.pelvis.u, k: RPc.pelvis.y / RP.pelvis.y, name, D, P: Pp, sk};
+}
+function removeDuo(keepSpec) {
+  const C = DUO.c; if (!C) return;
+  scene.remove(C.g); for (const m of C.mats) { if (m.map && m.map !== eyeMat.map) m.map.dispose?.(); m.dispose(); } for (const g of C.geos) g.dispose();
+  DUO.c = null; if (!keepSpec) { DUO.spec = null; try { localStorage.removeItem('bc_duo'); } catch {} }
+  syncDuo();
+}
+// build her from a character state; the main character is restored afterwards
+async function bringDuo(state, name) {
+  if (DUO.busy || !bodyMesh || !MH) return;
+  DUO.busy = true; syncDuo();
+  const keep = JSON.stringify(S), ld = $('loading'), txt = ld.textContent;
+  ld.textContent = 'Bringing ' + name + ' in…'; ld.hidden = false; rig.visible = false; hairRoot.visible = false;
+  try {
+    const s = sane(JSON.parse(JSON.stringify(state)));
+    if (!s) throw new Error('bad character');
+    S = s; eyeMat.map.dispose(); eyeMat.map = eyeTexture(S.p.eyes); eyeMat.needsUpdate = true;
+    paint(); requestLive(); requestBuild();
+    // let her hair fall and settle: a little simulated time, however fast or slow the device draws
+    { const t0 = time; let n = 0; while ((time - t0 < 0.9 || n < 14) && n < 90) { await nFrames(1); n++; } }
+    removeDuo(true);
+    DUO.c = takeSnapshot(name); DUO.t0 = time;
+    DUO.spec = {S: s, name}; try { localStorage.setItem('bc_duo', JSON.stringify(DUO.spec)); } catch {}
+  } catch (e) { console.error(e); showHint('Could not bring that character in.', 2500); }
+  S = JSON.parse(keep); eyeMat.map.dispose(); eyeMat.map = eyeTexture(S.p.eyes); eyeMat.needsUpdate = true;
+  paint(); syncBodyTab(); syncStyle(); requestLive(); requestBuild();
+  await nFrames(3);
+  rig.visible = true; hairRoot.visible = true;
+  ld.textContent = txt; ld.hidden = true; DUO.busy = false; syncDuo();
+}
+const _dq = new THREE.Quaternion(), _dq2 = new THREE.Quaternion(), _de = new THREE.Euler(), _dv = new THREE.Vector3(), _dturn = new THREE.Quaternion();
+const mirrorN = n => n.endsWith('_L') ? n.slice(0, -1) + 'R' : n.endsWith('_R') ? n.slice(0, -1) + 'L' : n;
+function stepDuo() {
+  if (!DUO.c && DUO.spec && !DUO.busy && bodyMesh && !first && time > 2.5 && strands.length) bringDuo(DUO.spec.S, DUO.spec.name || 'her');
+  const C = DUO.c; if (!C || !rig) return;
+  const D = C.D, P = C.P, mode = DUO.mode;
+  if (mode === 'copy' || mode === 'mirror') {
+    const mir = mode === 'mirror';
+    for (const n of A.BONES) {
+      const sn = mir ? mirrorN(n) : n, bo = bonesObj[sn];
+      D[n].copy(bo.quaternion).multiply(RQi[sn]); if (mir) { D[n].y = -D[n].y; D[n].z = -D[n].z; }
+    }
+    const pb = bonesObj.pelvis.position;
+    P.pelvis.set(mir ? 2 * ROOT.x - pb.x : pb.x, pb.y * C.k, pb.z);
+  } else {
+    let m = null;
+    if (mode.startsWith('pose:')) { const ps = POSE.saved[+mode.slice(5)]; if (ps) m = {r: ps.r || ps.cur || {}, off: [0, 0, 0], yaw: ps.yaw || 0, air: ps.lift || 0}; }
+    else if (MOTIONS[mode]) m = sampleMotion(mode, time - DUO.t0);
+    const r = m?.r || {}; DUO.m = m;
+    for (const n of A.BONES) {
+      const par = A.PARENT[n], e = r[n];
+      if (e) _dq.setFromEuler(_de.set(e[0], e[1], e[2], 'YXZ')); else _dq.identity();
+      if (/^f\d\d_/.test(n)) { _dq2.setFromEuler(_de.set(-(n[1] === '1' ? 0.15 : 0.3), 0, 0)); _dq.copy(C.RQ[n]).multiply(_dq2).multiply(_dq2.copy(C.RQ[n]).invert()); }
+      if (!par) D[n].setFromAxisAngle(_Y, m?.yaw || 0).multiply(_dq); else D[n].copy(D[par]).multiply(_dq);
+    }
+    const off = m?.off || [0, 0, 0];
+    P.pelvis.copy(C.RP.pelvis).addScaledVector(_dv.fromArray(off), C.u); P.pelvis.x += ROOT.x; P.pelvis.z += ROOT.z;
+  }
+  for (const n of A.BONES) { const par = A.PARENT[n]; if (par) P[n].copy(C.RP[n]).sub(C.RP[par]).applyQuaternion(D[par]).add(P[par]); }
+  if (mode !== 'copy' && mode !== 'mirror') { // feet to the floor (or floating with her)
+    const fy = Math.min(P.foot_L.y, P.foot_R.y), rest = C.RP.foot_L.y;
+    const m = DUO.m, lift = (rest - fy) + (G.float ? FLT.y : 0) + FLY.y + (mode.startsWith('pose:') ? 0 : (m?.air || 0) * C.u);
+    for (const n of A.BONES) P[n].y += lift;
+  }
+  // stand where she is placed: turned about her own hips, then moved aside
+  const px = P.pelvis.x, pz = P.pelvis.z; _dturn.setFromAxisAngle(_Y, DUO.turn * Math.PI / 180);
+  for (const n of A.BONES) {
+    const b = C.bones[n]; _dv.set(P[n].x - px, P[n].y, P[n].z - pz).applyQuaternion(_dturn);
+    b.position.set(px + _dv.x + DUO.x, _dv.y, pz + _dv.z + DUO.z); b.quaternion.copy(_dturn).multiply(D[n]).multiply(C.RQ[n]);
+  }
+}
+function syncDuo() {
+  if (!$('duo-ctl')) return;
+  $('duo-ctl').hidden = !DUO.c; $('duo-name').textContent = DUO.c ? DUO.c.name + ' is in the scene.' : '';
+  for (const id of ['duo-twin', 'duo-rand']) $(id).disabled = DUO.busy;
+  $('duo-remove').disabled = !DUO.c || DUO.busy;
+  document.querySelectorAll('[data-libduo]').forEach(b => b.disabled = DUO.busy);
+  $('duo-mode').innerHTML = `<option value="copy">Copy her moves</option><option value="mirror">Mirror her moves</option>` + motionOptions(DUO.mode);
+  $('duo-mode').value = DUO.mode;
+  for (const k of ['x', 'z', 'turn']) { $('duo-' + k).value = DUO[k]; $('duo-' + k + '-o').textContent = k === 'turn' ? Math.round(DUO[k]) + '°' : DUO[k].toFixed(2) + ' m'; }
+}
+
+// ---------------- character library ----------------
+// saved in the browser's own database (room for drawings too), each with a little picture
+const LIB = {db: null, items: [], del: null};
+function libDB() {
+  return LIB.db ??= new Promise((res, rej) => { const r = indexedDB.open('bc_library', 1); r.onupgradeneeded = () => r.result.createObjectStore('chars', {keyPath: 'id'}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+}
+async function libTx(mode, fn) { const db = await libDB(); return new Promise((res, rej) => { const st = db.transaction('chars', mode).objectStore('chars'), q = fn(st); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+async function libLoadAll() { try { LIB.items = (await libTx('readonly', s => s.getAll())).sort((a, b) => b.t - a.t); } catch (e) { console.error(e); LIB.items = []; } renderLib(); }
+function thumbShot() {
+  renderer.render(scene, camera);
+  const src = renderer.domElement, w = src.width, h = src.height, c = document.createElement('canvas'); c.width = 150; c.height = 200;
+  const s = Math.min(w / 150, h / 200) * 0.95, sw = 150 * s, sh = 200 * s;
+  c.getContext('2d').drawImage(src, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, 150, 200);
+  return c.toDataURL('image/jpeg', 0.82);
+}
+async function libSave() {
+  const name = ($('lib-name').value.trim() || 'Character ' + (LIB.items.length + 1)).slice(0, 40);
+  const old = LIB.items.find(i => i.name.toLowerCase() === name.toLowerCase());
+  const item = {id: old?.id ?? Date.now() + '-' + Math.random().toString(36).slice(2, 7), name, t: Date.now(), thumb: thumbShot(), S: JSON.parse(JSON.stringify(S)), paint: await paintSnap()};
+  try { await libTx('readwrite', s => s.put(item)); showHint((old ? 'Updated ' : 'Saved ') + name + ' in the library.', 2200); $('lib-name').value = ''; }
+  catch (e) { console.error(e); showHint('Could not save: the browser refused the storage.', 3000); }
+  libLoadAll();
+}
+async function libLoad(id) {
+  const it = LIB.items.find(i => i.id === id), s = it && sane(JSON.parse(JSON.stringify(it.S)));
+  if (!s) return showHint('That character could not be read.', 2500);
+  restore(JSON.stringify(s)); commit(); syncStyle(); await applyPaint(it.paint || null);
+  showHint('Loaded ' + it.name + '. Undo goes back.', 2500);
+}
+function renderLib() {
+  const el = $('lib-list'); if (!el) return;
+  el.innerHTML = LIB.items.length ? LIB.items.map(i => `<div class="libcard"><img src="${i.thumb}" alt="${esc(i.name)}"><b title="${esc(i.name)}">${esc(i.name)}</b>
+    <div class="libbtns"><button class="chip" data-libload="${i.id}">Load</button><button class="chip" data-libduo="${i.id}" title="Bring her in as the second character">Add to scene</button>
+    <button class="chip ${LIB.del === i.id ? 'warn' : ''}" data-libdel="${i.id}">${LIB.del === i.id ? 'Delete for good?' : 'Delete'}</button></div></div>`).join('')
+    : `<p class="note">No saved characters yet. Give her a name and press Save.</p>`;
+}
+function buildCastTab() {
+  $('tab-cast').innerHTML = `<h2>Character library</h2><p class="note">Save characters, drawings included, and switch between them. They are kept in this browser.</p>
+    <div class="librow"><input id="lib-name" maxlength="40" placeholder="Name" aria-label="Character name"><button class="btn" id="lib-save">Save</button></div><div id="lib-list" class="libgrid"></div>
+    <h2>Second character</h2><p class="note">Bring a second character into the scene, a copy of her, a random one, or any from the library above.</p>
+    <div class="chips"><button class="chip" id="duo-twin">Copy of her</button><button class="chip" id="duo-rand">Random</button><button class="chip" id="duo-remove">Remove</button></div>
+    <div id="duo-ctl" hidden><p class="note" id="duo-name"></p>
+      <label class="sel">Moves <select id="duo-mode"></select></label>
+      ${slider('duo-x', 'Left / right', -3, 3, 0.05, DUO.x, v => (+v).toFixed(2) + ' m')}${slider('duo-z', 'Back / front', -3, 3, 0.05, DUO.z, v => (+v).toFixed(2) + ' m')}${slider('duo-turn', 'Turn', -180, 180, 5, DUO.turn, v => Math.round(v) + '°')}
+      <div class="chips"><button class="chip" id="duo-face">Face each other</button><button class="chip" id="duo-side">Side by side</button></div></div>`;
+  $('lib-save').addEventListener('click', libSave);
+  $('lib-name').addEventListener('keydown', e => { if (e.key === 'Enter') libSave(); });
+  $('lib-list').addEventListener('click', async e => {
+    const l = e.target.closest('[data-libload]'), d = e.target.closest('[data-libduo]'), x = e.target.closest('[data-libdel]');
+    if (l) libLoad(l.dataset.libload);
+    if (d) { const it = LIB.items.find(i => i.id === d.dataset.libduo); if (it) bringDuo(it.S, it.name); }
+    if (x) {
+      const id = x.dataset.libdel;
+      if (LIB.del !== id) { LIB.del = id; renderLib(); setTimeout(() => { if (LIB.del === id) { LIB.del = null; renderLib(); } }, 4000); return; }
+      LIB.del = null; try { await libTx('readwrite', s => s.delete(id)); } catch (er) { console.error(er); } libLoadAll();
+    }
+  });
+  $('duo-twin').addEventListener('click', () => bringDuo(S, 'Her twin'));
+  $('duo-rand').addEventListener('click', () => {
+    const keep = JSON.stringify(S); randomizeS(); Object.assign(S.p, ACD, {form: 'none', horns: 'none'});
+    const r = JSON.parse(JSON.stringify(S)); S = JSON.parse(keep); bringDuo(r, choose(['Ava', 'Mia', 'Zara', 'Luna', 'Nova', 'Kira', 'Rhea', 'Isla', 'Skye', 'Maya']));
+  });
+  $('duo-remove').addEventListener('click', () => removeDuo());
+  $('duo-mode').addEventListener('change', e => { DUO.mode = e.target.value; DUO.t0 = time; lsSet('bc_duo_mode', DUO.mode); });
+  for (const k of ['x', 'z', 'turn']) $('duo-' + k).addEventListener('input', e => { DUO[k] = +e.target.value; lsSet('bc_duo_' + k, DUO[k]); syncDuo(); });
+  $('duo-face').addEventListener('click', () => { Object.assign(DUO, {x: 0.75, z: 0.35, turn: -90}); for (const k of ['x', 'z', 'turn']) lsSet('bc_duo_' + k, DUO[k]); syncDuo(); });
+  $('duo-side').addEventListener('click', () => { Object.assign(DUO, {x: 0.75, z: 0, turn: 0}); for (const k of ['x', 'z', 'turn']) lsSet('bc_duo_' + k, DUO[k]); syncDuo(); });
+  libLoadAll(); syncDuo();
+}
+
+// ---------------- touch flying ----------------
+// on a phone or tablet, flight mode shows a pad of buttons standing in for the keys
+function buildFlyPad() {
+  const pad = $('flypad'), K = [['w', '▲', 'Forward'], ['a', '◀', 'Turn left'], ['s', '▼', 'Back'], ['d', '▶', 'Turn right'], [' ', 'Up', 'Fly up'], ['q', 'Down', 'Fly down'], ['Shift', 'Fast', 'Hold to go fast']];
+  pad.innerHTML = K.map(([k, l, t]) => `<button data-fk="${k === ' ' ? 'space' : k}" aria-label="${t}">${l}</button>`).join('');
+  const key = b => b.dataset.fk === 'space' ? ' ' : b.dataset.fk;
+  pad.addEventListener('pointerdown', e => { const b = e.target.closest('[data-fk]'); if (!b) return; e.preventDefault(); b.setPointerCapture?.(e.pointerId); FLY.keys[key(b)] = true; b.classList.add('on'); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(ev, e => { const b = e.target.closest('[data-fk]'); if (!b) return; FLY.keys[key(b)] = false; b.classList.remove('on'); });
+  pad.addEventListener('contextmenu', e => e.preventDefault());
+}
+const touchy = matchMedia('(pointer: coarse)');
+function syncFlyPad() { const p = $('flypad'); if (p) p.hidden = !(FLY.on && touchy.matches); }
+
 // ---------------- each frame, and setup ----------------
 function stepStudio(dt) {
-  stepFlight(dt); stepTL(dt); stepWeather(dt); stepAcc(dt);
+  stepFlight(dt); stepTL(dt); stepWeather(dt); stepAcc(dt); stepDuo();
 }
 function initStudio() {
   for (const k in {...MKD, ...ACD}) if (S.p[k] === undefined) S.p[k] = {...MKD, ...ACD}[k];
-  buildWorldUI(); buildPoseTab(); buildChains(); buildStyleTab(); buildPhotoBar();
+  buildWorldUI(); buildPoseTab(); buildChains(); buildStyleTab(); buildPhotoBar(); buildCastTab(); buildFlyPad();
   setEnv(ENV.key);
   STU.ready = true;
 }
