@@ -129,6 +129,19 @@ body.fsmode{overflow:hidden}
 .libbtns{display:flex;flex-wrap:wrap;gap:4px}.libbtns .chip{font-size:12px;padding:4px 8px}.chip.warn{background:#c0392b;color:#fff;border-color:#c0392b}
 label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}label.sel select{flex:1;min-width:0}
 .libgrid>.note{grid-column:1/-1}
+#citytog{width:100%;margin:2px 0 6px}
+#cityhud{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:8px;align-items:center;justify-content:space-between;pointer-events:none}
+#cityhud[hidden],#cityprompt[hidden],#citypad[hidden]{display:none}
+#cityhud .keys{background:rgba(0,0,0,.55);color:#fff;font:500 12px/1.3 system-ui,sans-serif;padding:7px 10px;border-radius:8px}
+#cityhud button{pointer-events:auto}
+#cityprompt{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;font:600 14px/1 system-ui,sans-serif;padding:10px 16px;border-radius:999px;pointer-events:none;white-space:nowrap}
+#citypad{position:absolute;inset:auto 0 0 0;height:190px;pointer-events:none}
+#cjoy{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(60px,env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;background:rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.35);pointer-events:auto;touch-action:none}
+#cknob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.75)}
+#citypad .cbtns{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(60px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,64px);gap:10px;pointer-events:auto}
+#citypad .cbtns button{height:64px;border:0;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;font:600 13px/1 system-ui,sans-serif;touch-action:manipulation}
+#citypad .cbtns button.on{background:var(--accent,#6b7cff)}
+@media (pointer:coarse){#cityhud .keys{display:none}}
 </style>
 </head>
 <body>
@@ -148,6 +161,8 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <div class="seg" id="motcat" role="group" aria-label="Motion set">
           <button data-cat="every" aria-pressed="true" class="on">Everyday</button>
           <button data-cat="pose" aria-pressed="false">Poses</button>
+          <button data-cat="power" aria-pressed="false">Powers</button>
+          <button data-cat="trans" aria-pressed="false">Transform</button>
         </div>
         <div class="seg" id="motion" role="group" aria-label="Motion">
           <button data-mot="still" data-cat="every" aria-pressed="false">Still</button>
@@ -157,11 +172,86 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
           <button data-mot="sway" data-cat="pose" aria-pressed="false" hidden>Hip sway</button>
           <button data-mot="hula" data-cat="pose" aria-pressed="false" hidden>Hip circles</button>
           <button data-mot="cheer" data-cat="pose" aria-pressed="false" hidden>Cheer</button>
+          <button data-mot="fly" data-cat="power" aria-pressed="false" hidden>Flying</button>
+          <button data-mot="hover" data-cat="power" aria-pressed="false" hidden>Hover</button>
+          <button data-mot="charge" data-cat="power" aria-pressed="false" hidden>Power up</button>
+          <button data-mot="blast" data-cat="power" aria-pressed="false" hidden>Energy blast</button>
+          <button data-mot="forcepush" data-cat="power" aria-pressed="false" hidden>Force push</button>
+          <button data-mot="levspin" data-cat="power" aria-pressed="false" hidden>Levitation spin</button>
+          <button data-mot="flycircle" data-cat="power" aria-pressed="false" hidden>Circling flight</button>
+          <button data-mot="fireball" data-cat="power" aria-pressed="false" hidden>Fireball</button>
+          <button data-mot="beam" data-cat="power" aria-pressed="false" hidden>Energy beam</button>
+          <button data-mot="lightning" data-cat="power" aria-pressed="false" hidden>Lightning call</button>
+          <button data-mot="shield" data-cat="power" aria-pressed="false" hidden>Force field</button>
+          <button data-mot="telekinesis" data-cat="power" aria-pressed="false" hidden>Telekinesis</button>
+          <button data-mot="meditate" data-cat="power" aria-pressed="false" hidden>Floating meditation</button>
+          <button data-mot="ascend" data-cat="trans" aria-pressed="false" hidden>Golden ascension</button>
+          <button data-mot="inferno" data-cat="trans" aria-pressed="false" hidden>Crimson inferno</button>
+          <button data-mot="frost" data-cat="trans" aria-pressed="false" hidden>Frost empress</button>
+          <button data-mot="shadow" data-cat="trans" aria-pressed="false" hidden>Shadow form</button>
+          <button data-mot="storm" data-cat="trans" aria-pressed="false" hidden>Storm goddess</button>
+          <button data-mot="celestial" data-cat="trans" aria-pressed="false" hidden>Celestial radiance</button>
+          <button data-mot="ascend2" data-cat="trans" aria-pressed="false" hidden>Golden ascension II</button>
+          <button data-mot="emerald" data-cat="trans" aria-pressed="false" hidden>Emerald fury</button>
+          <button data-mot="azure" data-cat="trans" aria-pressed="false" hidden>Azure tide</button>
+          <button data-mot="rose" data-cat="trans" aria-pressed="false" hidden>Rose blaze</button>
+          <button data-mot="solar" data-cat="trans" aria-pressed="false" hidden>Solar flare</button>
+          <button data-mot="demoness" data-cat="trans" aria-pressed="false" hidden>Infernal form</button>
+          <button data-mot="glacier" data-cat="trans" aria-pressed="false" hidden>Glacier form</button>
+          <button data-mot="stone" data-cat="trans" aria-pressed="false" hidden>Living stone</button>
+          <button data-mot="golden" data-cat="trans" aria-pressed="false" hidden>Golden goddess</button>
+          <button data-mot="voidform" data-cat="trans" aria-pressed="false" hidden>Void walker</button>
+          <button data-mot="serpent" data-cat="trans" aria-pressed="false" hidden>Jade serpent</button>
+          <button data-mot="cyber" data-cat="trans" aria-pressed="false" hidden>Cyber goddess</button>
+          <button data-mot="cosmic" data-cat="trans" aria-pressed="false" hidden>Cosmic being</button>
+          <button data-mot="angelic" data-cat="trans" aria-pressed="false" hidden>Seraph</button>
+          <button data-mot="unicorn" data-cat="trans" aria-pressed="false" hidden>Unicorn spirit</button>
+          <button data-mot="magma" data-cat="trans" aria-pressed="false" hidden>Magma titan</button>
+          <button data-mot="crystal" data-cat="trans" aria-pressed="false" hidden>Crystal queen</button>
+          <button data-mot="valkyrie" data-cat="trans" aria-pressed="false" hidden>Thunder valkyrie</button>
+          <button data-mot="phoenix" data-cat="trans" aria-pressed="false" hidden>Phoenix rebirth</button>
+          <button data-mot="siren" data-cat="trans" aria-pressed="false" hidden>Abyssal siren</button>
+          <button data-mot="oni" data-cat="trans" aria-pressed="false" hidden>Oni warlord</button>
+          <button data-mot="nebula" data-cat="trans" aria-pressed="false" hidden>Nebula empress</button>
+          <button data-mot="titan" data-cat="trans" aria-pressed="false" hidden>Gilded titan</button>
+          <button data-mot="eclipse" data-cat="trans" aria-pressed="false" hidden>Eclipse queen</button>
+          <button data-mot="venom" data-cat="trans" aria-pressed="false" hidden>Venom form</button>
+          <button data-mot="ember" data-cat="trans" aria-pressed="false" hidden>Ember spirit</button>
+          <button data-mot="aurora" data-cat="trans" aria-pressed="false" hidden>Aurora spirit</button>
+          <button data-mot="chrome" data-cat="trans" aria-pressed="false" hidden>Chrome sentinel</button>
+          <button data-mot="sakura" data-cat="trans" aria-pressed="false" hidden>Sakura spirit</button>
+          <button data-mot="steel" data-cat="trans" aria-pressed="false" hidden>Steel titaness</button>
+          <button data-mot="plasma" data-cat="trans" aria-pressed="false" hidden>Plasma surge</button>
+          <button data-mot="quantum" data-cat="trans" aria-pressed="false" hidden>Quantum flux</button>
+          <button data-mot="obsidian" data-cat="trans" aria-pressed="false" hidden>Obsidian queen</button>
+          <button data-mot="mercury" data-cat="trans" aria-pressed="false" hidden>Liquid silver</button>
+          <button data-mot="starborn" data-cat="trans" aria-pressed="false" hidden>Starborn</button>
+          <button data-mot="biolume" data-cat="trans" aria-pressed="false" hidden>Bioluminescent</button>
+          <button data-mot="guardian" data-cat="trans" aria-pressed="false" hidden>Solar guardian</button>
+          <button data-mot="stalker" data-cat="trans" aria-pressed="false" hidden>Shadow stalker</button>
+          <button data-mot="thunder" data-cat="trans" aria-pressed="false" hidden>Thunder titaness</button>
+          <button data-mot="quartz" data-cat="trans" aria-pressed="false" hidden>Rose quartz</button>
+          <button data-mot="dragon" data-cat="trans" aria-pressed="false" hidden>Dragon empress</button>
+          <button data-mot="tornado" data-cat="power" aria-pressed="false" hidden>Whirlwind</button>
+          <button data-mot="superpunch" data-cat="power" aria-pressed="false" hidden>Power punch</button>
+          <button data-mot="superspeed" data-cat="power" aria-pressed="false" hidden>Super speed</button>
+          <button data-mot="quake" data-cat="power" aria-pressed="false" hidden>Ground slam</button>
+          <button data-mot="nova" data-cat="power" aria-pressed="false" hidden>Nova burst</button>
+          <button data-mot="thunderclap" data-cat="power" aria-pressed="false" hidden>Thunder clap</button>
+          <button data-mot="stream" data-cat="power" aria-pressed="false" hidden>Energy stream</button>
+          <button data-mot="orbit" data-cat="power" aria-pressed="false" hidden>Spiral orbs</button>
+          <button data-mot="launch" data-cat="power" aria-pressed="false" hidden>Sky launch</button>
+          <button data-mot="pulse" data-cat="power" aria-pressed="false" hidden>Pulse wave</button>
+          <button data-mot="starfall" data-cat="power" aria-pressed="false" hidden>Starfall</button>
         </div>
+      <h2>City</h2>
+      <button class="pill" id="citytog">Explore the city</button>
       <h2>Scene</h2>
       <div class="stack">
       <label class="ctl" title="She hovers in the air, so her feet never need to meet the floor"><input type="checkbox" id="floattog"> Float in air</label>
       <label class="ctl" title="Lighter hair, shadows and resolution for phones and slower devices"><input type="checkbox" id="perftog"> Performance mode</label>
+      <label class="ctl" title="Power-up, transformation and hit sounds"><input type="checkbox" id="sndtog" checked> Sound</label>
+      <label class="ctl">Volume <input type="range" id="sndvol" min="0" max="1" step="0.01" value="0.6"><output id="sndvol-o">60%</output></label>
       <label class="ctl" title="Wear the base layer or take it off completely"><input type="checkbox" id="baseon" checked> Base layer</label>
       <label class="ctl">Wind <input type="range" id="wind" min="0" max="1.5" step="0.01" value="0"><output id="wind-o">0%</output></label>
       <label class="ctl physonly" hidden><input type="checkbox" id="hold" checked style="width:20px;height:20px"> Hold upright</label>
@@ -187,6 +277,9 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <button class="pill" id="fullscreen" title="Full screen (Esc to leave)">Full screen</button>
     </div>
     <div id="hint" hidden></div>
+    <div id="cityhud" hidden><span class="keys">WASD / arrows move · Shift run · Space jump · E use · H horn · Esc leave</span><button class="pill" id="cityleave">Leave the city</button></div>
+    <div id="cityprompt" hidden></div>
+    <div id="citypad" hidden></div>
   </main>
   <aside id="side">
     <nav class="tabs" role="tablist">

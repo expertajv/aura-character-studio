@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import * as CANNON from 'cannon-es';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {placeItem, compose, scaleX, inv, ap, rot, rotT, add, sub, mul, norm, rng, dot, len} from './sdf.js';
 import * as A from './anatomy.js';
 import * as MHB from './mhbody.js';
@@ -1144,6 +1145,47 @@ const MOTIONS = {
       upperArm_L: [0.03 * Math.sin(t * 0.4), 0, 0.02 * br], upperArm_R: [0.03 * Math.sin(t * 0.4 + 1), 0, -0.02 * br],
       forearm_L: [-0.14, 0, 0], forearm_R: [-0.14, 0, 0], hand_L: [-0.05, 0, 0], hand_R: [-0.05, 0, 0]}};
   },
+  walk(t) {
+    const f = t * TAU * 0.9, s = Math.sin(f), c = Math.cos(f), br = Math.sin(t * TAU / 3);
+    const knL = 0.08 + 0.75 * Math.max(0, c) ** 1.5, knR = 0.08 + 0.75 * Math.max(0, -c) ** 1.5;
+    return {br: br * 0.6, off: [-0.018 * c, 0, 0], r: {
+      pelvis: [0.03, -0.09 * s, -0.045 * c], abdomen: [0, 0.05 * s, 0.02 * c], chest: [-0.02, 0.1 * s, 0.025 * c], neck: [0, -0.03 * s, 0], head: [0.02, -0.03 * s, 0],
+      thigh_L: [-0.42 * s, 0, 0.045 * c], thigh_R: [0.42 * s, 0, 0.045 * c],
+      shin_L: [knL, 0, 0], shin_R: [knR, 0, 0], foot_L: [-0.6 * knL - 0.16 * s + 0.05, 0, 0], foot_R: [-0.6 * knR + 0.16 * s + 0.05, 0, 0],
+      upperArm_L: [0.32 * s, 0, 0.05], upperArm_R: [-0.32 * s, 0, -0.05],
+      forearm_L: [-0.2 - 0.22 * Math.max(0, -s), 0, 0], forearm_R: [-0.2 - 0.22 * Math.max(0, s), 0, 0], hand_L: [-0.08, 0, 0], hand_R: [-0.08, 0, 0]}};
+  },
+  run(t) {
+    // jog: longer stride, knees driven high, elbows bent near 90 degrees, a short flight between footfalls
+    const f = t * TAU * 1.35, s = Math.sin(f), c = Math.cos(f), fl = Math.max(0, Math.abs(s) - 0.35) / 0.65;
+    const knL = 0.25 + 1.35 * Math.max(0, c) ** 1.2, knR = 0.25 + 1.35 * Math.max(0, -c) ** 1.2;
+    return {br: Math.sin(t * TAU * 0.7) * 0.8, off: [-0.012 * c, 0, 0], air: 0.035 * fl * fl, r: {
+      pelvis: [0.12, -0.12 * s, -0.05 * c], abdomen: [0.04, 0.07 * s, 0.02 * c], chest: [0.06, 0.16 * s, 0.03 * c], neck: [-0.06, -0.05 * s, 0], head: [-0.06, -0.06 * s, 0],
+      thigh_L: [-0.72 * s - 0.18, 0, 0.03], thigh_R: [0.72 * s - 0.18, 0, -0.03],
+      shin_L: [knL, 0, 0], shin_R: [knR, 0, 0], foot_L: [-0.45 * knL - 0.25 * s + 0.2, 0, 0], foot_R: [-0.45 * knR + 0.25 * s + 0.2, 0, 0],
+      upperArm_L: [0.65 * s, 0, 0.12], upperArm_R: [-0.65 * s, 0, -0.12],
+      forearm_L: [-1.35 - 0.2 * s, 0, 0], forearm_R: [-1.35 + 0.2 * s, 0, 0], hand_L: [-0.15, 0, 0], hand_R: [-0.15, 0, 0]}};
+  },
+  jump(t) {
+    // crouch, launch, hang in the air, land and absorb: a 1.4 s cycle
+    const ph = (t / 1.4) % 1, air = ph > 0.3 && ph < 0.62 ? Math.sin((ph - 0.3) / 0.32 * Math.PI) : 0;
+    const crouch = ph < 0.3 ? Math.sin(ph / 0.3 * Math.PI * 0.5) ** 2 * (ph < 0.25 ? 1 : (0.3 - ph) / 0.05) : ph > 0.62 && ph < 0.85 ? Math.sin((ph - 0.62) / 0.23 * Math.PI) * 0.8 : 0;
+    const reach = air;
+    return {br: 0, off: [0, 0, 0], air: 0.22 * air, r: {
+      pelvis: [0.14 * crouch, 0, 0], chest: [0.08 * crouch - 0.05 * reach, 0, 0], head: [-0.14 * crouch + 0.05 * reach, 0, 0],
+      thigh_L: [-0.7 * crouch - 0.12 * reach, 0, 0.04], thigh_R: [-0.7 * crouch - 0.12 * reach, 0, -0.04],
+      shin_L: [1.3 * crouch + 0.25 * reach, 0, 0], shin_R: [1.3 * crouch + 0.25 * reach, 0, 0],
+      foot_L: [-0.6 * crouch + 0.5 * reach, 0, 0], foot_R: [-0.6 * crouch + 0.5 * reach, 0, 0],
+      upperArm_L: [0.5 * crouch - 2.2 * reach, 0, 0.1 + 0.15 * reach], upperArm_R: [0.5 * crouch - 2.2 * reach, 0, -0.1 - 0.15 * reach],
+      forearm_L: [-0.3 - 0.2 * crouch, 0, 0], forearm_R: [-0.3 - 0.2 * crouch, 0, 0]}};
+  },
+  sit(t) {
+    // seated on a bench: thighs level, shins down, forearms resting on the thighs, breathing and looking about
+    const br = Math.sin(t * TAU / 4.4);
+    return {br, off: [0, 0, 0], r: {abdomen: [0.04, 0, 0], chest: [0.02 * br, 0, 0], head: [0.04 + 0.04 * Math.sin(t * 0.4), 0.25 * Math.sin(t * 0.23), 0],
+      thigh_L: [-1.5, 0, 0.1], thigh_R: [-1.5, 0, -0.1], shin_L: [1.45, 0, 0], shin_R: [1.45, 0, 0],
+      upperArm_L: [-0.3, 0, 0.14], upperArm_R: [-0.3, 0, -0.14], forearm_L: [-0.95, 0, 0], forearm_R: [-0.95, 0, 0]}};
+  },
   turn(t) {
     // a slow turntable: she turns on the spot, breathing and shifting her weight, so a design can be seen all round
     const br = Math.sin(t * TAU / 4.4), sw = Math.sin(t * 0.7), a = t * TAU / 14;
@@ -1294,6 +1336,203 @@ const TRANS = {
     body: {skin: '#f2b8c6', k: 0.65, mark: '#fff0f6', mk: 1.1, pat: 2}, horns: 'unicorn', hornCol: '#fff0f6'},
   dragon: {name: 'Dragon empress', hair: '#d8a030', fx: '#ffe080', aura: '#ff9a20', glow: 0.8, lift: 0.9, pose: 'roar', flick: 0.5,
     body: {skin: '#3a5a2e', k: 0.88, mark: '#ffd040', mk: 1.5, pat: 1}, horns: 'dragon', hornCol: '#3a2a16'}};
+// Measured arm poses (left arm; armTo mirrors them for the right): where the hand lands, checked on the model.
+const AP = {rest: {u: [0, 0, 0.2], f: -0.15, h: [0, 0, 0]}, chest: {u: [-0.9, 0, 0.4], f: -1.6, h: [0.2, 0, 0]},
+  hair: {u: [-1.3, 0.3, 1.4], f: -2.45, h: [-0.4, 0, -0.3]}, hip: {u: [1.1, -0.6, 0.4], f: -1.8, h: [0, 0, 0.5]},
+  mouth: {u: [-1.3, -1.4, -0.2], f: -2.3, h: [0.2, 0, 0]}, cheek: {u: [-0.6, 0.3, 2.0], f: -2.0, h: [-0.3, 0, 0]},
+  heart: {u: [-0.6, -0.5, 0], f: -1.3, fy: -0.22, h: [0.6, 0, 0]}, up: {u: [-2.9, 0, 0.35], f: -0.5, h: [0, 0, 0]},
+  reach: {u: [-1.25, -0.3, 0.1], f: -0.45, h: [0.25, 0, 0]}, wave: {u: [-0.4, 0.2, 1.75], f: -1.75, h: [0, 0, 0]}};
+// superpowers: she flies, hovers and throws energy, always in the air (air lifts her clear of the floor even with Float off)
+Object.assign(MOTIONS, {
+  fly(t) {
+    // superhero flight: body level and turned side-on to the camera, one fist forward, legs long with the toes pointed,
+    // banking gently and rising and falling on the air
+    const b = Math.sin(t * 0.9), w = Math.sin(t * 0.55), q = Math.sin(t * 2.1);
+    return {br: 0.4 * q, fx: [0, 0.35 + 0.1 * q, 0], off: [0, 0.03 * b, 0], air: 0.55 + 0.05 * b, yaw: 1.3 + 0.08 * w, r: {
+      pelvis: [1.38 + 0.05 * b, 0, 0.12 * w], abdomen: [-0.06, 0, -0.03 * w], chest: [-0.1, 0.04 * w, -0.04 * w], neck: [-0.45, 0, 0], head: [-0.6 + 0.04 * q, 0.05 * w, 0],
+      upperArm_R: [-2.95, 0, -0.18], forearm_R: [-0.05, 0, 0], hand_R: [0, 0, 0],
+      upperArm_L: [0.25, 0, 0.12 + 0.04 * b], forearm_L: [-0.12, 0, 0], hand_L: [0.15, 0, 0],
+      thigh_L: [0.06 + 0.03 * q, 0, 0.02], thigh_R: [0.02 - 0.03 * q, 0, -0.02], shin_L: [0.08, 0, 0], shin_R: [0.35 + 0.05 * q, 0, 0],
+      foot_L: [0.75, 0, 0], foot_R: [0.7, 0, 0]}};
+  },
+  hover(t) {
+    // levitating upright: arms floating out from her sides with the palms down, legs hanging with one knee soft
+    const b = Math.sin(t * 1.1), s = Math.sin(t * 0.47), br = Math.sin(t * TAU / 4.5);
+    return {br, fx: [0.35 + 0.1 * b, 0.35 + 0.1 * b, 0.25], off: [0.01 * s, 0.04 * b, 0], air: 0.3 + 0.04 * b, r: {
+      pelvis: [-0.04, 0.05 * s, 0.03 * s], chest: [-0.06 * br - 0.05, 0, 0], neck: [-0.05, 0, 0], head: [-0.18 + 0.05 * b, 0.1 * s, 0],
+      upperArm_L: [-0.15, 0, 0.75 + 0.08 * b], upperArm_R: [-0.15, 0, -0.75 - 0.08 * b], forearm_L: [-0.25, 0, 0], forearm_R: [-0.25, 0, 0], hand_L: [0, 0, -0.35], hand_R: [0, 0, 0.35],
+      thigh_L: [-0.05, 0, 0.02], thigh_R: [-0.22, 0, -0.02], shin_L: [0.12, 0, 0], shin_R: [0.55, 0, 0], foot_L: [0.65, 0, 0], foot_R: [0.6, 0, 0]}};
+  },
+  charge(t) {
+    // powering up: curled tight with clenched fists, trembling with gathered energy, then she bursts open, arms flung
+    // wide and head thrown back, and holds before gathering again (4 s)
+    const ph = (t / 4) % 1, s3_ = x => x * x * (3 - 2 * x);
+    const curl = ph < 0.55 ? s3_(Math.min(1, ph / 0.2)) : ph < 0.62 ? 1 - s3_((ph - 0.55) / 0.07) : 0;
+    const open = ph < 0.55 ? 0 : ph < 0.62 ? s3_((ph - 0.55) / 0.07) : ph < 0.85 ? 1 : 1 - s3_((ph - 0.85) / 0.15);
+    const tr = curl * 0.018 * Math.sin(t * 55), br = Math.sin(t * TAU / 3);
+    return {br: 0.5 * br, fx: [0.5 * curl + 1.1 * open, 0.5 * curl + 1.1 * open, 0.3 * curl + 1.3 * open * (1 - 0.5 * (ph > 0.62 ? (ph - 0.62) / 0.38 : 0))], off: [0, 0, 0], air: 0.35 + 0.1 * open, r: {
+      pelvis: [0.25 * curl - 0.05 * open, 0, tr], abdomen: [0.18 * curl, 0, 0], chest: [0.22 * curl - 0.3 * open + tr, 0, 0], neck: [0.2 * curl - 0.2 * open, 0, 0], head: [0.3 * curl - 0.45 * open, 0, tr],
+      upperArm_L: [0.25 * curl - 0.7 * open, 0, 0.25 * curl + 1.75 * open], upperArm_R: [0.25 * curl - 0.7 * open, 0, -0.25 * curl - 1.75 * open],
+      forearm_L: [-1.9 * curl - 0.1 * open, 0, 0], forearm_R: [-1.9 * curl - 0.1 * open, 0, 0], hand_L: [0.2 * curl - 0.3 * open, 0, 0], hand_R: [0.2 * curl - 0.3 * open, 0, 0],
+      thigh_L: [-0.95 * curl - 0.05, 0, 0.05 + 0.15 * open], thigh_R: [-0.85 * curl - 0.05, 0, -0.05 - 0.15 * open],
+      shin_L: [1.5 * curl + 0.1, 0, 0], shin_R: [1.4 * curl + 0.1, 0, 0], foot_L: [0.45 + 0.2 * open, 0, 0], foot_R: [0.45 + 0.2 * open, 0, 0]}};
+  },
+  blast(t) {
+    // energy blast: both palms thrust forward together and fire, the recoil rocking her back, then she draws them in
+    // to her hip and fires again (1.6 s)
+    const ph = (t / 1.6) % 1, s3_ = x => x * x * (3 - 2 * x);
+    const out = ph < 0.25 ? s3_(ph / 0.25) : ph < 0.6 ? 1 : 1 - s3_((ph - 0.6) / 0.4), kick = ph > 0.22 && ph < 0.5 ? Math.sin((ph - 0.22) / 0.28 * Math.PI) : 0;
+    return {br: 0, fx: [0.25 * out + 1.6 * kick, 0.25 * out + 1.6 * kick, 0.15 * kick], off: [0, 0, -0.02 * kick], air: 0.25, r: {
+      pelvis: [0.05, 0.25 * (1 - out), 0], chest: [-0.12 * kick + 0.05 * out, -0.3 * (1 - out), 0], neck: [0.05 * kick, 0, 0], head: [-0.05, 0.25 * (1 - out), 0],
+      upperArm_L: [-1.45 * out + 0.4 * (1 - out), -0.35 * out, 0.12 + 0.2 * (1 - out)], upperArm_R: [-1.45 * out + 0.4 * (1 - out), 0.35 * out, -0.12 - 0.2 * (1 - out)],
+      forearm_L: [-0.15 * out - 1.6 * (1 - out), 0, 0], forearm_R: [-0.15 * out - 1.6 * (1 - out), 0, 0],
+      hand_L: [-1.0 * out, 0, 0], hand_R: [-1.0 * out, 0, 0],
+      thigh_L: [-0.25, 0, 0.1], thigh_R: [0.15, 0, -0.08], shin_L: [0.45, 0, 0], shin_R: [0.3, 0, 0], foot_L: [0.4, 0, 0], foot_R: [0.55, 0, 0]}};
+  },
+  forcepush(t) {
+    // telekinetic push: one hand drawn back by the shoulder then thrust out, palm open, alternating arms (2.4 s)
+    const ph = (t / 2.4) % 1, sd = ph < 0.5 ? 1 : -1, q = (ph % 0.5) / 0.5, s3_ = x => x * x * (3 - 2 * x);
+    const back = q < 0.35 ? s3_(q / 0.35) : q < 0.45 ? 1 - s3_((q - 0.35) / 0.1) : 0, out = q < 0.35 ? 0 : q < 0.45 ? s3_((q - 0.35) / 0.1) : q < 0.75 ? 1 : 1 - s3_((q - 0.75) / 0.25);
+    const A = {u: [-0.2, -0.6, 0.6], f: -2.1, h: [0.2, 0, 0]}, F = {u: [-1.5, -0.1, 0.15], f: -0.08, h: [-1.0, 0, 0]}, Rr = AP.rest;
+    const push = sd > 0 ? 'L' : 'R', other = sd > 0 ? 'R' : 'L';
+    const arm = back > 0 ? armTo(push, Rr, A, back) : armTo(push, A, F, out);
+    return {br: 0, fx: [push === 'L' ? 0.2 + 1.2 * out : 0.1, push === 'R' ? 0.2 + 1.2 * out : 0.1, 0], off: [0, 0, 0], air: 0.25, r: {
+      pelvis: [0.04, 0.22 * sd * (out - back), 0], chest: [0.06 * out, 0.2 * sd * (out - back), 0], head: [0, -0.1 * sd * (out - back), 0],
+      ...arm, ...armTo(other, Rr, {u: [0.2, 0, 0.35], f: -0.5, h: [0, 0, 0]}, 0.6),
+      thigh_L: [-0.15, 0, 0.06], thigh_R: [0.08, 0, -0.06], shin_L: [0.35, 0, 0], shin_R: [0.25, 0, 0], foot_L: [0.45, 0, 0], foot_R: [0.5, 0, 0]}};
+  },
+  levspin(t) {
+    // levitation spin: hovering upright and turning slowly round, arms rising and falling like wings
+    const b = Math.sin(t * 1.1), wing = Math.sin(t * 1.6);
+    return {br: 0.3 * b, fx: [0.45 + 0.2 * wing, 0.45 - 0.2 * wing, 0.35], off: [0, 0.05 * b, 0], air: 0.35 + 0.05 * b, yaw: (t * 0.9) % TAU, r: {
+      pelvis: [-0.03, 0, 0.04 * wing], chest: [-0.08, 0, -0.03 * wing], head: [-0.25, 0, 0.05 * wing],
+      upperArm_L: [-0.1, 0, 1.1 + 0.35 * wing], upperArm_R: [-0.1, 0, -1.1 - 0.35 * wing], forearm_L: [-0.15 - 0.15 * wing, 0, 0], forearm_R: [-0.15 - 0.15 * wing, 0, 0],
+      hand_L: [0, 0, -0.3 * wing], hand_R: [0, 0, 0.3 * wing],
+      thigh_L: [-0.02, 0, 0.03], thigh_R: [-0.3, 0, -0.03], shin_L: [0.1, 0, 0], shin_R: [0.7, 0, 0], foot_L: [0.7, 0, 0], foot_R: [0.6, 0, 0]}};
+  }});
+Object.assign(MOTIONS, {
+  fireball(t) {
+    // throwing a fireball: she winds her right arm back as the energy grows in her palm, then hurls it forward (2.2 s)
+    const ph = (t / 2.2) % 1, s3_ = x => x * x * (3 - 2 * x);
+    const wind = ph < 0.55 ? s3_(ph / 0.55) : ph < 0.68 ? 1 - s3_((ph - 0.55) / 0.13) : 0, thr = ph < 0.55 ? 0 : ph < 0.68 ? s3_((ph - 0.55) / 0.13) : ph < 0.85 ? 1 : 1 - s3_((ph - 0.85) / 0.15);
+    const R0 = AP.rest, back = {u: [0.55, 0.3, 0.9], f: -1.7, h: [-0.6, 0, 0]}, out = {u: [-1.55, -0.15, 0.15], f: -0.05, h: [-0.9, 0, 0]};
+    return {br: 0, fx: [0.15, 0.2 + 1.3 * wind * (ph < 0.6 ? 1 : 0) + (ph > 0.55 && ph < 0.66 ? 1.6 : 0), 0, 0], off: [0, 0, 0.02 * thr], air: 0.25, r: {
+      pelvis: [0.04, -0.3 * wind + 0.25 * thr, 0], chest: [-0.05 * wind + 0.1 * thr, -0.35 * wind + 0.35 * thr, 0], head: [0, 0.3 * wind - 0.2 * thr, 0],
+      ...(wind > 0 ? armTo('R', R0, back, wind) : armTo('R', back, out, thr)), ...armTo('L', R0, {u: [-0.9, 0, 0.3], f: -0.6, h: [0, 0, 0]}, 0.5 + 0.5 * wind - 0.4 * thr),
+      thigh_L: [-0.3 * thr, 0, 0.08], thigh_R: [0.1, 0, -0.08], shin_L: [0.35, 0, 0], shin_R: [0.4, 0, 0], foot_L: [0.45, 0, 0], foot_R: [0.55, 0, 0]}};
+  },
+  shield(t) {
+    // force field: forearms crossed in front of her face, knees drawn up, a pulsing shield of light round her
+    const b = Math.sin(t * 1.3), p = 0.5 + 0.5 * Math.sin(t * 5), X = {u: [-1.5, -0.6, 0.1], f: -1.9, h: [0.2, 0, 0]};
+    return {br: 0.2 * b, fx: [0.3 + 0.2 * p, 0.3 + 0.2 * p, 1.2 + 0.4 * p, 0], off: [0, 0.03 * b, 0], air: 0.35, r: {
+      pelvis: [0.12, 0, 0], chest: [0.12, 0, 0], neck: [0.1, 0, 0], head: [0.12, 0, 0], ...armTo('L', X, X, 0), ...armTo('R', {...X, u: [-1.35, -0.55, 0.1]}, X, 0),
+      thigh_L: [-0.7, 0, 0.08], thigh_R: [-0.55, 0, -0.08], shin_L: [1.2, 0, 0], shin_R: [1.1, 0, 0], foot_L: [0.5, 0, 0], foot_R: [0.5, 0, 0]}};
+  },
+  lightning(t) {
+    // calling down lightning: arms thrown up, head back, the whole body trembling as it crackles through her hands
+    const k = Math.min(1, (t % 3) / 0.4), fl = Math.random() < 0.35 ? 1.8 : 0.6, tr = 0.02 * Math.sin(t * 61) + 0.012 * Math.sin(t * 37);
+    const U = {u: [-2.75, 0, 0.55], f: -0.1, h: [-0.3, 0, 0]};
+    return {br: 0.6 * Math.sin(t * 9), fx: [fl, fl, 0.5 + 0.4 * Math.random(), 0], off: [tr, 0, 0], air: 0.4, r: {
+      pelvis: [-0.06 + tr, 0, tr], chest: [-0.2 + tr, 0, tr], neck: [-0.2, 0, 0], head: [-0.45 + tr, 0, tr], ...armTo('L', AP.rest, U, k), ...armTo('R', AP.rest, U, k),
+      thigh_L: [-0.05, 0, 0.12], thigh_R: [-0.05, 0, -0.12], shin_L: [0.12, 0, 0], shin_R: [0.12, 0, 0], foot_L: [0.6, 0, 0], foot_R: [0.6, 0, 0]}};
+  },
+  meditate(t) {
+    // levitating meditation: legs crossed, hands resting on her knees with soft light in the palms, slowly breathing
+    const br = Math.sin(t * TAU / 5), b = Math.sin(t * 0.7), H = {u: [-0.55, 0, 0.45], f: -0.55, h: [-0.25, 0, 0]};
+    return {br, fx: [0.5 + 0.15 * br, 0.5 + 0.15 * br, 0.45 + 0.15 * br, 0], off: [0, 0.03 * b, 0], air: 0.5, r: {
+      pelvis: [-0.05, 0, 0], chest: [-0.04 * br, 0, 0], head: [0.08, 0, 0], ...armTo('L', H, H, 0), ...armTo('R', H, H, 0),
+      thigh_L: [-1.45, 0, 0.8], thigh_R: [-1.45, 0, -0.8], shin_L: [2.4, 0, 0], shin_R: [2.4, 0, 0], foot_L: [0.35, 0, 0], foot_R: [0.35, 0, 0]}};
+  },
+  telekinesis(t) {
+    // lifting something with her mind: palms turned up, slowly raising her hands from her waist to her chest and back (5 s)
+    const k = 0.5 - 0.5 * Math.cos(t * TAU / 5), A0 = {u: [-0.35, -0.15, 0.3], f: -1.45, fy: 1.35, h: [0.25, 0, 0]}, A1 = {u: [-1.15, -0.15, 0.35], f: -1.0, fy: 1.35, h: [0.3, 0, 0]};
+    return {br: 0.3 * Math.sin(t * 1.2), fx: [0.4 + 0.6 * k, 0.4 + 0.6 * k, 0.2 + 0.3 * k, 0], off: [0, 0.03 * k, 0], air: 0.3 + 0.1 * k, r: {
+      pelvis: [0, 0, 0], chest: [-0.06 * k, 0, 0], head: [0.15 - 0.3 * k, 0, 0], ...armTo('L', A0, A1, k), ...armTo('R', A0, A1, k),
+      thigh_L: [-0.05, 0, 0.04], thigh_R: [-0.25, 0, -0.04], shin_L: [0.15, 0, 0], shin_R: [0.5, 0, 0], foot_L: [0.6, 0, 0], foot_R: [0.6, 0, 0]}};
+  },
+  beam(t) {
+    // energy beam: she gathers light between her hands, then pushes both palms forward and a beam pours out (4 s)
+    const ph = (t / 4) % 1, s3_ = x => x * x * (3 - 2 * x);
+    const gather = ph < 0.4 ? s3_(Math.min(1, ph / 0.15)) : ph < 0.48 ? 1 - s3_((ph - 0.4) / 0.08) : ph > 0.9 ? s3_((ph - 0.9) / 0.1) : 0;
+    const fire = ph < 0.4 ? 0 : ph < 0.48 ? s3_((ph - 0.4) / 0.08) : ph < 0.82 ? 1 : ph < 0.9 ? 1 - s3_((ph - 0.82) / 0.08) : 0;
+    const C = {u: [0.25, -0.55, 0.35], f: -1.9, h: [-0.3, 0, 0]}, F = {u: [-1.45, -0.42, 0.05], f: -0.12, h: [-1.0, 0, 0]}, R0 = AP.rest;
+    const arm = sd => fire > 0 ? armTo(sd, C, F, fire) : armTo(sd, R0, C, gather), tr = fire * 0.01 * Math.sin(t * 47);
+    return {br: 0, fx: [0.3 + 0.9 * gather + 0.6 * fire, 0.3 + 0.9 * gather + 0.6 * fire, 0.3 * fire, fire > 0.6 ? fire : 0], off: [0, 0, -0.03 * fire + tr], air: 0.3, r: {
+      pelvis: [0.05, 0.35 * gather, 0], chest: [0.06 * gather - 0.08 * fire, 0.3 * gather, 0], head: [0, -0.3 * gather, 0], ...arm('L'), ...arm('R'),
+      thigh_L: [-0.3, 0, 0.1], thigh_R: [0.15, 0, -0.08], shin_L: [0.5, 0, 0], shin_R: [0.35, 0, 0], foot_L: [0.4, 0, 0], foot_R: [0.55, 0, 0]}};
+  },
+  flycircle(t) {
+    // circling flight: the flying pose banked into a turn, sweeping round and round on the spot
+    const fl = MOTIONS.fly(t), w = Math.sin(t * 1.7);
+    return {...fl, yaw: (t * 0.8) % TAU, r: {...fl.r, pelvis: [1.3, 0, -0.38 + 0.06 * w], chest: [-0.1, 0, -0.1], head: [-0.6, 0.15, 0.15],
+      upperArm_L: [-2.9, 0, 0.2], forearm_L: [-0.05, 0, 0], hand_L: [0, 0, 0]}, fx: [0.35, 0.35, 0, 0]};
+  }});
+Object.assign(MOTIONS, {
+  tornado(t) {
+    // whirlwind: spinning fast on the spot with arms flung out, hair streaming, a swirl of light around her
+    const sp = (t * 5.5) % TAU, b = Math.sin(t * 2), r = Math.sin(t * 11);
+    return {br: 0, yaw: sp, lift: 0.7, fx: [0.6, 0.6, 0.9 + 0.2 * r, 0], off: [0, 0.03 * b, 0], air: 0.45, r: {
+      pelvis: [0.05, 0, 0.08], chest: [-0.05, 0, -0.05], head: [-0.1, 0, 0.1], upperArm_L: [-0.2, 0, 1.4 + 0.1 * r], upperArm_R: [-0.2, 0, -1.4 - 0.1 * r],
+      forearm_L: [-0.1, 0, 0], forearm_R: [-0.1, 0, 0], hand_L: [0, 0, -0.3], hand_R: [0, 0, 0.3],
+      thigh_L: [-0.05, 0, 0.05], thigh_R: [-0.15, 0, -0.05], shin_L: [0.12, 0, 0], shin_R: [0.4, 0, 0], foot_L: [0.65, 0, 0], foot_R: [0.65, 0, 0]}};
+  },
+  superpunch(t) {
+    // power punch: the right fist drawn back to the hip as it charges, then driven forward with a flash (2.2 s)
+    const ph = (t / 2.2) % 1, s3_ = x => x * x * (3 - 2 * x);
+    const ch = ph < 0.6 ? s3_(Math.min(1, ph / 0.3)) : ph < 0.66 ? 1 - s3_((ph - 0.6) / 0.06) : 0, hit = ph < 0.6 ? 0 : ph < 0.66 ? s3_((ph - 0.6) / 0.06) : ph < 0.85 ? 1 : 1 - s3_((ph - 0.85) / 0.15);
+    const flash = ph > 0.62 && ph < 0.75 ? Math.sin((ph - 0.62) / 0.13 * Math.PI) : 0, tr = ch * 0.008 * Math.sin(t * 50);
+    const B = {u: [0.45, 0, 0.3], f: -2.0, h: [0, 0, 0]}, O = {u: [-1.55, -0.1, 0.1], f: -0.05, h: [0, 0, 0]}, G0 = {u: [-0.9, -0.4, 0.2], f: -1.9, h: [0, 0, 0]};
+    return {br: 0, fx: [0.2, 0.3 + 1.1 * ch + 2 * flash, 0.2 * ch + 0.6 * flash, 0], off: [tr, 0, 0.03 * hit], air: 0.25, r: {
+      pelvis: [0.04, -0.3 * ch + 0.3 * hit, 0], chest: [0.05 + tr, -0.35 * ch + 0.4 * hit, 0], head: [0, 0.3 * ch - 0.3 * hit, 0],
+      ...(hit > 0 ? armTo('R', B, O, hit) : armTo('R', AP.rest, B, ch)), ...armTo('L', AP.rest, G0, 0.7 + 0.3 * ch),
+      thigh_L: [-0.35, 0, 0.1], thigh_R: [0.15, 0, -0.08], shin_L: [0.5, 0, 0], shin_R: [0.3, 0, 0], foot_L: [0.4, 0, 0], foot_R: [0.55, 0, 0]}};
+  },
+  superspeed(t) {
+    // super speed: sprinting flat out in the air, leaning hard into it, side-on, arms and legs a blur
+    const f = t * TAU * 2.6, s = Math.sin(f), c = Math.cos(f);
+    return {br: 0.5 * s, yaw: 1.35, lift: 0.3, fx: [0, 0, 0.35, 0], off: [0, 0.02 * Math.abs(s), 0], air: 0.35, r: {
+      pelvis: [0.42, -0.08 * s, 0], abdomen: [0.05, 0.05 * s, 0], chest: [0.1, 0.12 * s, 0], neck: [-0.25, 0, 0], head: [-0.25, -0.05 * s, 0],
+      thigh_L: [-0.85 * s - 0.4, 0, 0.04], thigh_R: [0.85 * s - 0.4, 0, -0.04], shin_L: [0.7 + 0.8 * Math.max(0, c), 0, 0], shin_R: [0.7 + 0.8 * Math.max(0, -c), 0, 0], foot_L: [0.3, 0, 0], foot_R: [0.3, 0, 0],
+      upperArm_L: [1.0 * s, 0, 0.12], upperArm_R: [-1.0 * s, 0, -0.12], forearm_L: [-1.55, 0, 0], forearm_R: [-1.55, 0, 0], hand_L: [0, 0, 0], hand_R: [0, 0, 0]}};
+  }});
+const TPOSE = { // [release pose, held pose] for the arms, and the body's attitude: chest, head, knees
+  roar: {a: {u: [0.25, 0, 0.45], f: -0.35, h: [0.2, 0, 0]}, b: {u: [0.1, 0, 0.32], f: -0.5, h: [0.1, 0, 0]}, chest: -0.25, head: -0.55, knee: 0.15},
+  flame: {a: {u: [-0.5, -0.35, 0.45], f: -1.8, h: [0.1, 0, 0]}, b: {u: [-0.35, -0.25, 0.5], f: -1.6, h: [0.1, 0, 0]}, chest: -0.12, head: -0.15, knee: 0.35, wide: 0.12},
+  spread: {a: {u: [-0.35, 0, 1.35], f: -0.15, h: [0, 0, -0.3]}, b: {u: [-0.25, 0, 1.1], f: -0.25, h: [0, 0, -0.35]}, chest: -0.15, head: -0.35, knee: 0.1},
+  claw: {a: {u: [-0.75, -0.2, 0.55], f: -1.45, h: [-0.55, 0, 0]}, b: {u: [-0.6, -0.15, 0.5], f: -1.35, h: [-0.5, 0, 0]}, chest: 0.28, head: -0.2, knee: 0.55, hunch: 1},
+  raise: {a: {u: [-2.8, 0, 0.5], f: -0.1, h: [-0.3, 0, 0]}, b: {u: [-2.6, 0, 0.65], f: -0.25, h: [-0.2, 0, 0]}, chest: -0.2, head: -0.45, knee: 0.12}};
+function makeTrans(key) {
+  const T = TRANS[key], Q = TPOSE[T.pose];
+  return t => {
+    const lt = t - (MSTART[key] ?? t), cl = x => Math.min(1, Math.max(0, x)), s3_ = x => cl(x) ** 2 * (3 - 2 * cl(x)), calm = T.calm ? 0.4 : 1;
+    const curl = (lt < 1.2 ? s3_(lt / 0.5) : 1 - s3_((lt - 1.2) / 0.35)) * (T.calm ? 0.55 : 1), rel = s3_((lt - 1.2) / 0.5) * (1 - s3_((lt - 3.0) / 0.8)), held = s3_((lt - 2.8) / 0.8);
+    const gold = s3_((lt - 1.4) / 1.1), burst = lt > 2.4 && lt < 2.9 ? Math.sin((lt - 2.4) / 0.5 * Math.PI) : 0, b = Math.sin(t * 1.1);
+    const fl = T.flick ? 1 + T.flick * (key === 'storm' || T.zap ? (Math.random() < 0.3 ? 0.9 : -0.3) : 0.35 * Math.sin(t * 19) + 0.2 * Math.sin(t * 31)) : 1;
+    const shake = calm * ((0.4 * curl + rel) * 0.016 * Math.sin(t * 57) + 0.006 * held * Math.sin(t * 41));
+    const C = {u: [0.25, 0, 0.25], f: -1.9, h: [0.2, 0, 0]};
+    const arm = sd => lt < 1.2 ? armTo(sd, AP.rest, C, curl / (T.calm ? 0.55 : 1)) : held > 0 ? armTo(sd, Q.a, Q.b, held) : armTo(sd, C, Q.a, s3_((lt - 1.2) / 0.5));
+    const pose = Math.max(rel, held), hn = Q.hunch || 0, wd = Q.wide || 0;
+    return {br: 0.6 * Math.sin(t * 7) * rel * calm, gold, trans: key, lift: gold * T.lift,
+      fx: [(0.4 * curl + 0.8 * gold + 1.5 * burst) * fl, (0.4 * curl + 0.8 * gold + 1.5 * burst) * fl, (0.3 * curl + 1.4 * gold + 1.2 * burst) * fl, 0],
+      off: [shake, 0.03 * b * held, 0], air: 0.35 + (0.1 + (T.rise || 0)) * gold, r: {
+      pelvis: [0.25 * curl - 0.05 * rel + 0.12 * hn * pose + shake, 0, shake], abdomen: [0.15 * curl + 0.1 * hn * pose, 0, 0],
+      chest: [0.2 * curl + Q.chest * rel + (hn ? Q.chest * held : -0.05 * held) + shake, 0, shake], neck: [0.2 * curl + 0.45 * Q.chest * pose, 0, 0],
+      head: [0.35 * curl + Q.head * rel + (hn ? Q.head * held : 0.05 * held) + shake, 0, shake], ...arm('L'), ...arm('R'),
+      thigh_L: [-0.8 * curl - 0.05 - 0.5 * hn * pose, 0, 0.06 + (0.12 + wd) * pose], thigh_R: [-0.7 * curl - 0.05 - 0.4 * hn * pose, 0, -0.06 - (0.12 + wd) * pose],
+      shin_L: [1.3 * curl + 0.12 + Q.knee * pose, 0, 0], shin_R: [1.2 * curl + 0.15 + Q.knee * pose, 0, 0], foot_L: [0.5, 0, 0], foot_R: [0.5, 0, 0]}};
+  };
+}
+for (const k in TRANS) MOTIONS[k] = makeTrans(k);
+function armTo(sd, A, B, k) {
+  const m = sd === 'L' ? 1 : -1, l = (a, b) => a.map((v, i) => v + (b[i] - v) * k), u = l(A.u, B.u), h = l(A.h, B.h), f = A.f + (B.f - A.f) * k, fy = (A.fy || 0) + ((B.fy || 0) - (A.fy || 0)) * k;
+  return {['upperArm_' + sd]: [u[0], u[1] * m, u[2] * m], ['forearm_' + sd]: [f, fy * m, 0], ['hand_' + sd]: [h[0], h[1] * m, h[2] * m]};
+}
+// a relaxed stance with the weight on one leg (w: -1 left .. 1 right), knees soft, the free foot turned out
+function stance(w, pv, bend = 0) {
+  const a = Math.max(0, w), b = Math.max(0, -w), thL = -0.03 - 0.1 * a - bend, thR = -0.03 - 0.1 * b - bend, shL = 0.04 + 0.26 * a + 2 * bend, shR = 0.04 + 0.26 * b + 2 * bend;
+  return {thigh_L: [thL, 0.1 * a, 0.03], thigh_R: [thR, -0.1 * b, -0.03], shin_L: [shL, 0, 0], shin_R: [shR, 0, 0],
+    foot_L: [flat(pv, thL, shL) + 0.25 * a, 0, 0], foot_R: [flat(pv, thR, shR) + 0.25 * b, 0, 0]};
+}
 const W = {}, Dq = {}, ACC = {};
 for (const k in MOTIONS) W[k] = k === 'idle' ? 1 : 0;
 // Follow-through: each joint chases its animated angle through a spring. Legs and spine track tightly (feet
@@ -1585,7 +1824,7 @@ function computePose(dt) {
     for (const sd of FEET) { PLANT[sd].lock = null; PLANT[sd].k = 0; PLANT[sd].last = null; }
   }
   FLT.y = fl * FLT.h * SK.pelvis.u;
-  ROOT.yaw = rootYaw;
+  ROOT.yaw = rootYaw + (CITY.on ? CITY.yaw : 0);
   _ry.setFromAxisAngle(_Y, ROOT.yaw);
   for (const n of A.MAIN_BONES) { const T = TGT[n]; T.p.applyQuaternion(_ry); T.p.x += ROOT.x; T.p.z += ROOT.z; T.q.premultiply(_ry); }
   return br;
@@ -1667,6 +1906,262 @@ function poseFingers(dt) {
 const FSPR = -1; // spread direction, checked on the model
 const WET = {k: 0};
 const _dp = {L: new THREE.Vector3(), R: new THREE.Vector3()}, _dc = new THREE.Color(0.3, 0.26, 0.2);
+// ---- effects: one pool of glowing particles, flashes, rings, streaks, bolts and projectiles ----
+const PN_ = 1400, pP = new Float32Array(PN_ * 3), pC = new Float32Array(PN_ * 3), pV = new Float32Array(PN_ * 3), pL = new Float32Array(PN_), pM = new Float32Array(PN_), pB = new Float32Array(PN_ * 3), pG = new Float32Array(PN_);
+const pGeo = new THREE.BufferGeometry(); pGeo.setAttribute('position', new THREE.BufferAttribute(pP, 3)); pGeo.setAttribute('color', new THREE.BufferAttribute(pC, 3));
+const pPts = new THREE.Points(pGeo, new THREE.PointsMaterial({size: 0.03, map: fxTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true}));
+pPts.frustumCulled = false; pPts.renderOrder = 6; scene.add(pPts);
+let pNext = 0;
+function emit(p, v, col, life, grav = 1) {
+  const i = pNext; pNext = (pNext + 1) % PN_;
+  pP.set([p.x, p.y, p.z], i * 3); pV.set([v.x, v.y, v.z], i * 3); pB.set([col.r, col.g, col.b], i * 3); pL[i] = life; pM[i] = life; pG[i] = grav;
+}
+const FXL = []; // live one-shot effects: {t, life, obj, step(k), done()}
+function addFX(obj, life, step) { scene.add(obj); FXL.push({t: 0, life, obj, step}); }
+function flash(p, col, size, life = 0.22) {
+  life *= 1.7; size *= 1.5;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map: fxTex, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false})); s.position.copy(p); s.renderOrder = 7;
+  addFX(s, life, k => { s.scale.setScalar(size * (0.5 + 1.2 * k)); s.material.opacity = (1 - k) ** 1.5; });
+}
+function ring(p, n, col, size, life = 0.45) {
+  life *= 1.5;
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), new THREE.MeshBasicMaterial({color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide}));
+  m.position.copy(p); m.lookAt(_v1.copy(p).add(n)); m.renderOrder = 7;
+  addFX(m, life, k => { m.scale.setScalar(size * (0.1 + k)); m.material.opacity = 0.9 * (1 - k) ** 2; });
+}
+function streak(p, dir, col, size) {
+  // a slash: a bright crescent across the blow, drawn on in a flash and fading
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 40, 1, 0, 2.2), new THREE.MeshBasicMaterial({color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide}));
+  m.position.copy(p); m.lookAt(_v1.copy(p).sub(dir)); m.rotateZ(Math.random() * TAU); m.translateX(-size * 0.55); m.translateY(-size * 0.4); m.renderOrder = 7;
+  addFX(m, 0.5, k => { m.scale.setScalar(size * (0.9 + 0.25 * k)); m.material.opacity = k < 0.15 ? k / 0.15 : (1 - k) ** 1.4; });
+}
+function bolt(p, col) {
+  const N = 14, pos = new Float32Array(N * 3), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const l = new THREE.Line(g, new THREE.LineBasicMaterial({color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false})), l2 = l.clone(); l2.material = l.material.clone();
+  const grp = new THREE.Group(); grp.add(l, l2); const top = new THREE.Vector3(p.x + (Math.random() - 0.5) * 0.6, p.y + 2.2, p.z + (Math.random() - 0.5) * 0.6);
+  const zig = (arr, j) => { for (let i = 0; i < N; i++) { const t = i / (N - 1), w = Math.sin(Math.PI * t) * 0.09; arr[i * 3] = top.x + (p.x - top.x) * t + (Math.random() - 0.5) * w; arr[i * 3 + 1] = top.y + (p.y - top.y) * t; arr[i * 3 + 2] = top.z + (p.z - top.z) * t + (Math.random() - 0.5) * w; } };
+  addFX(grp, 0.55, k => { zig(pos, 0); g.attributes.position.needsUpdate = true; const o = Math.random() < 0.3 ? 0.2 : 1 - k; l.material.opacity = o; l2.material.opacity = o * 0.6; l2.position.set(0.004, 0, 0.004); });
+}
+function burst(p, n, col, count, speed, life, grav = 1, spread = 1) {
+  count = Math.round(count * 1.4); life *= 1.4;
+  for (let i = 0; i < count; i++) {
+    _v2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(spread).add(n).normalize().multiplyScalar(speed * (0.35 + Math.random() * 0.9));
+    _hc.set(col).offsetHSL((Math.random() - 0.5) * 0.04, 0, (Math.random() - 0.5) * 0.15);
+    emit(p, _v2, _hc, life * (0.6 + Math.random() * 0.6), grav);
+  }
+}
+// ---- more superpowers: each one is a timed move (lt = seconds since it started) with one-shot effects fired by stepPowerFX ----
+const pLt = k => time - (MSTART[k] ?? time);
+const legsTuck = (k, s = 0) => ({thigh_L: [-0.1 - 0.9 * k, 0, 0.05], thigh_R: [-0.15 - 0.8 * k, 0, -0.05], shin_L: [0.15 + 1.4 * k, 0, 0], shin_R: [0.35 + 1.2 * k, 0, 0], foot_L: [0.6 + s, 0, 0], foot_R: [0.6 + s, 0, 0]});
+Object.assign(MOTIONS, {
+  quake(t) {
+    // ground slam: she rises with both fists raised, then drops and drives them into the floor in a shockwave (3 s)
+    const ph = (pLt('quake') % 3) / 3, up = sm3(ph / 0.4) * (1 - sm3((ph - 0.44) / 0.08)), sl = sm3((ph - 0.44) / 0.08) * (1 - sm3((ph - 0.75) / 0.25));
+    const H = {u: [-2.75, 0, 0.45], f: -0.7, h: [0, 0, 0]}, D = {u: [-0.75, 0, 0.12], f: -0.15, h: [0.3, 0, 0]};
+    const arm = sd => sl > 0.01 ? armTo(sd, H, D, sl) : armTo(sd, AP.rest, H, up), sh = up * 0.006 * Math.sin(t * 60);
+    return {br: 0, lift: 0.5 * up, fx: [0.3 + 1.2 * up, 0.3 + 1.2 * up, 0.2 + 0.8 * up + 1.2 * sl, 0], off: [sh, 0, 0], air: 0.3 + 0.45 * up - 0.22 * sl, r: {
+      pelvis: [0.1 * sl, 0, 0], abdomen: [0.15 * sl, 0, 0], chest: [-0.2 * up + 0.45 * sl + sh, 0, 0], neck: [0.2 * sl, 0, 0], head: [-0.3 * up + 0.1 * sl, 0, 0],
+      ...arm('L'), ...arm('R'), ...legsTuck(0.25 * up + 0.75 * sl)}};
+  },
+  nova(t) {
+    // nova burst: she curls into a ball gathering light, then explodes open, arms and legs flung wide (3.5 s)
+    const ph = (pLt('nova') % 3.5) / 3.5, c = sm3(ph / 0.45) * (1 - sm3((ph - 0.5) / 0.06)), o = sm3((ph - 0.5) / 0.06) * (1 - sm3((ph - 0.8) / 0.2));
+    const C = {u: [-0.6, -0.3, 0.3], f: -2.2, h: [0.3, 0, 0]}, O = {u: [-1.6, 0, 1.6], f: -0.05, h: [0, 0, -0.3]}, tr = c * 0.01 * Math.sin(t * 55);
+    const arm = sd => o > 0.01 ? armTo(sd, C, O, o) : armTo(sd, AP.rest, C, c);
+    return {br: 0, lift: 0.8 * o, fx: [0.4 + 1.4 * c, 0.4 + 1.4 * c, 0.3 + 1.2 * c + 2.2 * o, 0], off: [tr, 0, 0], air: 0.5 + 0.1 * o, r: {
+      pelvis: [0.3 * c - 0.1 * o, 0, 0], abdomen: [0.3 * c, 0, 0], chest: [0.35 * c - 0.3 * o + tr, 0, 0], neck: [0.3 * c - 0.2 * o, 0, 0], head: [0.4 * c - 0.45 * o, 0, 0],
+      ...arm('L'), ...arm('R'), thigh_L: [-1.3 * c - 0.1 * o, 0, 0.05 + 0.45 * o], thigh_R: [-1.2 * c - 0.1 * o, 0, -0.05 - 0.45 * o],
+      shin_L: [2.0 * c + 0.1 * o, 0, 0], shin_R: [1.9 * c + 0.1 * o, 0, 0], foot_L: [0.6, 0, 0], foot_R: [0.6, 0, 0]}};
+  },
+  thunderclap(t) {
+    // thunder clap: arms swing wide, then clap together overhead; lightning answers from the sky (2.4 s)
+    const ph = (pLt('thunderclap') % 2.4) / 2.4, w = sm3(ph / 0.35) * (1 - sm3((ph - 0.4) / 0.08)), cl = sm3((ph - 0.4) / 0.08) * (1 - sm3((ph - 0.8) / 0.2));
+    const Wd = {u: [-1.2, 0, 1.7], f: -0.1, h: [0, 0, 0]}, Cl = {u: [-2.75, 0, -0.05], f: -0.35, h: [0, 0, 0.2]};
+    const arm = sd => cl > 0.01 ? armTo(sd, Wd, Cl, cl) : armTo(sd, AP.rest, Wd, w);
+    return {br: 0, lift: 0.3 + 0.5 * cl, fx: [0.3 + 0.5 * w + 1.4 * cl, 0.3 + 0.5 * w + 1.4 * cl, 0.3 + 0.9 * cl, 0], off: [0, 0, 0], air: 0.4, r: {
+      pelvis: [0, 0, 0], chest: [-0.12 * w - 0.2 * cl, 0, 0], head: [-0.15 * w - 0.35 * cl, 0, 0], ...arm('L'), ...arm('R'), ...legsTuck(0.15)}};
+  },
+  stream(t) {
+    // energy stream: both palms pushed forward, a steady river of sparks pouring from them; she leans into the recoil
+    const lt = pLt('stream'), k = sm3(lt / 0.6), q = Math.sin(t * 23) * 0.004 * k;
+    const P = {u: [-1.5, -0.25, 0.12], f: -0.12, h: [-1.1, 0, 0]};
+    return {br: 0, lift: 0.4 * k, fx: [0.6 + 0.7 * k, 0.6 + 0.7 * k, 0.4 * k, 0], off: [q, 0, -0.03 * k], air: 0.4, r: {
+      pelvis: [-0.04, 0, 0], chest: [0.1 * k + q * 3, 0, 0], head: [0.05, 0, 0], ...armTo('L', AP.rest, P, k), ...armTo('R', AP.rest, P, k), ...legsTuck(0.2)}};
+  },
+  orbit(t) {
+    // spiral orbs: her hands circle in front of her, opposite to each other, trailing sparks like two orbiting stars
+    const a = t * 3.4, k = sm3(pLt('orbit') / 0.6), s = Math.sin(a), c = Math.cos(a);
+    const L = {u: [-1.1 + 0.45 * s, -0.2, 0.55 + 0.35 * c], f: -0.9 - 0.3 * c, h: [-0.3, 0, 0]}, Rr = {u: [-1.1 - 0.45 * s, -0.2, 0.55 - 0.35 * c], f: -0.9 + 0.3 * c, h: [-0.3, 0, 0]};
+    return {br: 0.3 * s, lift: 0.35, fx: [1.0, 1.0, 0.45, 0], off: [0, 0.02 * Math.sin(t * 1.3), 0], air: 0.45, r: {
+      pelvis: [0, 0.08 * s, 0], chest: [0.05, 0.12 * s, 0], head: [0.1, -0.1 * s, 0], ...armTo('L', AP.rest, L, k), ...armTo('R', AP.rest, Rr, k), ...legsTuck(0.2)}};
+  },
+  launch(t) {
+    // sky launch: a deep crouch, then she shoots straight up trailing light and drifts back down (3.6 s)
+    const ph = (pLt('launch') % 3.6) / 3.6, cr = sm3(ph / 0.25) * (1 - sm3((ph - 0.27) / 0.05)), up = sm3((ph - 0.27) / 0.18) * (1 - sm3((ph - 0.55) / 0.45));
+    const U = {u: [-2.9, 0, 0.25], f: -0.05, h: [0, 0, 0]}, Cr = {u: [0.2, 0, 0.35], f: -0.6, h: [0, 0, 0]};
+    const arm = sd => up > 0.01 ? armTo(sd, Cr, U, Math.min(1, up * 1.5)) : armTo(sd, AP.rest, Cr, cr);
+    return {br: 0, lift: up, fx: [0.3 + 0.8 * up, 0.3 + 0.8 * up, 0.2 + 0.6 * cr + 0.6 * up, 0], off: [0, 0, 0], air: 0.3 - 0.12 * cr + 1.6 * up, r: {
+      pelvis: [0.2 * cr, 0, 0], chest: [0.3 * cr - 0.15 * up, 0, 0], head: [0.1 * cr - 0.3 * up, 0, 0], ...arm('L'), ...arm('R'),
+      thigh_L: [-1.1 * cr - 0.02, 0, 0.1 * cr], thigh_R: [-1.1 * cr - 0.05, 0, -0.1 * cr], shin_L: [2.0 * cr + 0.08, 0, 0], shin_R: [2.0 * cr + 0.1, 0, 0], foot_L: [0.2 + 0.5 * up, 0, 0], foot_R: [0.2 + 0.5 * up, 0, 0]}};
+  },
+  pulse(t) {
+    // pulse wave: she draws her palms in to her chest and thrusts them out, sending a ring of force forward (2 s)
+    const ph = (pLt('pulse') % 2) / 2, d = sm3(ph / 0.35) * (1 - sm3((ph - 0.38) / 0.07)), p = sm3((ph - 0.38) / 0.07) * (1 - sm3((ph - 0.75) / 0.25));
+    const In = {u: [-0.7, -0.5, 0.25], f: -2.0, h: [-0.9, 0, 0]}, Out = {u: [-1.5, -0.2, 0.15], f: -0.05, h: [-1.2, 0, 0]};
+    const arm = sd => p > 0.01 ? armTo(sd, In, Out, p) : armTo(sd, AP.rest, In, d);
+    return {br: 0, lift: 0.3 * p, fx: [0.3 + 1.0 * d + 1.2 * p, 0.3 + 1.0 * d + 1.2 * p, 0.2 + 0.6 * p, 0], off: [0, 0, -0.04 * p], air: 0.4, r: {
+      pelvis: [0, 0.15 * d - 0.1 * p, 0], chest: [-0.1 * d + 0.12 * p, 0.2 * d - 0.15 * p, 0], head: [0.05, 0, 0], ...arm('L'), ...arm('R'), ...legsTuck(0.2)}};
+  },
+  starfall(t) {
+    // starfall: arms raised to the sky, she calls down a rain of falling stars and lightning around her
+    const k = sm3(pLt('starfall') / 0.8), b = Math.sin(t * 1.4), U = {u: [-2.6, 0, 0.75 + 0.05 * b], f: -0.2, h: [-0.2, 0, 0]};
+    return {br: 0.4 * b, lift: 0.6 * k, fx: [0.8 * k, 0.8 * k, 0.6 + 0.4 * k, 0], off: [0, 0.03 * b, 0], air: 0.55 + 0.04 * b, r: {
+      pelvis: [-0.05, 0, 0], chest: [-0.2 * k, 0, 0], neck: [-0.15 * k, 0, 0], head: [-0.45 * k, 0, 0], ...armTo('L', AP.rest, U, k), ...armTo('R', AP.rest, U, k), ...legsTuck(0.12)}};
+  }});
+for (const k of ['quake', 'nova', 'thunderclap', 'stream', 'orbit', 'launch', 'pulse', 'starfall']) W[k] = 0;
+Object.assign(HANDS, {quake: 'fist', nova: 'fist', thunderclap: 'open', stream: 'open', orbit: 'open', launch: 'open', pulse: 'open', starfall: 'open'});
+// one-shot and continuous effects for those powers, fired as each move crosses its moments
+const PFX = {
+  quake: {P: 3, at: [[0.52, B => { const f = B('foot_L').lerp(B('foot_R'), 0.5); f.y = 0.02; const c = pcol(); ring(f, _UP, c, 1.8, 0.7); ring(f, _UP, c, 1.1, 0.5); burst(f, _UP, c, 40, 2.2, 0.8, 0.6, 0.8); flash(B('hand_L').lerp(B('hand_R'), 0.5), c, 0.7); }]]},
+  nova: {P: 3.5, at: [[0.5, B => { const p = B('chest'), c = pcol(); flash(p, c, 1.6, 0.4); ring(p, _v4.set(0, 0, 1), c, 1.6, 0.6); ring(p, _UP, c, 1.4, 0.6); burst(p, _UP, c, 60, 2.6, 0.9, 0, 3); }]]},
+  thunderclap: {P: 2.4, at: [[0.47, B => { const p = B('hand_L').lerp(B('hand_R'), 0.5), c = '#cfe9ff'; flash(p, c, 0.9); ring(p, _UP, c, 1.2, 0.5);
+    for (let i = 0; i < 4; i++) { const a = Math.random() * TAU, r = 0.7 + Math.random() * 0.8; bolt(_v4.set(Math.cos(a) * r + p.x, 0.02, Math.sin(a) * r + p.z), c); } }]]},
+  launch: {P: 3.6, at: [[0.28, B => { const f = B('foot_L').lerp(B('foot_R'), 0.5), c = pcol(); f.y = 0.02; ring(f, _UP, c, 1.4, 0.6); burst(f, _UP, c, 30, 1.6, 0.6, 0.3, 1.2); }]],
+    run: (dt, ph, B) => { if (ph > 0.28 && ph < 0.5) for (const s of ['foot_L', 'foot_R']) burst(B(s), _v4.set(0, -1, 0), pcol(), 2, 0.8, 0.5, 0.2, 0.4); }},
+  pulse: {P: 2, at: [[0.42, B => { const p = B('hand_L').lerp(B('hand_R'), 0.5), d = B('hand_L').sub(B('chest')).setY(0).normalize(), c = pcol();
+    for (let i = 0; i < 3; i++) setTimeout(() => ring(p.clone().addScaledVector(d, 0.3 + 0.45 * i), d, c, 0.5 + 0.35 * i, 0.5), i * 90); flash(p, c, 0.6); }]]},
+  stream: {run: (dt, ph, B) => { const c = pcol(), d = B('hand_L').sub(B('chest')).setY(0).normalize(); for (const s of ['hand_L', 'hand_R']) burst(B(s), d, c, 3, 2.6, 0.7, 0, 0.18); }},
+  orbit: {run: (dt, ph, B) => { const c = pcol(); for (const s of ['hand_L', 'hand_R']) burst(B(s), _v4.set(0, 0, 0), c, 2, 0.15, 0.6, -0.1, 1); }},
+  starfall: {run: (dt, ph, B) => { const p = B('pelvis'), c = pcol();
+    if (Math.random() < dt * 5) { const a = Math.random() * TAU, r = 0.6 + Math.random() * 1.4, q = _v4.set(p.x + Math.cos(a) * r, 0.02, p.z + Math.sin(a) * r); flash(q, c, 0.5, 0.3); ring(q, _UP, c, 0.6, 0.4); burst(q, _UP, c, 10, 1.2, 0.6, 0.5, 0.8); }
+    if (Math.random() < dt * 0.8) { const a = Math.random() * TAU, r = 0.8 + Math.random(); bolt(_v4.set(p.x + Math.cos(a) * r, 0.02, p.z + Math.sin(a) * r), '#dff0ff'); }
+    if (Math.random() < dt * 25) { const a = Math.random() * TAU, r = Math.random() * 1.8; emit(_v4.set(p.x + Math.cos(a) * r, 2.6, p.z + Math.sin(a) * r), _v3.set(0, -2.5, 0), _hc.set(c), 1.1, 0); } }}};
+const _UP = new THREE.Vector3(0, 1, 0), _v4 = new THREE.Vector3(), _pfxc = new THREE.Color();
+const pcol = () => _pfxc.copy(fxSpr[0].material.color).getStyle();
+let pfxPrev = {};
+function stepPowerFX(dt) {
+  const k = G.motion, D = PFX[k];
+  if (!D || !rig || world || (W[k] ?? 0) < 0.5) { pfxPrev = {}; return; }
+  const B = n => bonesObj[n].getWorldPosition(new THREE.Vector3()), lt = pLt(k);
+  const ph = D.P ? (lt % D.P) / D.P : 0, prev = pfxPrev[k];
+  if (D.at && prev !== undefined) for (const [x, f] of D.at) if ((prev < x && ph >= x) || (ph < prev && (prev < x || ph >= x))) f(B);
+  if (D.run && !PERF.on || D.run && Math.random() < 0.5) D.run(dt, ph, B);
+  pfxPrev = {[k]: ph};
+}
+function stepParticles(dt) {
+  for (let i = FXL.length - 1; i >= 0; i--) {
+    const f = FXL[i]; f.t += dt; const k = Math.min(1, f.t / f.life);
+    f.step(k);
+    if (k >= 1) { scene.remove(f.obj); f.obj.traverse(o => { o.geometry?.dispose(); if (o.material) o.material.dispose?.(); }); FXL.splice(i, 1); }
+  }
+  for (let i = 0; i < PN_; i++) {
+    if (pL[i] <= 0) { if (pM[i]) { pC[i * 3] = pC[i * 3 + 1] = pC[i * 3 + 2] = 0; pM[i] = 0; } continue; }
+    pL[i] -= dt; const j = i * 3, a = Math.max(0, pL[i] / pM[i]);
+    pV[j + 1] -= 9.8 * pG[i] * dt * 0.35; const dr = Math.exp(-dt * 2.5); pV[j] *= dr; pV[j + 1] *= dr; pV[j + 2] *= dr;
+    pP[j] += pV[j] * dt; pP[j + 1] += pV[j + 1] * dt; pP[j + 2] += pV[j + 2] * dt;
+    if (pP[j + 1] < 0.005) { pP[j + 1] = 0.005; pV[j + 1] *= -0.3; }
+    pC[j] = pB[j] * a; pC[j + 1] = pB[j + 1] * a; pC[j + 2] = pB[j + 2] * a;
+  }
+  pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
+}
+// ---- sound: every effect is synthesised live with WebAudio (no sound files) ----
+const SFX = (() => {
+  let ac = null, out = null, comp = null, hum = null, noiseBuf = null, on = true, vol = 0.6;
+  const ctx = () => {
+    if (!on) return null;
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      ac = new AC(); comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+      out = ac.createGain(); out.gain.value = vol; out.connect(comp); comp.connect(ac.destination);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  };
+  const env = (g, t, a, peak, hold, rel) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + a + hold); g.gain.exponentialRampToValueAtTime(0.0001, t + a + hold + rel); };
+  const noise = (t, dur, type, f0, f1, q, peak, a = 0.01, dest = out) => {
+    const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+    const f = ac.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    const g = ac.createGain(); env(g, t, a, peak, Math.max(0, dur - a - 0.08), 0.08);
+    s.connect(f); f.connect(g); g.connect(dest); s.start(t, Math.random()); s.stop(t + dur + 0.1);
+  };
+  const tone = (t, dur, type, f0, f1, peak, a = 0.01, dest = out) => {
+    const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    const g = ac.createGain(); env(g, t, a, peak, Math.max(0, dur - a - 0.1), 0.1);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.15);
+  };
+  const crackle = (t, dur, peak) => { for (let i = 0; i < dur * 22; i++) { const s = t + Math.random() * dur; noise(s, 0.03 + Math.random() * 0.05, 'highpass', 2500 + Math.random() * 3000, 1800, 0.7, peak * (0.4 + Math.random() * 0.6), 0.002); } };
+  // the flavour of a transformation picks its sound: electric, fiery, serene or a deep roar
+  const flavour = T => T.zap || T.flick >= 0.6 ? 'zap' : T.calm ? 'calm' : T.pose === 'flame' || /ff[3-7]/.test(T.aura) ? 'fire' : 'roar';
+  function stopHum(fade = 0.6) {
+    if (!hum || !ac) return; const h = hum; hum = null; const t = ac.currentTime;
+    h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(h.g.gain.value, t); h.g.gain.exponentialRampToValueAtTime(0.0001, t + fade);
+    for (const n of h.nodes) try { n.stop(t + fade + 0.05); } catch (e) {}
+    clearInterval(h.iv);
+  }
+  function startHum(t, base, kind, level) {
+    const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(level, t + 0.8); g.connect(out);
+    const nodes = [], lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = kind === 'calm' ? 0.25 : 5.5; lg.gain.value = level * 0.35; lfo.connect(lg); lg.connect(g.gain); lfo.start(t); nodes.push(lfo);
+    const ratios = kind === 'calm' ? [1, 1.5, 2, 2.52] : [1, 1.007, 2.01];
+    for (const r of ratios) { const o = ac.createOscillator(); o.type = kind === 'calm' ? 'sine' : 'sawtooth'; o.frequency.value = base * r; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = kind === 'calm' ? 2400 : 520; const og = ac.createGain(); og.gain.value = 1 / ratios.length; o.connect(f); f.connect(og); og.connect(g); o.start(t); nodes.push(o); }
+    const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const nf = ac.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = kind === 'fire' ? 380 : kind === 'zap' ? 3200 : 900; nf.Q.value = 0.8; const ng = ac.createGain(); ng.gain.value = kind === 'calm' ? 0.25 : 0.9; s.connect(nf); nf.connect(ng); ng.connect(g); s.start(t); nodes.push(s);
+    const h = {g, nodes, iv: 0}; hum = h;
+    if (kind === 'zap') h.iv = setInterval(() => { if (hum === h && ac) crackle(ac.currentTime, 0.4, 0.22); }, 450);
+  }
+  function transform(key) {
+    const T = TRANS[key]; if (!T || !ctx()) return; stopHum(0.3);
+    const t = ac.currentTime, k = flavour(T), base = k === 'calm' ? 130 : k === 'zap' ? 70 : 55;
+    // 0 - 2.4 s: the charge: a rising rumble and whine as she gathers power
+    noise(t, 2.4, 'lowpass', 120, 900, 1.2, 0.5, 0.4);
+    tone(t + 0.2, 2.2, k === 'calm' ? 'sine' : 'sawtooth', base, base * 4, 0.12, 1.2);
+    tone(t + 0.6, 1.8, 'sine', 300, 1400, 0.07, 1.0);
+    if (k === 'zap') crackle(t + 0.8, 1.6, 0.35);
+    // 2.4 s: the burst, a boom with a bright shimmer on top
+    const b = t + 2.4;
+    tone(b, 1.2, 'sine', 120, 32, 0.9, 0.005); noise(b, 1.4, 'lowpass', 2200, 90, 0.9, 0.8, 0.005);
+    noise(b, 1.8, 'highpass', 6000, 3000, 0.6, k === 'calm' ? 0.35 : 0.2, 0.01);
+    if (k === 'calm') for (const [i, f] of [523, 659, 784, 1047].entries()) tone(b + i * 0.08, 2.2, 'sine', f, f, 0.08, 0.05);
+    if (k === 'zap') crackle(b, 0.6, 0.6);
+    if (k === 'fire') noise(b + 0.2, 1.6, 'bandpass', 400, 200, 0.6, 0.45, 0.1);
+    // then the aura's hum for as long as she holds the form
+    startHum(b + 0.4, base, k, k === 'calm' ? 0.07 : 0.09);
+  }
+  const POWER = {
+    fly: 'whoosh', hover: 'hum', flycircle: 'whoosh', superspeed: 'whoosh', levspin: 'whoosh', tornado: 'wind',
+    charge: 'charge', meditate: 'calm', shield: 'shield', telekinesis: 'calm', forcepush: 'push', superpunch: 'push',
+    blast: 'blast', fireball: 'fire', beam: 'beam', lightning: 'zap',
+    quake: 'charge', nova: 'charge', thunderclap: 'zap', stream: 'beam', orbit: 'calm', launch: 'whoosh', pulse: 'push', starfall: 'zap'};
+  function power(key) {
+    if (!ctx()) return; stopHum(0.3);
+    const t = ac.currentTime, k = POWER[key] || 'whoosh';
+    if (k === 'whoosh' || k === 'wind') { noise(t, 1.2, 'bandpass', 300, 1800, 1.2, 0.45, 0.25); startHum(t + 0.6, 60, k === 'wind' ? 'fire' : 'roar', 0.05); }
+    else if (k === 'hum' || k === 'calm') { tone(t, 1.5, 'sine', 220, 440, 0.08, 0.6); startHum(t + 0.4, 110, 'calm', 0.06); }
+    else if (k === 'charge') { noise(t, 2, 'lowpass', 100, 800, 1, 0.45, 0.5); tone(t, 2, 'sawtooth', 50, 180, 0.1, 1); startHum(t + 1.6, 55, 'roar', 0.08); }
+    else if (k === 'shield') { tone(t, 0.9, 'sine', 180, 900, 0.18, 0.05); tone(t + 0.05, 0.9, 'triangle', 360, 1800, 0.06, 0.05); startHum(t + 0.6, 220, 'calm', 0.05); }
+    else if (k === 'push') { noise(t + 0.35, 0.5, 'lowpass', 1500, 80, 1, 0.8, 0.005); tone(t + 0.35, 0.6, 'sine', 140, 40, 0.6, 0.005); }
+    else if (k === 'zap') { crackle(t, 1.5, 0.5); startHum(t + 0.3, 70, 'zap', 0.05); }
+    else { // blast, fireball, beam: a charge, then a release
+      noise(t, 0.7, 'lowpass', 200, 1400, 1, 0.35, 0.3); tone(t, 0.7, 'sawtooth', 80, 320, 0.08, 0.5);
+      noise(t + 0.7, 0.9, k === 'fire' ? 'bandpass' : 'lowpass', 2400, 120, 0.8, 0.7, 0.005);
+      if (k === 'beam') startHum(t + 0.7, 90, 'zap', 0.06);
+    }
+  }
+  // blows: a short body thud, a metal ring for blades, a sizzle for fire and ice
+  function hit(fx, str = 1) {
+    if (!ctx()) return; const t = ac.currentTime, s = Math.min(1.4, 0.4 + str * 0.5);
+    tone(t, 0.18, 'sine', 150, 50, 0.6 * s, 0.003); noise(t, 0.12, 'lowpass', 1800, 300, 0.8, 0.5 * s, 0.002);
+    if (fx === 'slash' || fx === 'stab') { tone(t, 0.5, 'triangle', 2400, 2300, 0.06 * s, 0.002); noise(t, 0.15, 'highpass', 5000, 3000, 0.7, 0.25 * s, 0.002); }
+    if (fx === 'fire' || fx === 'ice' || fx === 'energy' || fx === 'shock') noise(t, 0.5, 'highpass', 3500, 1500, 0.6, 0.3 * s, 0.01);
+    if (fx === 'shock') crackle(t, 0.4, 0.4);
+  }
+  const swing = () => { if (ctx()) noise(ac.currentTime, 0.18, 'bandpass', 700, 2200, 1.5, 0.18, 0.04); };
+  const down = () => { if (!ctx()) return; stopHum(0.4); const t = ac.currentTime; tone(t, 1.2, 'sawtooth', 220, 55, 0.12, 0.02); noise(t + 0.4, 0.4, 'lowpass', 600, 80, 1, 0.6, 0.005); };
+  const revive = () => { if (!ctx()) return; const t = ac.currentTime; for (const [i, f] of [392, 523, 659, 784].entries()) tone(t + i * 0.09, 0.9, 'sine', f, f, 0.1, 0.02); };
+  function motion(key) { if (TRANS[key]) transform(key); else if (POWER[key]) power(key); else stopHum(0.6); }
+  return {motion, transform, power, hit, swing, down, revive, stopHum,
+    setOn(v) { on = v; if (!v) stopHum(0.2); if (v) ctx(); }, setVol(v) { vol = v; if (out) out.gain.value = v; }, get on() { return on; }};
+})();
 function stepLife(dt) {
   if (!SK || !bonesObj.head) return;
   const wk = Math.max(WET.k, S.p.skWet ?? 0); U.uWet.value = wk; // the Wet look slider
@@ -2960,12 +3455,16 @@ $('tab-add').addEventListener('click', e => {
 });
 $('m-sculpt').addEventListener('click', () => { if (world) exitPhysics(); });
 $('m-phys').addEventListener('click', () => enterPhysics(false));
+$('sndtog').addEventListener('change', e => { SFX.setOn(e.target.checked); localStorage.setItem('bc_snd', e.target.checked ? '1' : '0'); });
+$('sndvol').addEventListener('input', e => { SFX.setVol(+e.target.value); $('sndvol-o').textContent = pct(+e.target.value); localStorage.setItem('bc_sndvol', e.target.value); });
+{ const on = localStorage.getItem('bc_snd') !== '0', v = +(localStorage.getItem('bc_sndvol') ?? 0.6); $('sndtog').checked = on; $('sndvol').value = v; $('sndvol-o').textContent = pct(v); SFX.setVol(v); if (!on) SFX.setOn(false); }
 $('drop').addEventListener('click', () => enterPhysics(true));
 $('standup').addEventListener('click', () => { recentre(); enterPhysics(false); });
 $('grav').addEventListener('input', e => { G.grav = +e.target.value; $('grav-o').textContent = pct(G.grav); world?.gravity.set(0, -9.82 * G.grav, 0); });
 $('motion').addEventListener('click', e => {
   const b = e.target.closest('[data-mot]'); if (!b) return;
   G.motion = b.dataset.mot; if (W[G.motion] < 0.05) MSTART[G.motion] = time;
+  SFX.motion(G.motion);
   if (world) exitPhysics(); // motions play in Sculpt; picking one leaves Physics
   for (const x of $('motion').querySelectorAll('button')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
 });
@@ -3219,7 +3718,7 @@ function frame() {
   if (world) { computePose(dt); world.step(HSTEP, dt, 6); syncBones(); }
   else if (rig) applyPose(dt);
   if (rig) { poseFingers(dt); softStep(dt); }
-  stepLife(dt); stepStudio(dt);
+  stepPowerFX(dt); stepParticles(dt); stepLife(dt); stepStudio(dt);
   stepFocus(dt); stepZoom(dt); syncZoom();
   followCam(dt);
   { // the camera may sink right down to the floor and look up, but never below it
@@ -3511,13 +4010,393 @@ function buildCastTab() {
   libLoadAll();
 }
 
+// ---------------- city ----------------
+// An open city to roam: a grid of streets around a central plaza. Walk and run her with the keys (or the on-screen
+// stick on touch screens), jump, sit on benches, kick the ball, throw a coin in the fountain, buy a can from the
+// vending machine, and get into any parked car and drive it. Traffic circles the plaza and stops for her.
+// Everything is built once, on first entry, from a few instanced meshes; buildings draw their windows in the shader.
+const CITY = {on: false, built: false, grp: null, yaw: 0, spd: 0, keys: {}, solids: [], benches: [], vend: [], cars: [], traffic: [],
+  drive: null, sit: null, jumpT: -9, prevFloat: false, near: null, joy: {x: 0, y: 0, id: null}, run: false, ball: null, camT: -9, water: null, sky: new THREE.Color('#a9cdef')};
+const CB = {block: 44, road: 14, n: 5}; CB.span = CB.n * CB.block + (CB.n + 1) * CB.road; CB.half = CB.span / 2;
+const roadC = i => -CB.half + CB.road / 2 + i * (CB.block + CB.road); // centre line of road i (0..n)
+const blockLo = i => -CB.half + CB.road + i * (CB.block + CB.road); // block i spans [lo, lo + block]
+const cRng = rng(4242);
+function cityBuildingMat() {
+  const m = new THREE.MeshStandardMaterial({roughness: 0.85, metalness: 0.05});
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      { vec4 wp = vec4(transformed, 1.0), wn = vec4(objectNormal, 0.0);
+      #ifdef USE_INSTANCING
+        wp = instanceMatrix * wp; wn = instanceMatrix * wn;
+      #endif
+        wp = modelMatrix * wp; vWP = wp.xyz; vWN = normalize((modelMatrix * wn).xyz); }`);
+    sh.fragmentShader = 'varying vec3 vWP; varying vec3 vWN; float gWin = 0.0;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 n = abs(vWN);
+        if (n.y < 0.5) {
+          float along = n.x > 0.5 ? vWP.z : vWP.x, fy = fract(vWP.y / 3.4), fx = fract(along / 2.6);
+          vec2 cell = floor(vec2(along / 2.6, vWP.y / 3.4)); float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+          float win = step(0.24, fy) * step(fy, 0.82) * step(0.14, fx) * step(fx, 0.86) * step(1.0, vWP.y);
+          float shop = step(vWP.y, 3.4) * step(0.06, fract(along / 6.0)) * step(0.4, fy);
+          win = max(win, shop);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.13, 0.18) + vec3(0.18, 0.2, 0.22) * h, win);
+          diffuseColor.rgb *= 1.0 - 0.18 * (1.0 - step(0.06, fract(vWP.y / 3.4))); // floor lines
+          gWin = win;
+        } } `).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, gWin);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.6, gWin);');
+  };
+  return m;
+}
+function inst(geo, mat, list, colorOf) {
+  const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D();
+  list.forEach((t, i) => { o.position.set(t.x, t.y ?? 0, t.z); o.rotation.set(0, t.yaw ?? 0, 0); o.scale.set(t.sx ?? 1, t.sy ?? 1, t.sz ?? 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (colorOf) m.setColorAt(i, colorOf(t, i)); });
+  m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  return m;
+}
+const CAR_COLS = ['#c8102e', '#1d4e89', '#f2f2f2', '#1a1a1a', '#f4b400', '#2e7d32', '#7a7f87', '#ff6f00', '#6a1b9a', '#00838f'];
+const carDark = new THREE.MeshStandardMaterial({color: '#15181c', roughness: 0.35, metalness: 0.3});
+const carLight = new THREE.MeshStandardMaterial({color: '#fff6d8', emissive: '#fff2c0', emissiveIntensity: 0.6});
+const carTail = new THREE.MeshStandardMaterial({color: '#a00', emissive: '#f00', emissiveIntensity: 0.4});
+function boxAt(w, h, l, x, y, z) { const g = new THREE.BoxGeometry(w, h, l); g.translate(x, y, z); return g; }
+const CARGEO = (() => {
+  // forward is +z; 1.9 m wide, 4.4 m long
+  const paint = mergeGeometries([boxAt(1.9, 0.62, 4.4, 0, 0.62, 0), boxAt(1.7, 0.56, 2.3, 0, 1.2, -0.2)]);
+  const wheels = []; for (const [x, z] of [[-0.86, 1.4], [0.86, 1.4], [-0.86, -1.4], [0.86, -1.4]]) { const g = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 18); g.rotateZ(Math.PI / 2); g.translate(x, 0.36, z); wheels.push(g); }
+  const dark = mergeGeometries([boxAt(1.72, 0.4, 2.32, 0, 1.22, -0.2), boxAt(1.92, 0.16, 4.42, 0, 0.34, 0), ...wheels]);
+  const head = mergeGeometries([boxAt(0.4, 0.14, 0.04, -0.62, 0.74, 2.2), boxAt(0.4, 0.14, 0.04, 0.62, 0.74, 2.2)]);
+  const tail = mergeGeometries([boxAt(0.4, 0.12, 0.04, -0.62, 0.76, -2.2), boxAt(0.4, 0.12, 0.04, 0.62, 0.76, -2.2)]);
+  return {paint, dark, head, tail};
+})();
+function makeCar(col) {
+  const g = new THREE.Group(), pm = new THREE.MeshStandardMaterial({color: col, roughness: 0.38, metalness: 0.15, envMapIntensity: 0.6});
+  g.add(new THREE.Mesh(CARGEO.paint, pm), new THREE.Mesh(CARGEO.dark, carDark), new THREE.Mesh(CARGEO.head, carLight), new THREE.Mesh(CARGEO.tail, carTail));
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return {g, x: 0, z: 0, yaw: 0, v: 0, steer: 0};
+}
+function buildCity() {
+  const G2 = new THREE.Group(); CITY.grp = G2; CITY.built = true;
+  const S = CITY.solids, R = cRng;
+  // ground: asphalt everywhere, sidewalks on every block, paving in the plaza
+  const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(CB.span + 400, CB.span + 400), new THREE.MeshStandardMaterial({color: '#3b3e44', roughness: 0.95}));
+  asphalt.rotation.x = -Math.PI / 2; asphalt.position.y = -0.002; asphalt.receiveShadow = true; G2.add(asphalt);
+  const walks = [], dash = [], zebra = [];
+  for (let i = 0; i < CB.n; i++) for (let j = 0; j < CB.n; j++) walks.push({x: blockLo(i) + CB.block / 2, y: 0.004, z: blockLo(j) + CB.block / 2, sx: CB.block, sz: CB.block, plaza: i === 2 && j === 2});
+  const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
+  const walkM = inst(pg, new THREE.MeshStandardMaterial({roughness: 0.9}), walks, t => new THREE.Color(t.plaza ? '#a8977a' : '#8f9196')); walkM.receiveShadow = true; G2.add(walkM);
+  // lane dashes along every road, and a zebra crossing at each side of every crossroads
+  for (let i = 0; i <= CB.n; i++) for (let s = -CB.half; s < CB.half; s += 6) {
+    const inX = ((s + CB.half) % (CB.block + CB.road)) < CB.road + 1; if (inX) continue;
+    dash.push({x: roadC(i), y: 0.006, z: s, sx: 0.18, sz: 2.6}, {x: s, y: 0.006, z: roadC(i), sx: 2.6, sz: 0.18});
+  }
+  for (let i = 0; i <= CB.n; i++) for (let j = 0; j <= CB.n; j++) for (let k = -5; k <= 5; k += 1.25) {
+    const cx = roadC(i), cz = roadC(j), e = CB.road / 2 + 1.6;
+    zebra.push({x: cx + k, y: 0.007, z: cz - e, sx: 0.6, sz: 2.6}, {x: cx + k, y: 0.007, z: cz + e, sx: 0.6, sz: 2.6}, {x: cx - e, y: 0.007, z: cz + k, sx: 2.6, sz: 0.6}, {x: cx + e, y: 0.007, z: cz + k, sx: 2.6, sz: 0.6});
+  }
+  const paintM = new THREE.MeshStandardMaterial({color: '#e8e6dc', roughness: 0.8});
+  G2.add(inst(pg, paintM, dash), inst(pg, paintM, zebra));
+  // buildings: every block but the plaza, split into one to four towers, set back from the sidewalk
+  const blds = [], PAL = ['#d8cfc0', '#b9a58c', '#8f9aa6', '#c4c8cc', '#a46e5a', '#6f7d8c', '#e2ddd2', '#9b8f7d', '#7c8a7a', '#c7b299'];
+  for (let i = 0; i < CB.n; i++) for (let j = 0; j < CB.n; j++) {
+    if (i === 2 && j === 2) continue;
+    const x0 = blockLo(i) + 4, z0 = blockLo(j) + 4, w = CB.block - 8, split = R() < 0.35 ? 1 : 2;
+    for (let a = 0; a < split; a++) for (let b = 0; b < split; b++) {
+      const bw = w / split - (split > 1 ? 2 : 0), cx = x0 + (a + 0.5) * w / split, cz = z0 + (b + 0.5) * w / split;
+      const far = Math.hypot(cx, cz) / CB.half, h = 10 + R() * 26 + (1 - far) * R() * 50;
+      const sx = bw * (0.8 + 0.2 * R()), sz = bw * (0.8 + 0.2 * R());
+      blds.push({x: cx, y: h / 2, z: cz, sx, sy: h, sz, c: PAL[Math.floor(R() * PAL.length)]});
+      S.push({t: 'box', x0: cx - sx / 2, x1: cx + sx / 2, z0: cz - sz / 2, z1: cz + sz / 2});
+    }
+  }
+  const bg = new THREE.BoxGeometry(1, 1, 1);
+  G2.add(inst(bg, cityBuildingMat(), blds, t => new THREE.Color(t.c)));
+  // street trees and lamps along the sidewalks; trees, benches, a fountain, a ball and a vending machine in the plaza
+  const trees = [], lamps = [];
+  for (let i = 0; i < CB.n; i++) for (let j = 0; j < CB.n; j++) {
+    const lo = blockLo(i), lz = blockLo(j), plaza = i === 2 && j === 2;
+    for (let s = 6; s < CB.block - 2; s += 12) {
+      const pts = [[lo + s, lz + 1.8], [lo + s, lz + CB.block - 1.8], [lo + 1.8, lz + s], [lo + CB.block - 1.8, lz + s]];
+      for (const [k, [x, z]] of pts.entries()) { if ((s / 12 | 0) % 2 === 0 && !plaza) trees.push({x, z, s: 0.8 + 0.4 * R()}); else lamps.push({x, z, yaw: [Math.PI, 0, Math.PI / 2, -Math.PI / 2][k]}); }
+    }
+  }
+  for (const [x, z] of [[-14, -14], [14, -14], [-14, 14], [14, 14], [-16, 0], [16, 0], [0, 16]]) trees.push({x, z, s: 1.1 + 0.3 * R()});
+  const trunk = new THREE.CylinderGeometry(0.16, 0.24, 3, 8); trunk.translate(0, 1.5, 0);
+  const crown = new THREE.IcosahedronGeometry(1.9, 1); crown.translate(0, 4.2, 0);
+  const tl = trees.map(t => ({...t, sx: t.s, sy: t.s, sz: t.s}));
+  const trM = inst(trunk, new THREE.MeshStandardMaterial({color: '#5a4030', roughness: 1}), tl), crM = inst(crown, new THREE.MeshStandardMaterial({color: '#4f8a3c', roughness: 0.95, flatShading: true}), tl, () => new THREE.Color().setHSL(0.27 + 0.06 * R(), 0.45, 0.32 + 0.1 * R()));
+  trM.castShadow = crM.castShadow = true; G2.add(trM, crM);
+  for (const t of trees) S.push({t: 'c', x: t.x, z: t.z, r: 0.35 * t.s});
+  const pole = mergeGeometries([(() => { const g = new THREE.CylinderGeometry(0.07, 0.1, 6, 8); g.translate(0, 3, 0); return g; })(), boxAt(0.08, 0.08, 1.2, 0, 5.9, 0.6)]);
+  const lampHead = boxAt(0.36, 0.12, 0.6, 0, 5.82, 1.15);
+  G2.add(inst(pole, new THREE.MeshStandardMaterial({color: '#2b2e33', roughness: 0.6, metalness: 0.4}), lamps), inst(lampHead, new THREE.MeshStandardMaterial({color: '#ddd', emissive: '#ffe9b0', emissiveIntensity: 0.4}), lamps));
+  for (const l of lamps) S.push({t: 'c', x: l.x, z: l.z, r: 0.15});
+  // benches round the fountain, facing it
+  const u = SK?.pelvis.u ?? 1, seatH = 0.44 * u;
+  const bench = mergeGeometries([boxAt(1.8, 0.06, 0.48, 0, seatH, 0), boxAt(1.8, 0.42, 0.06, 0, seatH + 0.25, -0.25), boxAt(0.06, seatH, 0.44, -0.8, seatH / 2, 0), boxAt(0.06, seatH, 0.44, 0.8, seatH / 2, 0)]);
+  for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.3, r = 8.2; CITY.benches.push({x: Math.sin(a) * r, z: -10 + Math.cos(a) * r, yaw: a + Math.PI}); }
+  CITY.benches.push({x: -6, z: 12, yaw: Math.PI}, {x: 6, z: 12, yaw: Math.PI});
+  G2.add(inst(bench, new THREE.MeshStandardMaterial({color: '#7a5434', roughness: 0.8}), CITY.benches));
+  for (const b of CITY.benches) S.push({t: 'obox', x: b.x, z: b.z, yaw: b.yaw, hw: 0.9, hd: 0.27});
+  // fountain
+  const fz = -10, fnt = new THREE.Group();
+  const rimG = new THREE.CylinderGeometry(4.2, 4.4, 0.6, 40, 1, true); rimG.translate(0, 0.3, 0);
+  const stone = new THREE.MeshStandardMaterial({color: '#bdb6a8', roughness: 0.85, side: THREE.DoubleSide});
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(4.3, 0.18, 8, 48), stone); lip.rotation.x = Math.PI / 2; lip.position.y = 0.6;
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 2.2, 16), stone); col.position.y = 1.1;
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 0.4, 0.4, 24), stone); bowl.position.y = 2.2;
+  CITY.water = new THREE.Mesh(new THREE.CircleGeometry(4.15, 40), new THREE.MeshStandardMaterial({color: '#3d7fa6', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.85}));
+  CITY.water.rotation.x = -Math.PI / 2; CITY.water.position.y = 0.45;
+  fnt.add(new THREE.Mesh(rimG, stone), lip, col, bowl, CITY.water); fnt.position.set(0, 0, fz); G2.add(fnt);
+  S.push({t: 'c', x: 0, z: fz, r: 4.5});
+  CITY.fountain = {x: 0, z: fz};
+  // vending machine at the plaza's edge
+  const vm = new THREE.Group();
+  vm.add(new THREE.Mesh(boxAt(1, 1.95, 0.8, 0, 0.975, 0), new THREE.MeshStandardMaterial({color: '#c62828', roughness: 0.5})), new THREE.Mesh(boxAt(0.7, 1.1, 0.02, -0.05, 1.2, 0.41), new THREE.MeshStandardMaterial({color: '#cfe8ff', emissive: '#9fd0ff', emissiveIntensity: 0.5})));
+  vm.position.set(18, 0, 8); vm.rotation.y = -Math.PI / 2; G2.add(vm);
+  CITY.vend.push({x: 18, z: 8, yaw: -Math.PI / 2}); S.push({t: 'obox', x: 18, z: 8, yaw: -Math.PI / 2, hw: 0.5, hd: 0.4});
+  // a ball to kick about
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.33, 24, 16), new THREE.MeshStandardMaterial({color: '#f5f5f5', roughness: 0.5}));
+  ball.castShadow = true; G2.add(ball); CITY.ball = {m: ball, x: 4, z: 4, y: 0.33, vx: 0, vz: 0, vy: 0};
+  // parked cars along the kerbs round the plaza, and traffic driving a loop round it
+  const kerb = CB.block / 2 + 2.6;
+  const spots = [[-kerb, -10, 0], [-kerb, 6, 0], [kerb, -4, Math.PI], [kerb, 14, Math.PI], [-12, kerb, Math.PI / 2], [10, kerb, Math.PI / 2], [-4, -kerb, -Math.PI / 2], [14, -kerb, -Math.PI / 2]];
+  spots.forEach(([x, z, yaw], k) => { const c = makeCar(CAR_COLS[k % CAR_COLS.length]); Object.assign(c, {x, z, yaw, parked: true}); c.g.position.set(x, 0, z); c.g.rotation.y = yaw; G2.add(c.g); CITY.cars.push(c); });
+  const lane = CB.block / 2 + CB.road / 2 + 3.3, L4 = 2 * lane;
+  for (let k = 0; k < 5; k++) { const c = makeCar(CAR_COLS[(k + 4) % CAR_COLS.length]); Object.assign(c, {s: k * 8 * lane / 5, sp: 9 + 2 * R(), lane}); G2.add(c.g); CITY.traffic.push(c); }
+  scene.add(G2); G2.visible = false;
+}
+// a point on the traffic loop: a square of side 2*lane round the plaza, driven anticlockwise
+function loopAt(s, lane) {
+  const L = 2 * lane, per = 4 * L; s = ((s % per) + per) % per; const k = Math.floor(s / L), f = s - k * L;
+  return [[-lane + f, lane, Math.PI / 2], [lane, lane - f, Math.PI], [lane - f, -lane, -Math.PI / 2], [-lane, -lane + f, 0]][k];
+}
+// push a circle (x, z, r) out of every solid; returns the corrected point
+function cityCollide(x, z, r, skipCar) {
+  for (const s of CITY.solids) {
+    if (s.t === 'box') { const cx = Math.max(s.x0, Math.min(x, s.x1)), cz = Math.max(s.z0, Math.min(z, s.z1)), dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz);
+      if (d < r) { if (d > 1e-6) { x = cx + dx / d * r; z = cz + dz / d * r; } else { const m = [x - s.x0, s.x1 - x, z - s.z0, s.z1 - z], i = m.indexOf(Math.min(...m)); if (i === 0) x = s.x0 - r; else if (i === 1) x = s.x1 + r; else if (i === 2) z = s.z0 - r; else z = s.z1 + r; } } }
+    else if (s.t === 'c') { const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz), m = r + s.r; if (d < m && d > 1e-6) { x = s.x + dx / d * m; z = s.z + dz / d * m; } }
+    else { // oriented box
+      const c = Math.cos(s.yaw), sn = Math.sin(s.yaw), lx = (x - s.x) * c - (z - s.z) * sn, lz = (x - s.x) * sn + (z - s.z) * c;
+      const qx = Math.max(-s.hw, Math.min(lx, s.hw)), qz = Math.max(-s.hd, Math.min(lz, s.hd)), dx = lx - qx, dz = lz - qz, d = Math.hypot(dx, dz);
+      if (d < r && d > 1e-6) { const nx = qx + dx / d * r, nz = qz + dz / d * r; x = s.x + nx * c + nz * sn; z = s.z - nx * sn + nz * c; }
+    }
+  }
+  for (const c of [...CITY.cars, ...CITY.traffic]) {
+    if (c === skipCar) continue;
+    const sx = Math.sin(c.yaw), cz = Math.cos(c.yaw);
+    for (const o of [-1.4, 0, 1.4]) { const px = c.x + sx * o, pz = c.z + cz * o, dx = x - px, dz = z - pz, d = Math.hypot(dx, dz), m = r + 0.98; if (d < m && d > 1e-6) { x = px + dx / d * m; z = pz + dz / d * m; } }
+  }
+  const lim = CB.half + 30; x = Math.max(-lim, Math.min(lim, x)); z = Math.max(-lim, Math.min(lim, z));
+  return [x, z];
+}
+// small synthesised sounds for the city
+let cAC = null;
+function cityBeep(kind) {
+  if ($('sndtog')?.checked === false) return;
+  try { cAC ??= new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+  const t = cAC.currentTime, g = cAC.createGain(); g.connect(cAC.destination); const vol = +($('sndvol')?.value ?? 0.6);
+  const tone = (f, a, d, type = 'square') => { const o = cAC.createOscillator(), gg = cAC.createGain(); o.type = type; o.frequency.value = f; o.connect(gg); gg.connect(g); gg.gain.setValueAtTime(0.0001, t + a); gg.gain.exponentialRampToValueAtTime(0.25 * vol, t + a + 0.02); gg.gain.exponentialRampToValueAtTime(0.0001, t + a + d); o.start(t + a); o.stop(t + a + d + 0.05); };
+  if (kind === 'honk') { tone(410, 0, 0.35); tone(520, 0, 0.35); }
+  else if (kind === 'coin') { tone(1760, 0, 0.12, 'sine'); tone(2350, 0.08, 0.25, 'sine'); }
+  else if (kind === 'can') { tone(180, 0, 0.12, 'triangle'); tone(140, 0.18, 0.15, 'triangle'); tone(900, 0.4, 0.08, 'sine'); }
+  else if (kind === 'kick') tone(120, 0, 0.12, 'sine');
+  else if (kind === 'door') { tone(220, 0, 0.08, 'triangle'); tone(160, 0.06, 0.1, 'triangle'); }
+}
+function cityPrompt(txt) { const el = $('cityprompt'); if (!el) return; if (!txt) { el.hidden = true; return; } el.hidden = false; el.textContent = txt; }
+function setCity(on) {
+  if (on === CITY.on) return;
+  if (on && !SK) { showHint('Still loading her: try again in a moment.', 2000); return; }
+  if (on && !CITY.built) buildCity();
+  CITY.on = on; CITY.grp.visible = on; document.body.classList.toggle('city', on);
+  $('cityhud').hidden = !on; $('citytog').textContent = on ? 'Leave the city' : 'Explore the city';
+  if (on) {
+    if (world) exitPhysics();
+    CITY.prevFloat = G.float; G.float = false;
+    ROOT.x = 0; ROOT.z = 3; CITY.yaw = Math.PI; CITY.spd = 0; G.motion = 'idle';
+    grid.visible = false; camera.far = 700; camera.updateProjectionMatrix(); controls.maxDistance = 45;
+    const u = SK.pelvis.u; controls.target.set(ROOT.x, 1.15 * u, ROOT.z); camera.position.set(ROOT.x, 2.3 * u, ROOT.z + 5.5 * u); fol.init = false;
+  } else {
+    if (CITY.drive) exitCar(true);
+    CITY.sit = null; G.float = CITY.prevFloat; G.motion = 'idle'; ROOT.x = 0; ROOT.z = 0; CITY.yaw = 0;
+    grid.visible = true; camera.far = 80; camera.updateProjectionMatrix(); controls.maxDistance = 10; fol.init = false; floor.position.set(0, 0, 0);
+    cityPrompt(null); setTimeout(fullView, 100);
+  }
+  applyLight(); syncCityPad();
+}
+window.__envSky = () => { if (!CITY.on) return false; scene.background = CITY.sky; scene.fog = new THREE.Fog(CITY.sky, 70, 330); return true; };
+window.__envLight = () => CITY.on ? {kc: '#fff4e2', key: 2.4, az: 40, el: 52, rc: '#cfe2ff', rim: 0.9, fc: '#dfeaff', amb: 1.0, exp: 1.08, warm: 0, shadow: true} : null;
+// what she can use from where she stands
+function cityNearest() {
+  const x = ROOT.x, z = ROOT.z, u = SK.pelvis.u; let best = null, bd = 2.2 * u;
+  const take = (d, o) => { if (d < bd) { bd = d; best = o; } };
+  for (const b of CITY.benches) take(Math.hypot(x - b.x, z - b.z), {k: 'bench', o: b, txt: 'Sit on the bench'});
+  for (const c of CITY.cars) take(Math.hypot(x - c.x, z - c.z) - 1.2, {k: 'car', o: c, txt: 'Get in the car'});
+  for (const v of CITY.vend) take(Math.hypot(x - v.x, z - v.z) - 0.3, {k: 'vend', o: v, txt: 'Buy a drink'});
+  take(Math.hypot(x - CITY.fountain.x, z - CITY.fountain.z) - 4.4, {k: 'fountain', txt: 'Throw a coin in the fountain'});
+  return best;
+}
+function cityUse() {
+  if (!CITY.on) return;
+  if (CITY.drive) { exitCar(); return; }
+  if (CITY.sit) { CITY.sit = null; G.motion = 'idle'; return; }
+  const n = cityNearest(); if (!n) return;
+  if (n.k === 'bench') { const b = n.o, u = SK.pelvis.u; CITY.sit = b; CITY.yaw = b.yaw; ROOT.x = b.x - Math.sin(b.yaw) * 0.06 * u; ROOT.z = b.z - Math.cos(b.yaw) * 0.06 * u; CITY.spd = 0; G.motion = 'sit'; MSTART.sit = time; }
+  else if (n.k === 'car') enterCar(n.o);
+  else if (n.k === 'vend') { cityBeep('can'); showHint('A cold can rolls out. Refreshing!', 1800); G.motion = 'cheer'; MSTART.cheer = time; CITY.jumpT = time; CITY.actT = time + 1.6; }
+  else if (n.k === 'fountain') {
+    cityBeep('coin'); showHint('Plink. Make a wish.', 1800);
+    const a = Math.atan2(ROOT.x - CITY.fountain.x, ROOT.z - CITY.fountain.z), p = _v1.set(CITY.fountain.x + Math.sin(a) * 2.6, 0.5, CITY.fountain.z + Math.cos(a) * 2.6);
+    burst(p, _v3.set(0, 1, 0), '#bfe6ff', 26, 1.6, 0.7, 1, 0.8);
+  }
+}
+function enterCar(c) {
+  CITY.drive = c; c.parked = false; c.v = 0; CITY.sit = null; cityBeep('door');
+  rig.visible = false; hairRoot.visible = false; blob.visible = false;
+  showHint('Driving. W/S throttle and brake, A/D steer, Space handbrake, H horn, E to get out.', 3200);
+}
+function exitCar(quiet) {
+  const c = CITY.drive; if (!c) return; CITY.drive = null; c.v = 0;
+  // she steps out on the driver's side, beside the door
+  const sx = Math.cos(c.yaw), sz = -Math.sin(c.yaw), u = SK.pelvis.u;
+  [ROOT.x, ROOT.z] = cityCollide(c.x - sx * 1.6, c.z - sz * 1.6, 0.35 * u);
+  CITY.yaw = c.yaw; CITY.spd = 0; G.motion = 'idle';
+  rig.visible = true; hairRoot.visible = true; blob.visible = true;
+  for (const s of strands) s.init = false; hairWorkerInit();
+  if (!quiet) cityBeep('door');
+}
+const _cf = new THREE.Vector3();
+function cityInput() {
+  const K = CITY.keys; let x = (K.d || K.arrowright ? 1 : 0) - (K.a || K.arrowleft ? 1 : 0), y = (K.w || K.arrowup ? 1 : 0) - (K.s || K.arrowdown ? 1 : 0);
+  if (CITY.joy.id !== null) { x = CITY.joy.x; y = CITY.joy.y; }
+  return [x, y];
+}
+function stepCity(dt) {
+  if (!CITY.on || !SK) return;
+  const u = SK.pelvis.u, [ix, iy] = cityInput(), run = CITY.keys.shift || CITY.run;
+  // traffic: round the plaza, slowing and stopping for her (or the car she drives) in front
+  for (const c of CITY.traffic) {
+    const [px, pz, yaw] = loopAt(c.s, c.lane), fx = Math.sin(yaw), fz = Math.cos(yaw);
+    let block = false;
+    const tx = CITY.drive ? CITY.drive.x : ROOT.x, tz = CITY.drive ? CITY.drive.z : ROOT.z;
+    for (const [ox, oz] of [[tx, tz], ...CITY.traffic.filter(o => o !== c).map(o => [o.x, o.z])]) { const dx = ox - px, dz = oz - pz, ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx); if (ahead > 0 && ahead < 8 && side < 2.2) block = true; }
+    c.v += ((block ? 0 : c.sp) - c.v) * Math.min(1, dt * (block ? 4 : 1));
+    c.s += c.v * dt; const [nx, nz, ny] = loopAt(c.s, c.lane);
+    let dy = ny - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); c.yaw += dy * Math.min(1, dt * 5);
+    c.x = nx; c.z = nz; c.g.position.set(nx, 0, nz); c.g.rotation.y = c.yaw;
+  }
+  // the fountain's water shimmers and sprays
+  if (CITY.water) { CITY.water.material.color.setHSL(0.56, 0.45, 0.42 + 0.03 * Math.sin(time * 2)); if (Math.random() < dt * 40) emit(_v1.set(CITY.fountain.x + (Math.random() - 0.5) * 0.3, 2.45, CITY.fountain.z + (Math.random() - 0.5) * 0.3), _v2.set((Math.random() - 0.5) * 1.6, 2.2 + Math.random(), (Math.random() - 0.5) * 1.6), _hc.set('#cfeaff'), 1.1, 1.6); }
+  if (CITY.drive) { stepDrive(dt, ix, iy); cityPrompt('Press E to get out'); return; }
+  // walking and running: the stick or keys steer relative to the camera
+  _cf.subVectors(controls.target, camera.position); _cf.y = 0; if (_cf.lengthSq() < 1e-6) _cf.set(0, 0, -1); _cf.normalize();
+  let mx = _cf.x * iy - _cf.z * ix, mz = _cf.z * iy + _cf.x * ix; const mag = Math.min(1, Math.hypot(mx, mz));
+  if (mag > 0.15 && CITY.sit) { CITY.sit = null; G.motion = 'idle'; }
+  const top = (run ? 3.7 : 1.45) * u * mag;
+  CITY.spd += ((CITY.sit ? 0 : top) - CITY.spd) * Math.min(1, dt * (top > CITY.spd ? 5 : 8));
+  if (mag > 0.15) { const want = Math.atan2(mx, mz); let d = want - CITY.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); CITY.yaw += d * Math.min(1, dt * 9); }
+  if (!CITY.sit) {
+    ROOT.x += Math.sin(CITY.yaw) * CITY.spd * dt; ROOT.z += Math.cos(CITY.yaw) * CITY.spd * dt;
+    [ROOT.x, ROOT.z] = cityCollide(ROOT.x, ROOT.z, 0.32 * u);
+  }
+  // pick the motion from her speed (a jump or a short action plays through first)
+  const busy = time < (CITY.actT ?? 0) || time - CITY.jumpT < 1.25;
+  if (!CITY.sit && !busy) {
+    const m = CITY.spd > 2.3 * u ? 'run' : CITY.spd > 0.2 * u ? 'walk' : (G.motion === 'walk' || G.motion === 'run' || G.motion === 'jump' || G.motion === 'cheer' || G.motion === 'sit') ? 'idle' : G.motion;
+    if (m !== G.motion) { if (W[m] < 0.05) MSTART[m] = time; G.motion = m; }
+  }
+  // the ball: kicked when she runs into it, rolls, bounces off walls and slows on the ground
+  const B = CITY.ball; if (B) {
+    const dx = B.x - ROOT.x, dz = B.z - ROOT.z, d = Math.hypot(dx, dz), reach = 0.33 + 0.3 * u;
+    if (d < reach && d > 1e-4) { const k = 1.4 + CITY.spd * 1.5; B.vx = dx / d * k + Math.sin(CITY.yaw) * CITY.spd * 0.8; B.vz = dz / d * k + Math.cos(CITY.yaw) * CITY.spd * 0.8; B.vy = CITY.spd > 2 ? 2.8 : 1.2; B.x = ROOT.x + dx / d * reach; B.z = ROOT.z + dz / d * reach; cityBeep('kick'); }
+    B.vy -= 9.8 * dt; B.y += B.vy * dt; if (B.y < 0.33) { B.y = 0.33; B.vy = Math.abs(B.vy) > 1 ? -B.vy * 0.5 : 0; }
+    const fr = B.y <= 0.34 ? Math.exp(-dt * 0.9) : 1; B.vx *= fr; B.vz *= fr;
+    const ox = B.x + B.vx * dt, oz = B.z + B.vz * dt, [nx, nz] = cityCollide(ox, oz, 0.33);
+    if (nx !== ox) B.vx *= -0.6; if (nz !== oz) B.vz *= -0.6; B.x = nx; B.z = nz;
+    B.m.position.set(B.x, B.y, B.z); B.m.rotation.x += B.vz * dt / 0.33; B.m.rotation.z -= B.vx * dt / 0.33;
+  }
+  floor.position.set(ROOT.x, 0, ROOT.z);
+  // the camera swings round behind her as she moves, unless you have just turned it yourself
+  if (CITY.spd > 0.3 * u && time - CITY.camT > 1.5) cityCamBehind(CITY.yaw, dt * 1.1 * Math.min(1, CITY.spd / (2 * u)));
+  CITY.near = CITY.sit ? {txt: 'Stand up'} : cityNearest();
+  cityPrompt(CITY.near ? (matchMedia('(pointer: coarse)').matches ? 'Use: ' : 'Press E: ') + CITY.near.txt : null);
+}
+function cityCamBehind(yaw, k) {
+  const ox = camera.position.x - controls.target.x, oz = camera.position.z - controls.target.z, r = Math.hypot(ox, oz);
+  const az = Math.atan2(ox, oz); let d = yaw + Math.PI - az; d = Math.atan2(Math.sin(d), Math.cos(d));
+  const na = az + d * Math.min(1, k); camera.position.x = controls.target.x + Math.sin(na) * r; camera.position.z = controls.target.z + Math.cos(na) * r;
+}
+// driving: simple arcade handling. Throttle, brake and reverse, steering that tightens at low speed, a handbrake.
+function stepDrive(dt, ix, iy) {
+  const c = CITY.drive, K = CITY.keys, hb = K[' '];
+  const acc = iy > 0 ? 9 * iy : iy < 0 ? (c.v > 0.5 ? 16 * iy : 5 * iy) : 0;
+  c.v += acc * dt; c.v *= Math.exp(-dt * (hb ? 2.5 : 0.35)); c.v = Math.max(-6, Math.min(26, c.v));
+  if (Math.abs(c.v) < 0.05 && !iy) c.v = 0;
+  c.steer += (-ix * 0.6 - c.steer) * Math.min(1, dt * 6);
+  c.yaw += c.steer * c.v * dt / 2.6 * (hb ? 1.6 : 1);
+  let nx = c.x + Math.sin(c.yaw) * c.v * dt, nz = c.z + Math.cos(c.yaw) * c.v * dt;
+  // three circles along the body against everything solid
+  const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw); let hit = false;
+  for (const o of [1.4, 0, -1.4]) { const px = nx + sx * o, pz = nz + sz * o, [qx, qz] = cityCollide(px, pz, 0.98, c); if (Math.abs(qx - px) + Math.abs(qz - pz) > 1e-4) { nx += qx - px; nz += qz - pz; hit = true; } }
+  if (hit) { if (Math.abs(c.v) > 6) cityBeep('kick'); c.v *= 0.4; }
+  c.x = nx; c.z = nz; c.g.position.set(nx, 0, nz); c.g.rotation.y = c.yaw; c.g.rotation.z = -c.steer * c.v * 0.004;
+  ROOT.x = c.x; ROOT.z = c.z; floor.position.set(c.x, 0, c.z);
+  if (time - CITY.camT > 1.2) cityCamBehind(c.yaw, dt * 2.5);
+  // a little higher and further back while driving
+  const want = 7.5, ox = camera.position.x - controls.target.x, oz = camera.position.z - controls.target.z, r = Math.hypot(ox, oz);
+  if (time - CITY.camT > 1.2 && r > 1e-3) { const nr = r + (want - r) * Math.min(1, dt * 2); camera.position.x = controls.target.x + ox / r * nr; camera.position.z = controls.target.z + oz / r * nr; camera.position.y += (controls.target.y + 2.2 - camera.position.y) * Math.min(1, dt * 2); }
+}
+function cityKey(e, down) {
+  if (!CITY.on) return false;
+  if (/input|textarea|select/i.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return false;
+  const k = e.key.toLowerCase();
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'e', 'h', 'escape'].includes(k)) {
+    CITY.keys[k] = down; e.preventDefault();
+    if (down && !e.repeat) {
+      if (k === 'e') cityUse();
+      if (k === ' ' && !CITY.drive && !CITY.sit) cityJump();
+      if (k === 'h' && CITY.drive) cityBeep('honk');
+      if (k === 'escape') setCity(false);
+    }
+    return true;
+  }
+  return false;
+}
+function cityJump() { if (time - CITY.jumpT < 1.25) return; CITY.jumpT = time; G.motion = 'jump'; MSTART.jump = time; W.jump = Math.max(W.jump, 0.6); }
+addEventListener('keydown', e => { if (cityKey(e, true)) e.stopImmediatePropagation(); }, true);
+addEventListener('keyup', e => { cityKey(e, false); }, true);
+addEventListener('blur', () => { CITY.keys = {}; });
+// touch: a stick on the left, buttons on the right
+function syncCityPad() { const pad = $('citypad'); if (pad) pad.hidden = !(CITY.on && matchMedia('(pointer: coarse)').matches); }
+function buildCityPad() {
+  const pad = $('citypad'); if (!pad) return;
+  pad.innerHTML = `<div id="cjoy" aria-label="Move"><div id="cknob"></div></div><div class="cbtns"><button id="c-run" aria-pressed="false">Run</button><button id="c-jump">Jump</button><button id="c-use">Use</button><button id="c-horn">Horn</button></div>`;
+  const J = $('cjoy'), knob = $('cknob');
+  const move = e => { const r = J.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R0 = r.width / 2;
+    let dx = (e.clientX - cx) / R0, dy = (e.clientY - cy) / R0; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
+    CITY.joy.x = dx; CITY.joy.y = -dy; knob.style.transform = `translate(${dx * R0 * 0.6}px, ${dy * R0 * 0.6}px)`; };
+  J.addEventListener('pointerdown', e => { CITY.joy.id = e.pointerId; J.setPointerCapture(e.pointerId); move(e); e.preventDefault(); });
+  J.addEventListener('pointermove', e => { if (e.pointerId === CITY.joy.id) move(e); });
+  const end = e => { if (e.pointerId !== CITY.joy.id) return; CITY.joy = {x: 0, y: 0, id: null}; knob.style.transform = ''; };
+  J.addEventListener('pointerup', end); J.addEventListener('pointercancel', end);
+  $('c-run').addEventListener('click', e => { CITY.run = !CITY.run; e.currentTarget.classList.toggle('on', CITY.run); e.currentTarget.setAttribute('aria-pressed', CITY.run); });
+  $('c-jump').addEventListener('click', () => { if (CITY.drive) { CITY.keys[' '] = true; setTimeout(() => { CITY.keys[' '] = false; }, 400); } else if (!CITY.sit) cityJump(); });
+  $('c-use').addEventListener('click', cityUse);
+  $('c-horn').addEventListener('click', () => cityBeep('honk'));
+}
+function initCity() {
+  $('citytog').addEventListener('click', () => setCity(!CITY.on));
+  $('cityleave').addEventListener('click', () => setCity(false));
+  controls.addEventListener('start', () => { CITY.camT = time; });
+  buildCityPad();
+}
+
 // ---------------- each frame, and setup ----------------
 function stepStudio(dt) {
+  stepCity(dt);
   const ey = MR?.eye?.L; if (ey) U.uEye.value.set(Math.abs(ey.c[0]), ey.c[1], ey.c[2], ey.r);
 }
 function initStudio() {
   for (const k in {...MKD, ...SKD}) if (S.p[k] === undefined) S.p[k] = {...MKD, ...SKD}[k];
-  buildPoseTab(); buildStyleTab(); buildCastTab();
+  buildPoseTab(); buildStyleTab(); buildCastTab(); initCity();
   STU.ready = true;
 }
 
