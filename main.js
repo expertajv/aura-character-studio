@@ -139,7 +139,7 @@ const U = {uSel: {value: -1}, uBump: {value: 0.00007}, uSss: {value: 1}, uChT: {
   uBodyC: {value: new THREE.Color()}, uBodyK: {value: 0}, uMarkC: {value: new THREE.Color()}, uMarkK: {value: 0}, uPat: {value: 0}, uTime: {value: 0}, uHitP: {value: new THREE.Vector3()}, uHitC: {value: new THREE.Color()}, uHitK: {value: 0}, uHitR: {value: 0.06}, uHitL: {value: 4},
   uPaint: {value: null}, uPMin: {value: new THREE.Vector3(-0.46, -0.02, -0.26)}, uPSize: {value: new THREE.Vector3(0.918, 2.04, 0.618)},
   uLm0: {value: new THREE.Vector4(0, 1.4, 0, 0.3)}, uLm1: {value: new THREE.Vector4(0.16, 1.42, 0, 1)}, uLm2: {value: new THREE.Vector4(0.12, 0.92, 0, 9)},
-  uLm3: {value: new THREE.Vector4(0.09, 0.45, 0.02, 0)}, uLm4: {value: new THREE.Vector4(0.2, 1.05, -0.02, 0)}, uLm5: {value: new THREE.Vector4(0.09, 0.75, -9, 0)}};
+  uLm3: {value: new THREE.Vector4(0.09, 0.45, 0.02, 0)}, uPore: {value: 0.5}, uFrk: {value: 0}, uFrkZ: {value: 0}, uEye: {value: new THREE.Vector4(0.03, 1.6, 0.08, 0.012)}, uTan: {value: 0}, uTanS: {value: 0}, uWet: {value: 0}, uLm4: {value: new THREE.Vector4(0.2, 1.05, -0.02, 0)}, uLm5: {value: new THREE.Vector4(0.09, 0.75, -9, 0)}};
 // Full-body transformations: the skin takes a new colour (keeping its own light and shade) and glowing markings
 // run over it: veins, lava cracks, scales, rune lines, circuit traces or starry sparkles (uPat 0..5)
 const BODYT = `{ float bk = uBodyK * (1.0 - gCw); if (bk > 0.001) { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)) / 0.62;
@@ -317,12 +317,50 @@ void landmarks(vec3 p){
   gLH = h;
 }
 `;
+// Skin detail: pores (tiny darker dots), freckles (face, shoulders or all over), tan lines (paler skin where a
+// swimsuit would sit, soft edged) and water beads when she is wet. Positions are rest-pose, so all of it rides on the skin.
+const SKH = `
+uniform float uPore; uniform float uFrk; uniform float uFrkZ; uniform vec4 uEye; uniform float uTan; uniform float uTanS; uniform float uWet;
+float gDrop = 0.0, gDropH = 0.0;
+float cellDot(vec3 p, float th, float rad, out float hv){ vec3 i = floor(p), f = fract(p); float h = h31(i + 0.37); hv = h31(i + 5.1);
+  if (h < th) return 0.0; vec3 o = vec3(h31(i + 11.3), h31(i + 23.7), h31(i + 37.1)) * 0.5 + 0.25; float s = rad * (0.55 + 0.45 * hv);
+  return 1.0 - smoothstep(s * 0.45, s, length(f - o)); }
+void skinDetail(inout vec3 col){
+  float px = length(fwidth(vOP));
+  // pores: fine dark pits, faded out before they would shimmer
+  { float pf = 1.0 - smoothstep(0.25, 0.6, px * 1400.0); float pd = smoothstep(0.72, 0.92, vn(vOP * 1400.0)); col *= 1.0 - 0.09 * uPore * pd * pf; }
+  // freckles
+  if (uFrk > 0.001) {
+    vec3 q = (vOP - uChT.xyz) / uChT.w; float er = uEye.w;
+    float fm = vOP.z > uEye.z - 2.5 * er ? exp(-pow(vOP.x / (3.6 * er), 2.0) - pow((vOP.y - (uEye.y - 1.5 * er)) / (1.7 * er), 2.0)) : 0.0;
+    if (uFrkZ > 0.5) fm = max(fm, smoothstep(uBr.y + 0.02, uBr.y + 0.1, q.y) * (1.0 - smoothstep(0.24, 0.3, q.y)) * 0.85);
+    if (uFrkZ > 1.5) fm = max(fm, 0.55);
+    if (fm > 0.01) {
+      float ff = 1.0 - smoothstep(0.3, 0.7, px * 260.0), h1, h2;
+      float d = cellDot(vOP * 260.0, 1.0 - 0.78 * fm * uFrk, 0.45, h1) * (0.6 + 0.4 * h1) + 0.8 * cellDot(vOP * 520.0 + 3.0, 1.0 - 0.6 * fm * uFrk, 0.4, h2);
+      d = min(d, 1.0) * ff * (0.6 + 0.4 * vn(vOP * 30.0));
+      col = mix(col, col * vec3(0.66, 0.47, 0.34), 0.9 * d * min(1.0, uFrk * 1.3)); }
+  }
+  // tan lines: tanned skin everywhere except under the swimsuit's shape
+  if (uTan > 0.001) {
+    vec3 q = (vOP - uChT.xyz) / uChT.w, r = (vOP - uPvT.xyz) / uPvT.w; float e = 0.0045, m;
+    if (uTanS < 0.5) m = max(triTop(q, e, 1.0, 0.0042), microBottom(r, e));
+    else if (uTanS < 1.5) m = max(triTop(q, e, 1.32, 0.006), briefs(r, e, 0.03, 0.07));
+    else m = max(upper(q, e, 0.172, 0.19, 0.036, 0.088, 0.135) * above(q.y, uBr.y - 0.036 * uBs - 0.018, e), briefs(r, e, 0.065, 0.045));
+    m *= 1.0 - vArm;
+    col *= mix(vec3(1.0 - 0.16 * uTan, 1.0 - 0.22 * uTan, 1.0 - 0.28 * uTan), vec3(1.0 + 0.03 * uTan), m);
+  }
+  // water beads: round drops a few millimetres across, more of them the wetter she is
+  if (uWet > 0.02) { float h1, h2; float d1 = cellDot(vOP * 150.0, 1.0 - 0.32 * uWet, 0.4, h1), d2 = cellDot(vOP * 330.0 + 1.7, 1.0 - 0.42 * uWet, 0.36, h2);
+    float b = max(d1, d2 * 0.8); gDrop = smoothstep(0.0, 0.25, b) * (1.0 - smoothstep(0.5, 1.0, px * 330.0)); gDropH = sqrt(max(b, 0.0)) * 0.00035 * (0.4 + 0.6 * uWet); }
+}
+`;
 const BUMP = `
 { float hh = skinH(vOP);
   vec3 sp = -vViewPosition; vec3 sx = dFdx(sp), sy = dFdy(sp);
   float fade = 1.0 - smoothstep(0.6, 2.4, length(vViewPosition));
   vec2 dh = vec2(dFdx(hh), dFdy(hh)) * uBump * fade;
-  float lh = gLH * (1.0 - gCw); dh += vec2(dFdx(lh), dFdy(lh));
+  float lh = (gLH + gDropH * (1.0 - smoothstep(0.6, 1.8, length(vViewPosition)))) * (1.0 - gCw); dh += vec2(dFdx(lh), dFdy(lh));
   vec3 R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1) * faceDirection;
   vec3 gg = sign(det) * (dh.x * R1 + dh.y * R2); normal = normalize(abs(det) * normal - gg); }
 `;
@@ -362,13 +400,13 @@ function skinMat(clothOn, Uo = U) {
     sh.vertexShader = 'attribute vec2 jig;\nuniform vec3 uJigL;\nuniform vec3 uJigR;\nattribute float bid;\nattribute float hw;\nattribute float zone;\nattribute float cut;\nvarying float vBid;\nvarying float vHw;\nvarying float vArm;\nvarying float vCut;\nvarying vec3 vOP;\n' +
       sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += jig.x * uJigL + jig.y * uJigR;\nvBid = bid; vHw = hw; vArm = zone; vCut = cut; vOP = position;');
     // cut: the hidden end of a head, hand or foot mesh, under the body's skin past the band it shares with it
-    sh.fragmentShader = 'uniform vec3 uHitP;\nuniform vec3 uHitC;\nuniform float uHitK;\nuniform float uHitR;\nuniform vec3 uBodyC;\nuniform float uBodyK;\nuniform vec3 uMarkC;\nuniform float uMarkK;\nuniform float uPat;\nuniform float uTime;\nuniform float uSel;\nuniform float uBump;\nuniform float uSss;\nvarying float vBid;\nvarying float vHw;\nvarying float vCut;\nvarying vec3 vOP;\nuniform highp sampler3D uPaint;\nuniform vec3 uPMin;\nuniform vec3 uPSize;\n' + NOISE + MARKS + CLOTH + LAND +
+    sh.fragmentShader = 'uniform vec3 uHitP;\nuniform vec3 uHitC;\nuniform float uHitK;\nuniform float uHitR;\nuniform vec3 uBodyC;\nuniform float uBodyK;\nuniform vec3 uMarkC;\nuniform float uMarkK;\nuniform float uPat;\nuniform float uTime;\nuniform float uSel;\nuniform float uBump;\nuniform float uSss;\nvarying float vBid;\nvarying float vHw;\nvarying float vCut;\nvarying vec3 vOP;\nuniform highp sampler3D uPaint;\nuniform vec3 uPMin;\nuniform vec3 uPSize;\n' + NOISE + MARKS + CLOTH + SKH + LAND +
       sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vCut > 0.5) discard;').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + BUMP).replace('#include <dithering_fragment>', SEL + '\n#include <dithering_fragment>')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n' + MOTTLE + '\nwearClothes(diffuseColor.rgb);\n' + BODYT + '\n{ vec4 pc = texture(uPaint, (vOP - uPMin) / uPSize); diffuseColor.rgb = diffuseColor.rgb * (1.0 - pc.a) + pc.rgb; gCw = max(gCw, pc.a * 0.5); }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + MOTTLE + '\nskinDetail(diffuseColor.rgb);\nwearClothes(diffuseColor.rgb);\n' + BODYT + '\n{ vec4 pc = texture(uPaint, (vOP - uPMin) / uPSize); diffuseColor.rgb = diffuseColor.rgb * (1.0 - pc.a) + pc.rgb; gCw = max(gCw, pc.a * 0.5); }')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uMarkC * (0.6 * uMarkK * (1.0 - gCw) * markPat(vOP)) + uHitC * (uHitK * (1.0 - smoothstep(0.0, uHitR, distance(vOP, uHitP))));')
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SSS)
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 1.0, vHw); material.clearcoat *= 1.0 - vHw; material.specularColor *= 1.0 - 0.85 * vHw; material.specularF90 *= 1.0 - 0.85 * vHw; material.sheenColor *= (1.0 - vHw) * (1.0 - 0.8 * uBodyK);\n' +
-          'material.roughness = mix(material.roughness, gRough, gCw); material.roughness = clamp(material.roughness + (skinH(vOP) - 0.5) * 0.14 * (1.0 - gCw), 0.05, 1.0); material.clearcoat *= 1.0 - gCw; material.specularColor *= 1.0 - 0.45 * gCw; material.sheenColor = mix(material.sheenColor, vec3(0.25), gCw);');
+          'material.roughness = mix(material.roughness, gRough, gCw); material.roughness = clamp(material.roughness + (skinH(vOP) - 0.5) * 0.14 * (1.0 - gCw), 0.05, 1.0); material.roughness = mix(material.roughness, 0.06, gDrop * (1.0 - gCw)); material.clearcoat = mix(material.clearcoat, 1.0, gDrop * (1.0 - gCw)); material.clearcoat *= 1.0 - gCw; material.specularColor *= 1.0 - 0.45 * gCw; material.sheenColor = mix(material.sheenColor, vec3(0.25), gCw);');
   };
   return m;
 }
@@ -1262,7 +1300,7 @@ function paint() {
   const sk = new THREE.Color(S.p.skin), hr = new THREE.Color(S.p.hair);
   matSk.color.copy(sk); matRg.color.copy(sk); matHF.color.copy(sk); U.uCloth.value.set(S.p.cloth); U.uC1.value.set(S.p.topCol); U.uC2.value.set(S.p.botCol);
   U.uWear.value.set(A.wearId('base', S.p.base), A.wearId('top', S.p.top), A.wearId('bottom', S.p.bottom));
-  U.uKeep.value = S.p.baseUnder === 'show' ? 1 : 0;
+  U.uKeep.value = S.p.baseUnder === 'show' ? 1 : 0; applySkin();
   buildGarments();
   const rr = [0.6 * hr.r / Math.max(sk.r, 1e-3), 0.6 * hr.g / Math.max(sk.g, 1e-3), 0.6 * hr.b / Math.max(sk.b, 1e-3)].map(v => Math.min(v, 4));
   for (const g in cache) {
@@ -3363,7 +3401,8 @@ function stepLife(dt) {
   if (!SK || !bonesObj.head) return;
   const wxr = (ENV.weather === 'rain' || ENV.weather === 'storm') && envOn() ? 1 : 0, wet = Math.max(W.shower ?? 0, W.rain ?? 0, wxr), on = wet > 0.5 && !world;
   WET.k += ((on ? 1 : 0) - WET.k) * Math.min(1, dt * (on ? 0.7 : 0.08)); // she gets wet quickly and dries slowly
-  for (const m of [matSk, matRg, matHF]) { m.clearcoat = 0.06 + 0.6 * WET.k; m.clearcoatRoughness = 0.45 - 0.32 * WET.k; m.roughness = 0.52 - 0.17 * WET.k; }
+  const wk = Math.max(WET.k, S.p.skWet ?? 0); U.uWet.value = wk; // rain and shower, or the Wet look slider
+  for (const m of [matSk, matRg, matHF]) { m.clearcoat = 0.06 + 0.6 * wk; m.clearcoatRoughness = 0.45 - 0.32 * wk; m.roughness = 0.52 - 0.17 * wk; }
   stepWater(dt, world ? null : (W.rain ?? 0) > 0.3 || wxr ? 'rain' : (W.shower ?? 0) > 0.3 ? 'shower' : null);
   stepBalloon();
   // dust off her palms while she brushes herself down
@@ -4638,6 +4677,8 @@ function sane(o) {
   if (!o || typeof o !== 'object' || !o.p || !Array.isArray(o.att)) return null;
   const p = {...DEFP, seg: {}, ...o.p}; p.weapon = 'none';
   for (const k in MKD) if (typeof p[k] !== typeof MKD[k]) p[k] = MKD[k];
+  for (const k in SKD) if (typeof p[k] !== typeof SKD[k] || (typeof SKD[k] === 'number' && !(p[k] >= 0 && p[k] <= 1))) p[k] = SKD[k];
+  if (!FRKZ.some(z => z[0] === p.skFrkZ)) p.skFrkZ = 'face'; if (!TANS.some(z => z[0] === p.skTanS)) p.skTanS = 'micro';
   for (const k in ACD) if (typeof p[k] !== 'string' || (ACO[k] && !ACO[k].some(o => o[0] === p[k]))) p[k] = ACD[k];
   for (const k of NUMK) if (typeof p[k] !== 'number' || !isFinite(p[k])) p[k] = DEFP[k];
   for (const k of COLK) if (!/^#[0-9a-f]{6}$/i.test(p[k])) p[k] = DEFP[k];
@@ -4733,6 +4774,7 @@ function randomCharacter() {
   showHint('New random character. Press again for another, or Undo to go back.', 3000);
 }
 function randomizeS() {
+  S.p.skFrk = Math.random() < 0.3 ? 0.2 + 0.5 * Math.random() : 0; S.p.skFrkZ = choose(FRKZ)[0];
   const base = choose(Object.values(PRESETS)), keys = new Set(Object.values(PRESETS).flatMap(Object.keys));
   for (const k of keys) S.p[k] = base[k] ?? MHB.MH_P[k];
   for (const g of SLG) for (const [k, , lo, hi] of g[1]) {
@@ -5930,7 +5972,14 @@ function applyMakeup(col, sk) {
 // built. Earrings and the choker's pendant hang under gravity and swing; wings breathe and flap (faster in flight);
 // the tail is a springy chain that trails behind her movement.
 const ACD = {acEar: 'none', acGlass: 'none', acHead: 'none', acNeck: 'none', acWings: 'none', acTail: 'none', acMetal: '#d4a640', acGem: '#e0285a', acWingC: '#f4f1ea', acTailC: '#2a1a1a'};
-Object.assign(DEFP, MKD, ACD);
+// skin detail (Style tab)
+const SKD = {skPore: 0.5, skFrk: 0, skFrkZ: 'face', skTan: 0, skTanS: 'micro', skWet: 0};
+const FRKZ = [['face', 'Face'], ['upper', 'Face and shoulders'], ['all', 'All over']], TANS = [['micro', 'Micro bikini'], ['classic', 'Classic bikini'], ['sport', 'Sporty']];
+function applySkin(p = S.p, u = U) {
+  u.uPore.value = p.skPore; u.uBump.value = 0.00002 + 0.00016 * p.skPore; u.uFrk.value = p.skFrk; u.uFrkZ.value = Math.max(0, FRKZ.findIndex(z => z[0] === p.skFrkZ));
+  u.uTan.value = p.skTan; u.uTanS.value = Math.max(0, TANS.findIndex(z => z[0] === p.skTanS));
+}
+Object.assign(DEFP, MKD, ACD, SKD);
 const ACX = {key: '', grp: [], hang: [], wings: null, tail: null, prev: new Map()};
 const ACO = {
   acEar: [['none', 'None'], ['stud', 'Studs'], ['hoop', 'Hoops'], ['drop', 'Drops']], acGlass: [['none', 'None'], ['round', 'Round'], ['cat', 'Cat-eye'], ['aviator', 'Aviator'], ['sun', 'Sunglasses']],
@@ -6136,15 +6185,23 @@ function buildStyleTab() {
   const sw = (k, label, list) => `<div class="swatches" role="group" aria-label="${label}">${list.map(c => `<button class="sw" data-sk="${k}" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input type="color" data-ck="${k}" aria-label="Custom ${label.toLowerCase()}"></div>`;
   const mk = [['mkLip', 'Lipstick', ['#b3263e', '#d6385a', '#8a1c2c', '#e07a7a', '#c25a6a', '#7a2a4a', '#f0a0a8', '#3a1a24']], ['mkShadow', 'Eyeshadow', ['#7a5a8c', '#b08a6a', '#3a3a5a', '#c8a070', '#5a8ab0', '#d0a0c0', '#2a2a2a', '#8a6a4a']],
     ['mkLiner', 'Eyeliner', ['#141016', '#3a2416', '#1a2a4a', '#4a1a3a']], ['mkBlush', 'Blush', ['#e0707a', '#f09080', '#d06070', '#e8a090', '#c07080']]];
-  $('tab-style').innerHTML = `<h2>Makeup</h2>` + mk.map(([k, l, cs]) => slider('st-' + k, l, 0, 1, 0.04, S.p[k] ?? 0, pct) + sw(k + 'C', l + ' colour', cs)).join('') +
+  const chipsOf = (attr, list, label) => `<div class="chips" role="group" aria-label="${label}">${list.map(([v, n]) => `<button class="chip" data-${attr}="${v}" aria-pressed="false">${n}</button>`).join('')}</div>`;
+  $('tab-style').innerHTML = `<h2>Skin detail</h2>` + slider('st-skPore', 'Pores', 0, 1, 0.02, S.p.skPore, pct) +
+    slider('st-skFrk', 'Freckles', 0, 1, 0.02, S.p.skFrk, pct) + chipsOf('frkz', FRKZ, 'Where the freckles are') +
+    slider('st-skTan', 'Tan lines', 0, 1, 0.02, S.p.skTan, pct) + chipsOf('tans', TANS, 'Tan line shape') +
+    slider('st-skWet', 'Wet look', 0, 1, 0.02, S.p.skWet, pct) + `<p class="note">Wet look adds a glossy sheen and water beads. Rain and the shower wet her skin as well.</p>` +
+    `<h2>Makeup</h2>` + mk.map(([k, l, cs]) => slider('st-' + k, l, 0, 1, 0.04, S.p[k] ?? 0, pct) + sw(k + 'C', l + ' colour', cs)).join('') +
     `<div class="chips"><button class="chip" id="mk-none">No makeup</button><button class="chip" id="mk-natural">Natural</button><button class="chip" id="mk-glam">Glam</button><button class="chip" id="mk-smoky">Smoky</button></div>` +
     `<h2>Accessories</h2>` + Object.entries(ACO).map(([k, o]) => `<h2>${ACN[k]}</h2><div class="chips" role="group" aria-label="${ACN[k]}">${o.map(([v, n]) => `<button class="chip" data-ac="${k}" data-v="${v}" aria-pressed="false">${n}</button>`).join('')}</div>`).join('') +
     `<h2>Metal</h2>` + sw('acMetal', 'Metal', ['#d4a640', '#e8e8ec', '#c08a6a', '#2a2a2e']) + `<h2>Gems</h2>` + sw('acGem', 'Gem', ['#e0285a', '#2a7ae0', '#30c080', '#f0f0ff', '#9a40e0', '#ff9a20']) +
     `<h2>Wing colour</h2>` + sw('acWingC', 'Wing', ['#f4f1ea', '#1a1416', '#3a1a2a', '#a8e8ff', '#ffd0f0', '#7a2a2a', '#2a4a3a']) + `<h2>Tail colour</h2>` + sw('acTailC', 'Tail', ['#2a1a1a', '#c84a2a', '#e0803a', '#1a1a1a', '#f4f0ea', '#3a5a3a', '#8a1a1a']);
+  for (const k of ['skPore', 'skFrk', 'skTan', 'skWet']) $('st-' + k).addEventListener('input', e => { S.p[k] = +e.target.value; $('st-' + k + '-o').textContent = pct(S.p[k]); applySkin(); }), $('st-' + k).addEventListener('change', () => commit());
   for (const [k] of mk) $('st-' + k).addEventListener('input', e => { S.p[k] = +e.target.value; $('st-' + k + '-o').textContent = pct(S.p[k]); paint(); }), $('st-' + k).addEventListener('change', () => commit());
   const LOOKS = {none: {mkLip: 0, mkShadow: 0, mkLiner: 0, mkBlush: 0}, natural: {mkLip: 0.35, mkLipC: '#c25a6a', mkShadow: 0.25, mkShadowC: '#b08a6a', mkLiner: 0.3, mkLinerC: '#3a2416', mkBlush: 0.3, mkBlushC: '#e8a090'},
     glam: {mkLip: 0.85, mkLipC: '#b3263e', mkShadow: 0.6, mkShadowC: '#c8a070', mkLiner: 0.9, mkLinerC: '#141016', mkBlush: 0.45, mkBlushC: '#e0707a'}, smoky: {mkLip: 0.5, mkLipC: '#7a2a4a', mkShadow: 0.85, mkShadowC: '#2a2a2a', mkLiner: 1, mkLinerC: '#141016', mkBlush: 0.2, mkBlushC: '#c07080'}};
   $('tab-style').addEventListener('click', e => {
+    const fz = e.target.closest('[data-frkz]'); if (fz) { S.p.skFrkZ = fz.dataset.frkz; applySkin(); syncStyle(); commit(); return; }
+    const ts = e.target.closest('[data-tans]'); if (ts) { S.p.skTanS = ts.dataset.tans; applySkin(); syncStyle(); commit(); return; }
     const s = e.target.closest('[data-sk]'); if (s) { S.p[s.dataset.sk] = s.dataset.c; paint(); syncStyle(); commit(); return; }
     const a = e.target.closest('[data-ac]'); if (a) { S.p[a.dataset.ac] = a.dataset.v; syncStyle(); commit(); return; }
     const l = e.target.id.startsWith('mk-') && LOOKS[e.target.id.slice(3)]; if (l) { Object.assign(S.p, l); paint(); syncStyle(); commit(); }
@@ -6155,6 +6212,9 @@ function buildStyleTab() {
 }
 function syncStyle() {
   if (!$('st-mkLip')) return;
+  for (const k of ['skPore', 'skFrk', 'skTan', 'skWet']) { $('st-' + k).value = S.p[k]; $('st-' + k + '-o').textContent = pct(S.p[k]); }
+  document.querySelectorAll('[data-frkz]').forEach(b => { const on = b.dataset.frkz === S.p.skFrkZ; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('[data-tans]').forEach(b => { const on = b.dataset.tans === S.p.skTanS; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   for (const k of ['mkLip', 'mkShadow', 'mkLiner', 'mkBlush']) { $('st-' + k).value = S.p[k] ?? 0; $('st-' + k + '-o').textContent = pct(S.p[k] ?? 0); }
   document.querySelectorAll('[data-ac]').forEach(b => { const on = (S.p[b.dataset.ac] ?? 'none') === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('[data-sk]').forEach(b => b.classList.toggle('on', (S.p[b.dataset.sk] || '').toLowerCase() === b.dataset.c.toLowerCase()));
@@ -6229,14 +6289,20 @@ const nFrames = n => new Promise(r => { const f = () => (--n <= 0 ? r() : reques
 function cloneU() {
   const o = {};
   for (const k in U) { const v = U[k].value; o[k] = {value: v && typeof v.clone === 'function' && !v.isTexture ? v.clone() : v}; }
-  o.uSel.value = -1; o.uHitK.value = 0; o.uJigL.value.set(0, 0, 0); o.uJigR.value.set(0, 0, 0); o.uPaint.value = null; o.uTime = U.uTime;
+  o.uSel.value = -1; o.uHitK.value = 0; o.uJigL.value.set(0, 0, 0); o.uJigR.value.set(0, 0, 0); o.uPaint.value = null; o.uTime = U.uTime; o.uWet = U.uWet; // rain wets them both
   return o;
 }
 // her hair is drawn from positions on her own bones, so the strand shader places them through the mesh's matrix
-function duoHairMat(src) {
+// Her hair moves on its own: each bone's strands share a damped spring (the tips trail when her head moves, swing
+// back and settle), sag toward the ground when her head tilts, and flutter in the wind, more toward the tips.
+function duoHairMat(src, sw, len) {
   const u = src.uniforms, m = new THREE.ShaderMaterial({
-    uniforms: {...hairU, uColor: {value: u.uColor.value.clone()}, uW: {value: u.uW.value}, uShade: {value: u.uShade.value}, uMinA: {value: u.uMinA.value}},
-    vertexShader: src.vertexShader.replace('vec3 p = position;', 'vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;').replace('normalize(aTan + vec3(1e-7))', 'normalize(mat3(modelMatrix) * aTan + vec3(1e-7))'),
+    uniforms: {...hairU, uColor: {value: u.uColor.value.clone()}, uW: {value: u.uW.value}, uShade: {value: u.uShade.value}, uMinA: {value: u.uMinA.value},
+      uSway: sw.sway, uGrav: sw.grav, uFl: sw.fl, uTime: U.uTime, uLen: {value: len}},
+    vertexShader: src.vertexShader.replace('void main(){', 'uniform vec3 uSway; uniform vec3 uGrav; uniform vec3 uFl; uniform float uTime; uniform float uLen;\nvoid main(){')
+      .replace('vec3 p = position;', `float tw = pow(aT, 1.6), tl = min(uLen, 0.6);
+        vec3 lp = position + (uSway + uGrav * tl * 0.55) * tw + uFl * (tw * tl * (0.5 + 0.5 * sin(uTime * 5.3 + aVar * 37.0 + aT * 4.0)));
+        vec3 p = (modelMatrix * vec4(lp, 1.0)).xyz;`).replace('normalize(aTan + vec3(1e-7))', 'normalize(mat3(modelMatrix) * aTan + vec3(1e-7))'),
     fragmentShader: src.fragmentShader});
   for (const k of ['alphaToCoverage', 'side', 'transparent', 'depthWrite', 'depthTest', 'blending']) m[k] = src[k];
   return m;
@@ -6263,7 +6329,7 @@ function takeSnapshot(name) {
   if (hornGrp) bones.head.add(own(hornGrp.clone(true)));
   for (const a of ACX.grp) { const n = boneName.get(a.parent); if (n) bones[n].add(own(a.clone(true))); }
   // hair, brows and lashes: from the world into the frame of the bone each grows from
-  const inv = new THREE.Matrix4(), rot = new THREE.Matrix3(), v = new THREE.Vector3();
+  const inv = new THREE.Matrix4(), rot = new THREE.Matrix3(), v = new THREE.Vector3(), hsw = {};
   for (const s of strands) {
     const n = s.a.bone, bo = bonesObj[n]; if (!bo || !s.line.visible) continue;
     inv.copy(bo.matrixWorld).invert(); rot.setFromMatrix4(inv);
@@ -6275,11 +6341,16 @@ function takeSnapshot(name) {
       v.set(P[i], P[i + 1], P[i + 2]).applyMatrix4(inv); P[i] = v.x; P[i + 1] = v.y; P[i + 2] = v.z;
       v.set(T[i], T[i + 1], T[i + 2]).applyMatrix3(rot); T[i] = v.x; T[i + 1] = v.y; T[i + 2] = v.z;
     }
-    const hm = duoHairMat(s.mat), m = new THREE.Mesh(hg, hm); m.frustumCulled = false; bones[n].add(m); mats.push(hm); geos.push(hg);
+    let sw = hsw[n];
+    if (!sw) { // rest: the strands hang as they do now, so gravity only acts on how much her head turns from here
+      const down = new THREE.Vector3(0, -1, 0).applyMatrix3(rot).normalize(), p0 = new THREE.Vector3().setFromMatrixPosition(bo.matrixWorld);
+      sw = hsw[n] = {bone: n, sway: {value: new THREE.Vector3()}, grav: {value: new THREE.Vector3()}, fl: {value: new THREE.Vector3()}, down, x: p0.clone(), v: new THREE.Vector3(), last: p0.clone()};
+    }
+    const hm = duoHairMat(s.mat, sw, s.spec.len ?? 0.2), m = new THREE.Mesh(hg, hm); m.frustumCulled = false; bones[n].add(m); mats.push(hm); geos.push(hg);
   }
   scene.add(g);
   const D = {}, Pp = {}; for (const n of A.BONES) { D[n] = new THREE.Quaternion(); Pp[n] = new THREE.Vector3(); }
-  return {g, bones, mesh, mats, geos, RQ: RQc, RP: RPc, u: SK.pelvis.u, k: RPc.pelvis.y / RP.pelvis.y, name, D, P: Pp, sk};
+  return {g, bones, mesh, mats, geos, RQ: RQc, RP: RPc, u: SK.pelvis.u, k: RPc.pelvis.y / RP.pelvis.y, name, D, P: Pp, sk, hsw: Object.values(hsw), ht: performance.now()};
 }
 function removeDuo(keepSpec) {
   const C = DUO.c; if (!C) return;
@@ -6350,6 +6421,24 @@ function stepDuo() {
     const b = C.bones[n]; _dv.set(P[n].x - px, P[n].y, P[n].z - pz).applyQuaternion(_dturn);
     b.position.set(px + _dv.x + DUO.x, _dv.y, pz + _dv.z + DUO.z); b.quaternion.copy(_dturn).multiply(D[n]).multiply(C.RQ[n]);
   }
+  stepDuoHair(C);
+}
+const _dhq2 = new THREE.Quaternion(), _dhp2 = new THREE.Vector3(), _dha2 = new THREE.Vector3(), _dhw2 = new THREE.Vector3();
+function stepDuoHair(C) {
+  const now = performance.now(), dt = Math.min(0.05, Math.max(0.001, (now - C.ht) / 1000)); C.ht = now;
+  const w = G.wind * 4, wind = _dhw2.set(w * (0.8 + 0.3 * Math.sin(time * 1.1)), 0, w * 0.3 * Math.cos(time * 0.8));
+  for (const H of C.hsw) {
+    const b = C.bones[H.bone]; b.updateMatrixWorld(true); _dhp2.setFromMatrixPosition(b.matrixWorld); _dhq2.setFromRotationMatrix(b.matrixWorld).invert();
+    // a point on a spring behind the root: pulled toward the root, damped, swung by the root's own motion
+    const k = 60, c = 7.5;
+    _dha2.subVectors(_dhp2, H.x).multiplyScalar(k).addScaledVector(H.v, -c);
+    H.v.addScaledVector(_dha2, dt); H.x.addScaledVector(H.v, dt);
+    if (H.x.distanceTo(_dhp2) > 0.5) { H.x.copy(_dhp2); H.v.set(0, 0, 0); } // teleported: snap
+    _dha2.subVectors(H.x, _dhp2); if (_dha2.length() > 0.09) _dha2.setLength(0.09);
+    H.sway.value.copy(_dha2).applyQuaternion(_dhq2);
+    H.grav.value.set(0, -1, 0).applyQuaternion(_dhq2).sub(H.down);
+    H.fl.value.copy(wind).multiplyScalar(0.035).applyQuaternion(_dhq2);
+  }
 }
 function syncDuo() {
   if (!$('duo-ctl')) return;
@@ -6391,9 +6480,38 @@ async function libLoad(id) {
   restore(JSON.stringify(s)); commit(); syncStyle(); await applyPaint(it.paint || null);
   showHint('Loaded ' + it.name + '. Undo goes back.', 2500);
 }
+// move the library between devices: one .json file with every character, thumbnail and drawing
+function libExport() {
+  if (!LIB.items.length) return showHint('The library is empty: save a character first.', 2500);
+  const blob = new Blob([JSON.stringify({app: 'aura-character-studio', v: 1, t: Date.now(), chars: LIB.items})], {type: 'application/json'});
+  const a = document.createElement('a'), d = new Date(); a.href = URL.createObjectURL(blob);
+  a.download = `aura-library-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  showHint(`Exported ${LIB.items.length} character${LIB.items.length > 1 ? 's' : ''}. Open the file with Import on your other device.`, 3200);
+}
+function libClean(it) {
+  if (!it || typeof it !== 'object' || typeof it.name !== 'string' || !sane(JSON.parse(JSON.stringify(it.S ?? null)))) return null;
+  const str = v => typeof v === 'string', img = v => str(v) && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
+  let paint = null;
+  if (it.paint && typeof it.paint === 'object') {
+    const b = it.paint.body, cl = {};
+    for (const k in it.paint.cloth || {}) if (img(it.paint.cloth[k])) cl[k] = it.paint.cloth[k];
+    paint = {body: b && (str(b.z) || str(b.r)) ? (str(b.z) ? {z: b.z} : {r: b.r}) : null, cloth: cl};
+  }
+  return {id: str(it.id) && /^[\w-]{1,60}$/.test(it.id) ? it.id : Date.now() + '-' + Math.random().toString(36).slice(2, 7), name: it.name.slice(0, 40), t: +it.t || Date.now(),
+    thumb: img(it.thumb) ? it.thumb : '', S: it.S, paint};
+}
+async function libImport(file) {
+  let data; try { data = JSON.parse(await file.text()); } catch { return showHint('That file is not a character library.', 3000); }
+  const list = Array.isArray(data?.chars) ? data.chars : [];
+  let n = 0, bad = 0;
+  for (const raw of list) { const it = libClean(raw); if (!it) { bad++; continue; } try { await libTx('readwrite', s => s.put(it)); n++; } catch (e) { console.error(e); bad++; } }
+  await libLoadAll();
+  showHint(n ? `Imported ${n} character${n > 1 ? 's' : ''}${bad ? `, skipped ${bad} that could not be read` : ''}.` : 'No characters could be read from that file.', 3200);
+}
 function renderLib() {
   const el = $('lib-list'); if (!el) return;
-  el.innerHTML = LIB.items.length ? LIB.items.map(i => `<div class="libcard"><img src="${i.thumb}" alt="${esc(i.name)}"><b title="${esc(i.name)}">${esc(i.name)}</b>
+  el.innerHTML = LIB.items.length ? LIB.items.map(i => `<div class="libcard">${i.thumb ? `<img src="${i.thumb}" alt="${esc(i.name)}">` : '<div class="nothumb"></div>'}<b title="${esc(i.name)}">${esc(i.name)}</b>
     <div class="libbtns"><button class="chip" data-libload="${i.id}">Load</button><button class="chip" data-libduo="${i.id}" title="Bring her in as the second character">Add to scene</button>
     <button class="chip ${LIB.del === i.id ? 'warn' : ''}" data-libdel="${i.id}">${LIB.del === i.id ? 'Delete for good?' : 'Delete'}</button></div></div>`).join('')
     : `<p class="note">No saved characters yet. Give her a name and press Save.</p>`;
@@ -6401,6 +6519,8 @@ function renderLib() {
 function buildCastTab() {
   $('tab-cast').innerHTML = `<h2>Character library</h2><p class="note">Save characters, drawings included, and switch between them. They are kept in this browser.</p>
     <div class="librow"><input id="lib-name" maxlength="40" placeholder="Name" aria-label="Character name"><button class="btn" id="lib-save">Save</button></div><div id="lib-list" class="libgrid"></div>
+    <div class="chips"><button class="chip" id="lib-export">Export library file</button><button class="chip" id="lib-import">Import library file</button><input type="file" id="lib-file" accept=".json,application/json" hidden></div>
+    <p class="note">Export saves every character, drawings included, to one file. Send it to your phone or iPad and open it with Import there. Characters with the same name and id are updated.</p>
     <h2>Second character</h2><p class="note">Bring a second character into the scene, a copy of her, a random one, or any from the library above.</p>
     <div class="chips"><button class="chip" id="duo-twin">Copy of her</button><button class="chip" id="duo-rand">Random</button><button class="chip" id="duo-remove">Remove</button></div>
     <div id="duo-ctl" hidden><p class="note" id="duo-name"></p>
@@ -6408,6 +6528,9 @@ function buildCastTab() {
       ${slider('duo-x', 'Left / right', -3, 3, 0.05, DUO.x, v => (+v).toFixed(2) + ' m')}${slider('duo-z', 'Back / front', -3, 3, 0.05, DUO.z, v => (+v).toFixed(2) + ' m')}${slider('duo-turn', 'Turn', -180, 180, 5, DUO.turn, v => Math.round(v) + '°')}
       <div class="chips"><button class="chip" id="duo-face">Face each other</button><button class="chip" id="duo-side">Side by side</button></div></div>`;
   $('lib-save').addEventListener('click', libSave);
+  $('lib-export').addEventListener('click', libExport);
+  $('lib-import').addEventListener('click', () => $('lib-file').click());
+  $('lib-file').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) libImport(f); e.target.value = ''; });
   $('lib-name').addEventListener('keydown', e => { if (e.key === 'Enter') libSave(); });
   $('lib-list').addEventListener('click', async e => {
     const l = e.target.closest('[data-libload]'), d = e.target.closest('[data-libduo]'), x = e.target.closest('[data-libdel]');
@@ -6447,6 +6570,7 @@ function syncFlyPad() { const p = $('flypad'); if (p) p.hidden = !(FLY.on && tou
 
 // ---------------- each frame, and setup ----------------
 function stepStudio(dt) {
+  const ey = MR?.eye?.L; if (ey) U.uEye.value.set(Math.abs(ey.c[0]), ey.c[1], ey.c[2], ey.r);
   stepFlight(dt); stepTL(dt); stepWeather(dt); stepAcc(dt); stepDuo();
 }
 function initStudio() {
