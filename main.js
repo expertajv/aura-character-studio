@@ -3864,7 +3864,7 @@ function frame() {
     const d = camera.position.distanceTo(controls.target), c = (0.03 - controls.target.y) / Math.max(d, 1e-3);
     controls.maxPolarAngle = Math.min(Math.PI * 0.85, Math.acos(Math.max(-1, Math.min(1, c))));
   }
-  controls.update();
+  if (!POV.on) controls.update();
   if (rig) {
     rig.updateMatrixWorld(true);
     const pb = bonesObj.pelvis; blob.position.x = pb.position.x; blob.position.z = pb.position.z + 0.02;
@@ -3873,6 +3873,7 @@ function frame() {
   }
   stepFX(dt);
   updateEyes();
+  stepPOV(dt);
   updateHair(dt);
   uploadPaint();
   renderer.render(scene, camera);
@@ -4345,14 +4346,102 @@ function initWash() {
   if (localStorage.getItem('bc_wash') === '1') setWash(true);
 }
 
+// ---- first-person view and keyboard play. V switches to her own eyes: the camera sits just in front of them and
+// turns with her head; drag to look round, scroll to widen or narrow the view. The keys work in either view and
+// at any time, even in the middle of something else: walk and run her about, jump, sit, lie down, roll, use
+// whatever is nearest, or send her to any fixture by number.
+const POV = {on: false, yaw: 0, pitch: 0, fov: 70, drag: null, saved: null, q: new THREE.Quaternion(), init: false};
+const KEYS = {};
+const _pe1 = new THREE.Vector3(), _pe2 = new THREE.Vector3(), _pf = new THREE.Vector3(), _phq = new THREE.Quaternion(), _pm4 = new THREE.Matrix4();
+function setPOV(on) {
+  if (on === POV.on || !SK) return;
+  POV.on = on; $('povbtn')?.classList.toggle('on', on); $('povbtn')?.setAttribute('aria-pressed', on);
+  if (on) { POV.saved = {p: camera.position.clone(), t: controls.target.clone(), fov: camera.fov}; POV.yaw = 0; POV.pitch = 0; POV.init = false; controls.enabled = false; camera.fov = POV.fov; camera.near = 0.01; }
+  else { const s = POV.saved; if (s) { camera.position.copy(s.p); controls.target.copy(s.t); camera.fov = s.fov; } camera.near = 0.02; controls.enabled = true; hairRoot.visible = true; if (hornGrp) hornGrp.visible = true; }
+  camera.updateProjectionMatrix();
+  showHint(on ? 'First-person view: drag to look round, scroll to change the view, V to leave' : 'Back to the orbit view', 2200);
+}
+function stepPOV(dt) {
+  if (!POV.on || !eyes.length || !bonesObj.head) return;
+  const u = SK.pelvis.u;
+  _pe1.set(0, 0, 0); for (const e of eyes) _pe1.add(e.getWorldPosition(_pe2)); _pe1.divideScalar(eyes.length);
+  bonesObj.head.getWorldQuaternion(_phq); _pf.copy(eyes[0].userData.n).applyQuaternion(_phq).normalize();
+  // where she looks, plus where you drag the view; her head's tilt is followed only in part so the view stays calm
+  const yaw = Math.atan2(_pf.x, _pf.z) + POV.yaw, pitch = Math.max(-1.45, Math.min(1.45, Math.asin(Math.max(-1, Math.min(1, _pf.y))) * 0.7 + POV.pitch));
+  _pe2.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  camera.position.copy(_pe1).addScaledVector(_pf, 0.06 * u);
+  _pm4.lookAt(_pe2.multiplyScalar(-1), new THREE.Vector3(), camera.up); const want = new THREE.Quaternion().setFromRotationMatrix(_pm4);
+  if (!POV.init) { POV.q.copy(want); POV.init = true; } else POV.q.slerp(want, Math.min(1, dt * 14));
+  camera.quaternion.copy(POV.q);
+  hairRoot.visible = false; if (hornGrp) hornGrp.visible = false;
+}
+// the room's solid parts, as boxes and circles, so she walks round them
+function blockers() {
+  if (!WASH.on || !WASH.spots) return {box: [], lim: [-4, 4, -4, 4]};
+  const [tx, tz] = WASH.spots.tub;
+  return {lim: [-2.35, 2.35, -1.75, 2.15], box: [[tx - 0.88, tx + 0.88, tz - 0.42, tz + 0.42], [1.33, 2.12, -0.74, -0.7], [1.33, 1.37, -2, -0.72], [-2.6, -2.08, 0.33, 1.57], [tx + 0.95, tx + 1.05, tz - 0.05, tz + 0.05]]};
+}
+function keyMove(x, z, r) {
+  const B = blockers();
+  for (const [x0, x1, z0, z1] of B.box) {
+    const cx = Math.max(x0, Math.min(x, x1)), cz = Math.max(z0, Math.min(z, z1)), dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz);
+    if (d < r) { if (d > 1e-6) { x = cx + dx / d * r; z = cz + dz / d * r; } else { const m = [x - x0, x1 - x, z - z0, z1 - z], i = m.indexOf(Math.min(...m)); if (i === 0) x = x0 - r; else if (i === 1) x = x1 + r; else if (i === 2) z = z0 - r; else z = z1 + r; } }
+  }
+  const [a, b, c, d] = B.lim; return [Math.max(a, Math.min(b, x)), Math.max(c, Math.min(d, z))];
+}
+const KMOT = {c: 'floorsit', x: 'lie', r: 'roll', q: 'idle'}, KACT = {1: 'shower', 2: 'bath', 3: 'sink', 4: 'mirror', 5: 'towel', 6: 'edge', 0: 'centre'};
+let kWalking = false, kSpd = 0;
+function useNearest() {
+  if (!WASH.on || !WASH.spots) return;
+  const S = WASH.spots, x = ROOT.x, z = ROOT.z, opts = [['shower', S.shower[0], S.shower[1]], ['bath', S.tub[0], S.tub[1] + 0.6], ['sink', S.vanity[0] + 0.7, S.vanity[1]], ['towel', S.rail[0] - 0.6, S.rail[1]]];
+  let best = null, bd = 1.6; for (const [k, ox, oz] of opts) { const d = Math.hypot(x - ox, z - oz); if (d < bd) { bd = d; best = k; } }
+  if (best) actGo(best); else showHint('Nothing to use here: walk up to the shower, bath, basin or towels', 2000);
+}
+function stepKeys(dt) {
+  if (!SK || world) return;
+  const f = (KEYS.w || KEYS.arrowup ? 1 : 0) - (KEYS.s || KEYS.arrowdown ? 1 : 0), t = (KEYS.a || KEYS.arrowleft ? 1 : 0) - (KEYS.d || KEYS.arrowright ? 1 : 0);
+  const u = SK.pelvis.u, run = KEYS.shift && f > 0, jumping = G.motion === 'jump' && time - (MSTART.jump ?? 0) < 1.8;
+  if (f || t) { if (ACT.cur || ACT.at) actCancel(); ACT.q = []; }
+  if (t) ACT.yaw += t * (run ? 1.8 : 2.4) * dt;
+  const want = f > 0 ? (run ? 3.0 : 1.0) * u : f < 0 ? -0.6 * u : 0;
+  kSpd += Math.max(-4 * u * dt, Math.min((run ? 3.5 : 2.5) * u * dt, want - kSpd));
+  if (Math.abs(kSpd) > 0.01 * u) {
+    const nx = ROOT.x + Math.sin(ACT.yaw) * kSpd * dt, nz = ROOT.z + Math.cos(ACT.yaw) * kSpd * dt; [ROOT.x, ROOT.z] = keyMove(nx, nz, 0.28 * u);
+    if (!jumping) actMotion(Math.abs(kSpd) > 1.9 * u ? 'run' : 'walk'); kWalking = true;
+  } else if (kWalking) { kWalking = false; kSpd = 0; if (!jumping && (G.motion === 'walk' || G.motion === 'run')) actMotion('idle'); }
+  else if (t && !jumping && !ACT.cur && ['idle', 'still', 'walk', 'run'].includes(G.motion)) actMotion('idle');
+}
+function keyDown(e) {
+  if (/input|textarea|select/i.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase(); if (!SK) return;
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { KEYS[k] = true; if (k.startsWith('arrow')) e.preventDefault(); return; }
+  if (e.repeat) return;
+  if (k === 'v') { setPOV(!POV.on); return; }
+  if (k === ' ') { e.preventDefault(); if (ACT.at === 'bath') return; if (ACT.cur || ACT.at) actCancel(); actMotion('jump'); MSTART.jump = time; return; }
+  if (KMOT[k]) { if (ACT.cur || ACT.at) actCancel(); actMotion(KMOT[k]); return; }
+  if (k === 'e') { useNearest(); return; }
+  if (KACT[k] !== undefined) { if (!WASH.on) setWash(true); actGo(KACT[k]); }
+}
+addEventListener('keydown', keyDown);
+addEventListener('keyup', e => { KEYS[e.key.toLowerCase()] = false; if (e.key === 'Shift') KEYS.shift = false; });
+addEventListener('blur', () => { for (const k in KEYS) KEYS[k] = false; });
+// first-person look: drag on the view; scroll changes the field of view
+stage.addEventListener('pointerdown', e => { if (!POV.on || e.target !== canvas) return; e.stopImmediatePropagation(); POV.drag = {x: e.clientX, y: e.clientY}; canvas.setPointerCapture(e.pointerId); }, true);
+stage.addEventListener('pointermove', e => { if (!POV.on) return; if (POV.drag) { POV.yaw -= (e.clientX - POV.drag.x) * 0.005; POV.pitch = Math.max(-1.3, Math.min(1.3, POV.pitch - (e.clientY - POV.drag.y) * 0.005)); POV.drag = {x: e.clientX, y: e.clientY}; } e.stopImmediatePropagation(); }, true);
+stage.addEventListener('pointerup', e => { if (!POV.on) return; POV.drag = null; e.stopImmediatePropagation(); }, true);
+stage.addEventListener('wheel', e => { if (!POV.on || e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation(); POV.fov = Math.max(40, Math.min(100, POV.fov + Math.sign(e.deltaY) * 4)); camera.fov = POV.fov; camera.updateProjectionMatrix(); }, {capture: true, passive: false});
+function initPOV() { $('povbtn')?.addEventListener('click', () => setPOV(!POV.on)); $('keyhelp')?.addEventListener('click', () => $('keys').hidden = !$('keys').hidden); }
+
 // ---------------- each frame, and setup ----------------
 function stepStudio(dt) {
+  stepKeys(dt);
   stepWash(dt);
   const ey = MR?.eye?.L; if (ey) U.uEye.value.set(Math.abs(ey.c[0]), ey.c[1], ey.c[2], ey.r);
 }
 function initStudio() {
   for (const k in {...MKD, ...SKD}) if (S.p[k] === undefined) S.p[k] = {...MKD, ...SKD}[k];
-  buildPoseTab(); buildStyleTab(); buildCastTab(); initWash();
+  buildPoseTab(); buildStyleTab(); buildCastTab(); initWash(); initPOV();
   STU.ready = true;
 }
 
