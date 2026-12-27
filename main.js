@@ -102,6 +102,7 @@ function applyLight(saveIt) {
   hairU.uKc.value.copy(key.color).multiplyScalar(L.key / 2.6); hairU.uRc.value.copy(rim.color).multiplyScalar(L.rim / 1.5); hairU.uAmb.value = Math.min(2.5, L.amb / 0.55);
   applyTheme();
   if (typeof STU !== 'undefined') STU.fillBase = fill.intensity;
+  if (clubOn()) clubLights();
   if (saveIt) try { localStorage.setItem('bc_light', JSON.stringify(LT)); } catch {}
 }
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({opacity: 0.22}));
@@ -121,6 +122,7 @@ const probe = document.createElement('i');
 probe.style.cssText = 'position:absolute;width:0;height:0;color:var(--stage)';
 document.body.append(probe);
 function applyTheme() {
+  if (clubOn()) { scene.background = new THREE.Color('#050307'); scene.fog = new THREE.Fog('#0a0610', 6, 19); return; }
   const c = new THREE.Color(typeof LT !== 'undefined' && LT.bg ? LT.bg : getComputedStyle(probe).color);
   scene.background = c;
   if (typeof grid !== 'undefined') { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; grid.material.color.copy(c).offsetHSL(0, 0, l < 0.5 ? 0.22 : -0.25); }
@@ -2992,9 +2994,9 @@ function computePose(dt) {
   }
   FLT.y = fl * FLT.h * SK.pelvis.u;
   if (ACT.fy) for (const n of A.MAIN_BONES) TGT[n].p.y += ACT.fy;
-  if (BED.on && SK) poleCollide(rootYaw + ACT.yaw, null);
+  if (CLUB.on && SK) poleCollide(rootYaw + ACT.yaw, null);
   if (ACT.at === 'pole' && gpL + gpR > 0.01) poleGrip(gpL, gpR, rootYaw + ACT.yaw);
-  if (BED.on && SK) poleCollide(rootYaw + ACT.yaw, ACT.at === 'pole' ? [gpL > 0.5 ? 'L' : '', gpR > 0.5 ? 'R' : ''] : []);
+  if (CLUB.on && SK) poleCollide(rootYaw + ACT.yaw, ACT.at === 'pole' ? [gpL > 0.5 ? 'L' : '', gpR > 0.5 ? 'R' : ''] : []);
   ROOT.yaw = rootYaw + ACT.yaw;
   _ry.setFromAxisAngle(_Y, ROOT.yaw);
   for (const n of A.MAIN_BONES) { const T = TGT[n]; T.p.applyQuaternion(_ry); T.p.x += ROOT.x; T.p.z += ROOT.z; T.q.premultiply(_ry); }
@@ -5393,6 +5395,7 @@ function buildWash() {
   g.visible = false; scene.add(g);
 }
 function setWash(on) {
+  if (on && clubOn()) setClub(false);
   if (on && !WASH.built) buildWash();
   if (!on && (ACT.cur || ACT.at)) { actCancel(); ROOT.x = 0; ROOT.z = 0; ACT.yaw = 0; }
   WASH.on = on; WASH.grp && (WASH.grp.visible = on); localStorage.setItem('bc_wash', on ? '1' : '0');
@@ -5851,7 +5854,8 @@ function stepPOV(dt) {
 }
 // the room's solid parts, as boxes and circles, so she walks round them
 function blockers() {
-  if (BED.on && BED.spots) return {lim: [-2.75, 2.75, -2.15, 2.4], box: [[-1.5, 0.3, -2.4, -0.2], [-2.0, -1.45, -2.4, -1.95], [0.25, 0.8, -2.4, -1.95], [2.0, 3, -0.15, 2.05], [1.15, 1.95, 0.55, 1.35], [-3, -2.38, -2.4, -1.18], [2.1, 3, -2.4, -1.6], [-3, -2.4, 2.0, 2.6], [POLE.x - 0.12, POLE.x + 0.12, POLE.z - 0.12, POLE.z + 0.12]]};
+  if (CLUB.on && CLUB.built) return {lim: [-4.6, 4.6, -3.6, 3.7], box: [[-1.5, 1.5, -3.25, -0.15], [3.1, 5, -2.75, 2.75], [-5, -3.05, -2.0, 3.0]]};
+  if (BED.on && BED.spots) return {lim: [-2.75, 2.75, -2.15, 2.4], box: [[-1.5, 0.3, -2.4, -0.2], [-2.0, -1.45, -2.4, -1.95], [0.25, 0.8, -2.4, -1.95], [2.0, 3, -0.15, 2.05], [1.15, 1.95, 0.55, 1.35], [-3, -2.38, -2.4, -1.18], [2.1, 3, -2.4, -1.6], [-3, -2.4, 2.0, 2.6]]};
   if (!WASH.on || !WASH.spots) return {box: [], lim: [-4, 4, -4, 4]};
   const [tx, tz] = WASH.spots.tub;
   return {lim: [-2.35, 2.35, -1.75, 2.15], box: [[tx - 1.18, tx + 1.18, tz - 0.52, tz + 0.52], [1.33, 2.12, -0.74, -0.7], [1.33, 1.37, -2, -0.72], [-2.6, -2.08, 0.33, 1.57], [tx + 1.31, tx + 1.41, tz - 0.05, tz + 0.05], [0.33, 0.77, -2, -1.4], [tx - 1.04, tx - 0.6, tz + 0.87, tz + 1.13], [-2.6, -2.0, 1.75, 2.4], [0.6, 1.3, 1.5, 2.05]]};
@@ -6207,18 +6211,12 @@ function buildBed() {
   const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.18), new THREE.MeshStandardMaterial({color: '#0b0d12', emissive: '#9db8ff', emissiveIntensity: 0.7})); sc.position.set(0, 0.105, -0.0045); sc.rotation.y = Math.PI; scr.add(sc);
   g.add(lpg); lpg.visible = false; BED.laptop = lpg;
   // where she goes to use each thing
-  // a chrome dance pole, floor to ceiling, on a round base plate with a ceiling mount
-  { const chrome = new THREE.MeshStandardMaterial({color: '#f2f2f4', metalness: 1, roughness: 0.1, envMapIntensity: 1.4});
-    M(new THREE.CylinderGeometry(0.0225, 0.0225, H, 32), chrome, POLE.x, H / 2, POLE.z);
-    M(new THREE.CylinderGeometry(0.15, 0.16, 0.014, 48), chrome, POLE.x, 0.007, POLE.z);
-    M(new THREE.CylinderGeometry(0.035, 0.045, 0.05, 32), chrome, POLE.x, 0.035, POLE.z);
-    M(new THREE.CylinderGeometry(0.075, 0.06, 0.045, 40), chrome, POLE.x, H - 0.0225, POLE.z);
-    M(new THREE.CylinderGeometry(0.032, 0.032, 0.06, 32), chrome, POLE.x, H - 0.07, POLE.z); }
   BED.spots = {wardrobe: [x0 + 1.15, z0 + 0.62], lampR: [bx + bw / 2 + 0.33, z0 + 0.85], bed: [bx, bz + 0.1], side: [bx + bw / 2 + 0.35, bz + 0.15], sofa: [sxw - 0.05, 0.95], mirror: [mx - 0.85, mz + 0.85], win: [x0 + 0.55, wz], rug: [0.45, 1.05], top, bw};
   g.traverse(m => { if (m.isMesh && m.castShadow) m.receiveShadow = true; });
 }
 function setBed(on) {
   if (on && WASH.on) setWash(false);
+  if (on && clubOn()) setClub(false);
   if (on && !BED.built) buildBed();
   if (!on && (ACT.cur || ACT.at || ACT.q.length)) { actCancel(); }
   if (!on || !BED.on) { ROOT.x = 0; ROOT.z = 0.9; ACT.yaw = 0; }
@@ -6260,7 +6258,7 @@ function stepBed(dt) {
 }
 // she walks to the bed, the sofa, the mirror or the window and uses it
 // ---- the dance pole: while she is on it, her place and facing follow the move's pole: [angle, distance, facing]
-const POLE = {x: -1.2, z: 1.3, ang: 0, r: 0.5, f: 0, m: null, base: 0};
+const POLE = {x: 0, z: -1.7, ang: 0, r: 0.5, f: 0, m: null, base: 0};
 const POLEM = new Set(['polewalk', 'polespin', 'poleclimb', 'polewave', 'poleback', 'poleinvert', 'chairspin', 'hipcircle', 'flyspin', 'invertv', 'polefloor', 'hairwhip', 'ballerina', 'highkick', 'crucifix', 'butterfly', 'spiral', 'attitude']);
 // the routine: every move in turn, each held for a few of its cycles, then round again
 const POLE_ROUTINE = [['polewalk', 7], ['polespin', 6.8], ['hipcircle', 7], ['chairspin', 7.2], ['poleback', 8.4], ['polewave', 10], ['flyspin', 10], ['hairwhip', 6], ['poleclimb', 13], ['invertv', 14], ['polefloor', 13], ['ballerina', 7.6], ['highkick', 6.4], ['crucifix', 13], ['attitude', 8.8], ['butterfly', 14], ['spiral', 12], ['poleinvert', 15]];
@@ -6273,7 +6271,7 @@ function poleStart(m) {
 function stepPole(dt) {
   if (ACT.at !== 'pole' || !SK) return;
   const m = G.motion;
-  if (!BED.on || !POLEM.has(m)) { ACT.at = null; POLE.m = null; return; }
+  if (!CLUB.on || !POLEM.has(m)) { ACT.at = CLUB.on ? 'stage' : null; POLE.m = null; return; }
   const p = MOTIONS[m](time); if (!p || !p.pole) return;
   const u = SK.pelvis.u, k = Math.min(1, dt * 5);
   if (POLE.m !== m) { POLE.m = m; POLE.base = POLE.ang - p.pole[0]; }
@@ -6287,19 +6285,6 @@ function bedGo(name) {
   if (!BED.on || !SK) return;
   if (world) exitPhysics();
   const S = BED.spots, [bx, bz] = S.bed, [sx, sz] = S.side, q = [], top = S.top;
-  if (name === 'poleroutine') {
-    if (ACT.at === 'pole') { ACT.q = routineSteps(); ACT.cur = null; return; }
-    ACT.q = [{walk: [POLE.x, POLE.z + 0.5]}, {face: -Math.PI / 2}, {fn: () => poleStart('polewalk')}, ...routineSteps()]; ACT.cur = null;
-    if (['onbed', 'bededge', 'sofa', 'onsofa'].includes(ACT.at)) { const r = ACT.q; bedGo('centre'); ACT.q.push(...r); }
-    return;
-  }
-  if (POLEM.has(name)) {
-    // a pole move: straight into it if she is already on the pole, otherwise walk over and take hold
-    if (ACT.at === 'pole') { ACT.q = [{fn: () => playMotion(name)}]; ACT.cur = null; return; }
-    if (['onbed', 'bededge', 'sofa', 'onsofa'].includes(ACT.at)) { bedGo('centre'); ACT.q.push({walk: [POLE.x, POLE.z + 0.5]}, {face: -Math.PI / 2}, {fn: () => poleStart(name)}); return; }
-    ACT.q = [{walk: [POLE.x, POLE.z + 0.5]}, {face: -Math.PI / 2}, {fn: () => poleStart(name)}]; ACT.cur = null; return;
-  }
-  if (ACT.at === 'pole') { ACT.at = null; POLE.m = null; }
   // first get off whatever she is on
   if (ACT.at === 'onbed') q.push({play: 'still', t: 0.4}, {move: [sx, sz], t: 1.4, motion: 'still', fy: 0, at: null}, {face: Math.PI / 2});
   if (ACT.at === 'bededge') q.push({move: [sx, sz], t: 1.0, motion: 'idle', seat: 0, at: null});
@@ -6344,9 +6329,236 @@ function initBed() {
   if (localStorage.getItem('bc_bed') === '1' && localStorage.getItem('bc_wash') !== '1') setBed(true);
 }
 
+// ---------------- club ----------------
+// A night club, built from code: a glossy dark floor, a round stage with an LED rim and the chrome dance pole, a
+// glittering curtain behind it, a lit dance floor, a bar with backlit bottle shelves and stools, velvet booths, a
+// mirror ball and a neon sign. Its own lighting: moving coloured spots with beams in the haze, a follow spot on
+// her, and a dark, neon-tinted environment for the reflections. Light modes: show, lounge, spotlight, neon.
+const CLUB = {on: false, built: false, grp: null, env: null, envOld: null, mode: 'show', exp: 1, spots: null, movers: [], beams: [], tiles: null, ball: null, sparks: null, follow: null, rim: [], curtain: null, neon: null, keep: null};
+const STAGE_H = 0.24;
+// safe from code that runs before this section has been set up
+function clubOn() { try { return CLUB.on; } catch { return false; } }
+function beamTex() {
+  return cvTex(64, 256, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.5, 'rgba(255,255,255,0.28)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    const s = x.createLinearGradient(0, 0, w, 0); s.addColorStop(0, 'rgba(0,0,0,1)'); s.addColorStop(0.5, 'rgba(0,0,0,0)'); s.addColorStop(1, 'rgba(0,0,0,1)'); x.globalCompositeOperation = 'destination-out'; x.fillStyle = s; x.fillRect(0, 0, w, h); }, 1, 1, false);
+}
+function buildClub() {
+  const g = new THREE.Group(); CLUB.grp = g; CLUB.built = true; scene.add(g); g.visible = false;
+  const Wd = 10, D = 8, H = 3.6, x0 = -5, x1 = 5, z0 = -4, z1 = 4;
+  const M = (geo, mat, x, y, z, sh = true, p = g) => wMesh(geo, mat, x, y, z, p, sh);
+  const RB = (w, h, d, r, mat, x, y, z, p = g) => M(new RoundedBoxGeometry(w, h, d, 4, r), mat, x, y, z, true, p);
+  const chrome = new THREE.MeshStandardMaterial({color: '#f4f4f6', metalness: 1, roughness: 0.08, envMapIntensity: 1.6});
+  const blackMetal = new THREE.MeshStandardMaterial({color: '#18181c', metalness: 0.85, roughness: 0.35});
+  // floor: big dark polished tiles that catch the coloured light
+  const floorT = cvTex(1024, 1024, (x, w, h) => { x.fillStyle = '#0d0c10'; x.fillRect(0, 0, w, h); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const t = 12 + bRnd() * 7; x.fillStyle = `rgb(${t},${t - 1},${t + 3})`; x.fillRect(i * 256 + 2, j * 256 + 2, 252, 252); } }, 5, 4);
+  const fl = M(new THREE.PlaneGeometry(Wd, D), new THREE.MeshPhysicalMaterial({map: floorT, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08, metalness: 0.2}), 0, 0, 0, false); fl.rotation.x = -Math.PI / 2;
+  // walls: charcoal acoustic panels, a brick wall behind the bar; single-sided so the camera can look in from outside
+  const panelT = cvTex(512, 512, (x, w, h) => { x.fillStyle = '#16131b'; x.fillRect(0, 0, w, h); for (let i = 0; i < 4; i++) { x.fillStyle = i % 2 ? '#1b1722' : '#141119'; x.fillRect(i * 128 + 3, 0, 122, h); } }, 6, 2);
+  const brickT = cvTex(1024, 512, (x, w, h) => { x.fillStyle = '#1b1210'; x.fillRect(0, 0, w, h); const bh = 32, bw = 96; for (let r = 0; r < h / bh; r++) for (let c = -1; c < w / bw + 1; c++) { const t = 0.7 + bRnd() * 0.5; x.fillStyle = `rgb(${70 * t | 0},${36 * t | 0},${28 * t | 0})`; x.fillRect(c * bw + (r % 2) * bw / 2 + 3, r * bh + 3, bw - 6, bh - 6); } }, 3, 2);
+  const wall = new THREE.MeshStandardMaterial({map: panelT, roughness: 0.9}), brick = new THREE.MeshStandardMaterial({map: brickT, roughness: 0.85});
+  const W_ = (w, mat, x, y, z, ry) => { const m = M(new THREE.PlaneGeometry(w, H), mat, x, y, z, false); m.rotation.y = ry; return m; };
+  W_(Wd, wall, 0, H / 2, z0, 0); W_(D, wall, x0, H / 2, 0, Math.PI / 2); W_(D, brick, x1, H / 2, 0, -Math.PI / 2);
+  const ceil = M(new THREE.PlaneGeometry(Wd, D), new THREE.MeshStandardMaterial({color: '#0a090c', roughness: 1}), 0, H, 0, false); ceil.rotation.x = Math.PI / 2;
+  // the stage: a low round platform with an LED ring round its edge, the pole in the middle
+  const [px, pz] = [POLE.x, POLE.z], SR = 1.45;
+  M(new THREE.CylinderGeometry(SR, SR, STAGE_H, 64), new THREE.MeshPhysicalMaterial({color: '#0c0b0e', roughness: 0.12, clearcoat: 1, metalness: 0.3}), px, STAGE_H / 2, pz);
+  CLUB.ring = M(new THREE.TorusGeometry(SR + 0.005, 0.018, 8, 96), new THREE.MeshBasicMaterial({color: '#ff3fb4'}), px, STAGE_H - 0.02, pz, false); CLUB.ring.rotation.x = Math.PI / 2;
+  CLUB.ring2 = M(new THREE.TorusGeometry(SR + 0.005, 0.012, 8, 96), new THREE.MeshBasicMaterial({color: '#39d5ff'}), px, 0.03, pz, false); CLUB.ring2.rotation.x = Math.PI / 2;
+  M(new THREE.CylinderGeometry(0.0225, 0.0225, H - STAGE_H, 32), chrome, px, STAGE_H + (H - STAGE_H) / 2, pz);
+  M(new THREE.CylinderGeometry(0.15, 0.16, 0.014, 48), chrome, px, STAGE_H + 0.007, pz);
+  M(new THREE.CylinderGeometry(0.035, 0.045, 0.05, 32), chrome, px, STAGE_H + 0.035, pz);
+  M(new THREE.CylinderGeometry(0.075, 0.06, 0.045, 40), chrome, px, H - 0.0225, pz);
+  // steps up to the stage at the front
+  M(new THREE.BoxGeometry(1.1, STAGE_H / 2, 0.3), new THREE.MeshPhysicalMaterial({color: '#0c0b0e', roughness: 0.15, clearcoat: 1}), px, STAGE_H / 4, pz + SR + 0.08);
+  // a glittering curtain of thin metallic strands behind the stage, swaying a little
+  { const N = PERF.on ? 90 : 180, geo = new THREE.PlaneGeometry(0.035, H - 0.1); geo.translate(0, -(H - 0.1) / 2, 0);
+    const mat = new THREE.MeshStandardMaterial({color: '#d9c2ff', metalness: 1, roughness: 0.22, side: THREE.DoubleSide, envMapIntensity: 2});
+    const C = new THREE.InstancedMesh(geo, mat, N); C.userData.base = []; for (let i = 0; i < N; i++) C.userData.base.push([-2.6 + 5.2 * i / N + (bRnd() - 0.5) * 0.02, z0 + 0.12 + bRnd() * 0.1, bRnd() * TAU]);
+    C.position.y = H - 0.05; g.add(C); CLUB.curtain = C; }
+  // the dance floor: a grid of lit tiles in front of the stage, glass over colour
+  { const nx = 7, nz = 4, s = 0.5, T = new THREE.InstancedMesh(new THREE.BoxGeometry(s - 0.03, 0.012, s - 0.03), new THREE.MeshBasicMaterial({color: '#ffffff'}), nx * nz); T.userData.n = [nx, nz];
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { _fm.compose(_fv.set((i - (nx - 1) / 2) * s, 0.006, 0.7 + j * s), _fq2.identity(), _fs.set(1, 1, 1)); T.setMatrixAt(i * nz + j, _fm); T.setColorAt(i * nz + j, new THREE.Color('#000000')); }
+    g.add(T); CLUB.tiles = T; }
+  // the bar: a long counter with a wood top and an underglow, stools in front, backlit shelves of bottles behind
+  { const bx = 4.0, bz0 = -2.6, bz1 = 2.6, L = bz1 - bz0, wood = new THREE.MeshPhysicalMaterial({color: '#3a2216', roughness: 0.35, clearcoat: 0.8});
+    RB(0.55, 1.02, L, 0.02, new THREE.MeshStandardMaterial({color: '#141216', roughness: 0.5, metalness: 0.4}), bx, 0.51, 0);
+    RB(0.7, 0.06, L + 0.1, 0.02, wood, bx - 0.05, 1.05, 0);
+    CLUB.under = M(new THREE.BoxGeometry(0.02, 0.02, L), new THREE.MeshBasicMaterial({color: '#ffb35c'}), bx - 0.29, 0.98, 0, false);
+    M(new THREE.CylinderGeometry(0.015, 0.015, L, 12), chrome, bx - 0.36, 0.22, 0).rotation.x = Math.PI / 2;
+    const shelfM = new THREE.MeshStandardMaterial({color: '#0f0d10', roughness: 0.4, metalness: 0.5});
+    const glow = new THREE.MeshBasicMaterial({color: '#9a6a34'});
+    for (const y of [1.3, 1.75, 2.2]) { M(new THREE.BoxGeometry(0.35, 0.03, L), shelfM, x1 - 0.2, y, 0); M(new THREE.PlaneGeometry(L, 0.4), glow, x1 - 0.02, y + 0.2, 0, false).rotation.y = -Math.PI / 2; }
+    const bot = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.045, 0.3, 14), new THREE.MeshPhysicalMaterial({roughness: 0.05, metalness: 0, transparent: true, opacity: 0.82, clearcoat: 1}), 66);
+    const cols = ['#2c6b3a', '#7a3a12', '#d8d0b8', '#3a1f5a', '#8a1a22', '#c89a3a']; let n = 0;
+    for (const y of [1.3, 1.75, 2.2]) for (let i = 0; i < 22; i++) { const h = 0.85 + bRnd() * 0.4; _fm.compose(_fv.set(x1 - 0.22 + (bRnd() - 0.5) * 0.08, y + 0.015 + 0.15 * h, bz0 + 0.15 + i * (L - 0.3) / 21), _fq2.identity(), _fs.set(1, h, 1)); bot.setMatrixAt(n, _fm); bot.setColorAt(n++, new THREE.Color(cols[(bRnd() * cols.length) | 0])); }
+    g.add(bot);
+    CLUB.barL = new THREE.PointLight('#ffb35c', 3, 5, 1.6); CLUB.barL.position.set(x1 - 0.6, 1.9, 0); g.add(CLUB.barL);
+    const seat = new THREE.MeshPhysicalMaterial({color: '#5a0f22', roughness: 0.55, sheen: 1, sheenColor: '#ff7aa0'});
+    CLUB.stools = [];
+    for (let i = 0; i < 5; i++) { const z = -1.6 + i * 0.8, sx = bx - 0.62; M(new THREE.CylinderGeometry(0.2, 0.18, 0.08, 32), seat, sx, 0.74, z); M(new THREE.CylinderGeometry(0.025, 0.025, 0.7, 16), chrome, sx, 0.36, z); M(new THREE.CylinderGeometry(0.2, 0.22, 0.02, 32), chrome, sx, 0.01, z);
+      M(new THREE.TorusGeometry(0.15, 0.008, 6, 32), chrome, sx, 0.3, z).rotation.x = Math.PI / 2; CLUB.stools.push([sx, z]); } }
+  // velvet booths along the left wall, each round a little table with a candle
+  { const velv = new THREE.MeshPhysicalMaterial({color: '#3a0d4a', roughness: 0.75, sheen: 1, sheenColor: '#c27aff', sheenRoughness: 0.4});
+    CLUB.booths = [];
+    for (const z of [-0.9, 1.9]) { RB(0.7, 0.42, 2.0, 0.08, velv, x0 + 0.5, 0.21, z); RB(0.18, 0.9, 2.0, 0.08, velv, x0 + 0.14, 0.55, z);
+      const tb = M(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 40), new THREE.MeshPhysicalMaterial({color: '#0a0a0c', roughness: 0.1, clearcoat: 1}), x0 + 1.62, 0.55, z); M(new THREE.CylinderGeometry(0.03, 0.03, 0.54, 12), chrome, x0 + 1.62, 0.27, z);
+      M(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 16), new THREE.MeshStandardMaterial({color: '#ff9a3a', emissive: '#ff8a2a', emissiveIntensity: 2}), x0 + 1.62, 0.6, z, false);
+      const cl = new THREE.PointLight('#ff9a4a', 0.6, 2.2, 2); cl.position.set(x0 + 1.62, 0.72, z); g.add(cl); CLUB.booths.push([x0 + 0.5, z]); void tb; } }
+  // a neon sign on the back wall
+  { const t = cvTex(1024, 256, (x, w, h) => { x.clearRect(0, 0, w, h); x.font = 'italic 600 150px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.shadowColor = '#ff4fd0'; x.shadowBlur = 40; x.strokeStyle = '#ffb8f0'; x.lineWidth = 7; x.strokeText('Velvet', w / 2, h / 2); x.shadowBlur = 12; x.strokeStyle = '#fff0fb'; x.lineWidth = 3; x.strokeText('Velvet', w / 2, h / 2); }, 1, 1);
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    CLUB.neon = M(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshBasicMaterial({map: t, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false}), -3.4, 2.6, z0 + 0.03, false);
+    CLUB.neonL = new THREE.PointLight('#ff4fd0', 1.6, 4, 1.8); CLUB.neonL.position.set(-3.4, 2.5, z0 + 0.5); g.add(CLUB.neonL); }
+  // a lighting truss over the stage with four moving heads; each throws a coloured spot and a beam through the haze
+  { const tr = 1.9, ty = H - 0.35, bar = new THREE.CylinderGeometry(0.03, 0.03, 2 * tr, 10);
+    for (const [x, z, ry] of [[px, pz - tr + 0.4, Math.PI / 2], [px, pz + tr - 0.4, Math.PI / 2], [px - tr, pz, 0], [px + tr, pz, 0]]) { const b = M(bar, blackMetal, x, ty, z, false); b.rotation.set(ry ? 0 : Math.PI / 2, 0, ry ? Math.PI / 2 : 0); }
+    const bt = beamTex(), nM = PERF.on ? 2 : 4;
+    for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + Math.PI / 4, hx = px + Math.cos(a) * tr * 0.95, hz = pz + Math.sin(a) * tr * 0.95;
+      const head = M(new THREE.CylinderGeometry(0.09, 0.12, 0.2, 16), blackMetal, hx, ty - 0.14, hz, false);
+      const sp = new THREE.SpotLight('#ffffff', 0, 12, 0.32, 0.55, 1.3); sp.position.set(hx, ty - 0.2, hz); g.add(sp); g.add(sp.target); sp.visible = i < nM;
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.95, 1, 24, 1, true), new THREE.MeshBasicMaterial({map: bt, color: '#ffffff', transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false}));
+      cone.geometry.translate(0, -0.5, 0); g.add(cone); cone.visible = i < nM;
+      CLUB.movers.push({sp, cone, head, a, hx, hz, y: ty - 0.2}); } }
+  // the follow spot on her, from the front of the ceiling; it is the one that casts her shadow
+  { const f = new THREE.SpotLight('#fff1e2', 0, 14, 0.2, 0.7, 1.1); f.position.set(0.6, H - 0.1, 3.4); f.castShadow = true; f.shadow.mapSize.set(PERF.on ? 512 : 1024, PERF.on ? 512 : 1024); f.shadow.bias = -0.0004; f.shadow.normalBias = 0.02; f.shadow.camera.near = 0.5; f.shadow.camera.far = 12;
+    g.add(f); g.add(f.target); CLUB.follow = f; }
+  // the mirror ball over the stage, and the dots of light it scatters round the room
+  { const ball = M(new THREE.IcosahedronGeometry(0.22, 3), new THREE.MeshStandardMaterial({color: '#ffffff', metalness: 1, roughness: 0.05, flatShading: true, envMapIntensity: 2.2}), px + 0.9, H - 0.55, pz + 1.2, false);
+    M(new THREE.CylinderGeometry(0.005, 0.005, 0.33, 6), blackMetal, px + 0.9, H - 0.165, pz + 1.2, false); CLUB.ball = ball;
+    const N = PERF.on ? 70 : 140, sp = new THREE.InstancedMesh(new THREE.CircleGeometry(0.03, 10), new THREE.MeshBasicMaterial({color: '#ffffff', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false}), N);
+    sp.userData.d = []; for (let i = 0; i < N; i++) { const y = -0.15 - bRnd() * 0.75, r = Math.sqrt(1 - y * y), a = bRnd() * TAU; sp.userData.d.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
+    sp.frustumCulled = false; g.add(sp); CLUB.sparks = sp; }
+  // the environment the chrome, the floor and her skin reflect: a dark room with neon strips and warm bar light
+  { const es = new THREE.Scene(); es.background = new THREE.Color('#050307');
+    const box = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 8), new THREE.MeshBasicMaterial({color: '#0b0810', side: THREE.BackSide})); box.position.y = 2; es.add(box);
+    const strip = (c, x, y, z, w, h, d) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({color: c})); m.position.set(x, y, z); es.add(m); };
+    strip('#ff3fb4', -4.9, 2.6, -1, 0.05, 0.12, 5); strip('#39d5ff', 0, 3.4, -3.9, 6, 0.1, 0.05); strip('#ffb35c', 4.9, 1.8, 0, 0.05, 1.2, 5); strip('#c27aff', 0, 3.9, 0, 2, 0.05, 2); strip('#ffffff', 0.6, 3.9, 3.4, 0.4, 0.05, 0.4);
+    CLUB.env = pm.fromScene(es, 0.03).texture; }
+  CLUB.spots = {stage: [px, pz + SR + 0.45], onstage: [px, pz + 0.55], floor: [0, 1.45], bar: CLUB.stools, booths: CLUB.booths};
+}
+// how each light mode sets the room: the moving heads (colours and how they sweep), the follow spot, the floor
+const CLUBMODES = {
+  show: {follow: 12, mover: 34, sweep: 1, beam: 0.17, tiles: 1, ball: 1, key: 0.18, rim: 1.1, amb: 0.16, kc: '#ff6fd0', rc: '#39d5ff', fc: '#4a2a7a', exp: 1.05, neon: 1},
+  lounge: {follow: 9, mover: 14, sweep: 0.15, beam: 0.08, tiles: 0.35, ball: 0.4, key: 0.35, rim: 0.7, amb: 0.22, kc: '#ffb070', rc: '#ff8a4a', fc: '#5a3420', exp: 1.0, neon: 0.8, warm: true},
+  spot: {follow: 20, mover: 0, sweep: 0, beam: 0, tiles: 0, ball: 0.15, key: 0.05, rim: 0.35, amb: 0.04, kc: '#ffffff', rc: '#8fa3ff', fc: '#1a1a2a', exp: 1.0, neon: 0.35},
+  neon: {follow: 7, mover: 30, sweep: 0.3, beam: 0.2, tiles: 0.8, ball: 0.6, key: 0.2, rim: 1.5, amb: 0.12, kc: '#ff3fb4', rc: '#39d5ff', fc: '#3a1a6a', exp: 1.05, neon: 1.2, duo: true}};
+const _cc = new THREE.Color(), _cv = new THREE.Vector3(), _cv2 = new THREE.Vector3(), _cy = new THREE.Vector3(0, 1, 0);
+function clubLights() {
+  // the studio lights are turned right down and coloured for the room; the room's own lights do the work
+  const md = CLUBMODES[CLUB.mode];
+  key.color.set(md.kc); key.intensity = md.key; key.castShadow = false;
+  rim.color.set(md.rc); rim.intensity = md.rim; fill.color.set(md.fc); fill.intensity = md.amb;
+  renderer.toneMappingExposure = md.exp * CLUB.exp;
+  if (typeof STU !== 'undefined') STU.fillBase = fill.intensity;
+}
+function setClub(on) {
+  if (on && WASH.on) setWash(false);
+  if (on && BED.on) setBed(false);
+  if (on && !CLUB.built) buildClub();
+  if (!on && (ACT.cur || ACT.at || ACT.q.length)) actCancel();
+  ROOT.x = 0; ROOT.z = on ? 1.6 : 0; ACT.yaw = 0;
+  CLUB.on = on; if (CLUB.grp) CLUB.grp.visible = on; localStorage.setItem('bc_club', on ? '1' : '0');
+  document.querySelectorAll('.clubonly').forEach(e => e.hidden = !on);
+  if (on) { CLUB.envOld ??= scene.environment; scene.environment = CLUB.env; clubLights(); applyTheme(); controls.target.set(0, 1.1, -0.6); camera.position.set(1.6, 1.75, 4.6); controls.update(); }
+  else { if (CLUB.envOld && !WASH.on) scene.environment = CLUB.envOld; applyLight(false); }
+  if ($('clubtog')) $('clubtog').checked = on;
+}
+function stepClub(dt) {
+  if (!CLUB.on || !CLUB.built) return;
+  const md = CLUBMODES[CLUB.mode], u = SK ? SK.pelvis.u : 1, beat = 0.5 + 0.5 * Math.sin(time * TAU * 2.05), slow = time * 0.35;
+  const her = SK ? _cv.copy(bonesObj.chest.getWorldPosition(_cv)) : _cv.set(ROOT.x, 1.2, ROOT.z);
+  // the follow spot keeps her lit wherever she goes, and the hair is lit from it
+  const F = CLUB.follow; F.intensity = md.follow; F.target.position.lerp(her, Math.min(1, dt * 4)); F.color.set(md.warm ? '#ffd6a8' : '#fff1e2');
+  _cv2.copy(F.position).sub(her).normalize(); hairU.uL.value.copy(_cv2); hairU.uKc.value.copy(F.color).multiplyScalar(0.5 + md.follow / 20);
+  // the moving heads: each sweeps the stage and the floor, its colour turning through the hues (or a fixed pair)
+  CLUB.movers.forEach((m, i) => {
+    if (!m.sp.visible) return;
+    const ph = slow * (0.8 + 0.25 * i) + i * 1.7, sw = md.sweep;
+    const tx = POLE.x + Math.sin(ph) * 2.2 * sw + (1 - sw) * (i % 2 ? 0.5 : -0.5), tz = POLE.z + 1.2 + Math.cos(ph * 1.3) * 1.6 * sw;
+    m.sp.target.position.set(tx, 0, tz);
+    if (md.duo) _cc.set(i % 2 ? '#39d5ff' : '#ff3fb4'); else if (md.warm) _cc.setHSL(0.07 + 0.03 * Math.sin(ph), 0.85, 0.55); else _cc.setHSL((time * 0.05 + i * 0.25) % 1, 0.95, 0.55);
+    m.sp.color.copy(_cc); m.sp.intensity = md.mover * (md.warm ? 1 : 0.75 + 0.25 * beat);
+    // the beam: a soft cone from the head to where it lands
+    _cv2.set(tx, 0, tz).sub(m.sp.position); const L = _cv2.length(); m.cone.position.copy(m.sp.position);
+    m.cone.quaternion.setFromUnitVectors(_down, _cv2.normalize()); m.cone.scale.set(L * 0.33, L, L * 0.33);
+    m.cone.material.color.copy(_cc); m.cone.material.opacity = md.beam * (0.8 + 0.2 * beat); m.cone.visible = md.beam > 0;
+    m.head.lookAt(tx, 0, tz);
+  });
+  // the stage rings and the bar light breathe with the beat
+  CLUB.ring.material.color.set(md.duo ? '#ff3fb4' : md.warm ? '#ff9a3a' : _cc.setHSL((time * 0.08) % 1, 1, 0.55).getStyle()); CLUB.ring2.material.color.set(md.duo ? '#39d5ff' : md.warm ? '#ff7a2a' : _cc.setHSL((time * 0.08 + 0.5) % 1, 1, 0.55).getStyle());
+  if (CLUB.mode === 'spot') { CLUB.ring.material.color.set('#2a2a34'); CLUB.ring2.material.color.set('#1c1c24'); }
+  CLUB.neon.material.opacity = Math.min(1, md.neon * (0.92 + 0.08 * Math.sin(time * 31) * Math.sin(time * 7))); CLUB.neonL.intensity = 1.6 * md.neon;
+  CLUB.barL.intensity = md.warm ? 4 : 2.6;
+  // the dance floor tiles: a travelling colour wave in time with the music
+  const T = CLUB.tiles, [nx, nz] = T.userData.n;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const w = 0.5 + 0.5 * Math.sin(time * 3 - i * 0.9 + j * 1.3), k = md.tiles * (0.12 + 0.48 * w * w);
+    if (md.duo) _cc.set((i + j) % 2 ? '#39d5ff' : '#ff3fb4'); else if (md.warm) _cc.setHSL(0.07, 0.9, 0.5); else _cc.setHSL((time * 0.06 + i * 0.07 + j * 0.11) % 1, 1, 0.5);
+    T.setColorAt(i * nz + j, _cc.multiplyScalar(k));
+  }
+  T.instanceColor.needsUpdate = true;
+  // the glitter curtain shimmers as it sways
+  const C = CLUB.curtain, B = C.userData.base;
+  for (let i = 0; i < B.length; i++) { const [x, z, p] = B[i]; _fm.compose(_fv.set(x, 0, z), _fq2.setFromEuler(new THREE.Euler(0.02 * Math.sin(time * 0.9 + p), 0.5 * Math.sin(time * 0.6 + p * 3), 0)), _fs.set(1, 1, 1)); C.setMatrixAt(i, _fm); }
+  C.instanceMatrix.needsUpdate = true;
+  // the mirror ball turns; its dots of light sweep round the walls, floor and ceiling
+  const ball = CLUB.ball; ball.rotation.y += dt * 0.35; const S = CLUB.sparks, Dd = S.userData.d, a = ball.rotation.y, ca = Math.cos(a), sa = Math.sin(a), bp = ball.position;
+  S.material.opacity = 0.85 * md.ball; S.visible = md.ball > 0.05;
+  for (let i = 0; i < Dd.length; i++) { const [dx, dy, dz] = Dd[i], x = dx * ca - dz * sa, z = dx * sa + dz * ca;
+    let t = Infinity; if (x > 1e-4) t = Math.min(t, (5 - 0.01 - bp.x) / x); if (x < -1e-4) t = Math.min(t, (-5 + 0.01 - bp.x) / x); if (z > 1e-4) t = Math.min(t, (4 - bp.z) / z); if (z < -1e-4) t = Math.min(t, (-4 + 0.01 - bp.z) / z); if (dy < -1e-4) t = Math.min(t, (0.003 - bp.y) / dy);
+    _fv.set(bp.x + x * t, bp.y + dy * t, bp.z + z * t); _cv2.set(-x, -dy, -z); _fq2.setFromUnitVectors(new THREE.Vector3(0, 0, 1), _cv2.normalize()); _fm.compose(_fv, _fq2, _fs.setScalar(0.6 + 0.6 * Math.min(1, t / 4))); S.setMatrixAt(i, _fm); }
+  S.instanceMatrix.needsUpdate = true;
+  clubLights();
+}
+// the club's actions: the pole on the stage, the dance floor, a bar stool, the booths
+function clubGo(name) {
+  if (!CLUB.on || !SK) return;
+  if (world) exitPhysics();
+  const S = CLUB.spots, q = [], [sx, sz] = S.stage, [ox, oz] = S.onstage;
+  // first get down from or out of wherever she is
+  if (ACT.at === 'pole' || ACT.at === 'stage') {
+    const keepOn = POLEM.has(name) || name === 'poleroutine' || name === 'stagedance';
+    if (ACT.at === 'pole' && POLEM.has(name)) { ACT.q = [{fn: () => playMotion(name)}]; ACT.cur = null; return; }
+    if (ACT.at === 'pole' && name === 'poleroutine') { ACT.q = routineSteps(); ACT.cur = null; return; }
+    if (!keepOn) q.push({fn: () => { ACT.at = 'stage'; POLE.m = null; }}, {play: 'idle', t: 0.4}, {walk: [ox, oz]}, {face: 0}, {move: [sx, sz], t: 1.0, motion: 'walk', fy: 0, at: null});
+  }
+  if (ACT.at === 'stool') q.push({move: [ACT.from[0], ACT.from[1]], t: 1.0, motion: 'idle', seat: 0, at: null});
+  if (ACT.at === 'booth') q.push({move: [ACT.from[0], ACT.from[1]], t: 1.0, motion: 'idle', seat: 0, at: null});
+  if (ACT.at === 'boothlie') q.push({play: 'still', t: 0.4}, {move: [ACT.from[0], ACT.from[1]], t: 1.2, motion: 'still', fy: 0, at: null});
+  const onStage = ACT.at === 'stage' || ACT.at === 'pole', up = onStage ? [] : [{walk: [sx, sz]}, {face: Math.PI}, {move: [ox, oz], t: 1.0, motion: 'walk', fy: STAGE_H, at: 'stage'}];
+  const toPole = m => [...up, {walk: [POLE.x, POLE.z + 0.5]}, {face: -Math.PI / 2}, {fn: () => poleStart(m)}];
+  const stool = i => { const [x, z] = S.bar[i]; return [{walk: [x - 0.6, z]}, {face: -Math.PI / 2}, {fn: () => { ACT.from = [x - 0.6, z]; }}, {move: [x, z], t: 1.1, motion: 'sit', seat: 1, seatY: 0.76, at: 'stool'}, {play: 'sit'}]; };
+  const booth = (i, lie) => { const [x, z] = S.booths[i]; return lie
+    ? [{walk: [x + 0.9, z + 0.4]}, {face: -Math.PI / 2}, {fn: () => { ACT.from = [x + 0.9, z + 0.4]; }}, {move: [x + 0.05, z + 0.3], t: 1.5, motion: 'sofalounge', fy: 0.42, at: 'boothlie'}, {play: 'sofalounge'}]
+    : [{walk: [x + 0.9, z]}, {face: Math.PI / 2}, {fn: () => { ACT.from = [x + 0.9, z]; }}, {move: [x + 0.18, z], t: 1.1, motion: 'sit', seat: 1, seatY: 0.44, at: 'booth'}, {play: 'sit'}]; };
+  const dance = m => [{walk: S.floor}, {face: 0}, {play: m}];
+  let P;
+  if (POLEM.has(name)) P = toPole(name);
+  else if (name === 'poleroutine') P = [...toPole('polewalk'), ...routineSteps()];
+  else P = {
+    stagedance: [...up, {walk: [ox, oz + 0.15]}, {face: 0}, {play: 'bodyroll'}],
+    twerk: dance('twerk'), bodyroll: dance('bodyroll'), hipsway: dance('hipsway'), stepclap: dance('stepclap'), singalong: dance('singalong'),
+    stool: stool(2), stool2: stool(4), booth: booth(1, false), boothlie: booth(1, true),
+    centre: [{walk: [0, 2.4]}, {face: 0}, {play: 'idle', t: 0.1}]}[name];
+  if (!P) return;
+  ACT.q = q.concat(P); ACT.cur = null;
+}
+function initClub() {
+  $('clubtog')?.addEventListener('change', e => setClub(e.target.checked));
+  $('clubacts')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-club]'); if (b) clubGo(b.dataset.club);
+    const l = e.target.closest('[data-clublight]'); if (l) { CLUB.mode = l.dataset.clublight; for (const x of $('clubacts').querySelectorAll('[data-clublight]')) x.classList.toggle('on', x === l); }
+  });
+  $('clubexp')?.addEventListener('input', e => { CLUB.exp = +e.target.value; $('clubexp-o').textContent = Math.round(CLUB.exp * 100) + '%'; });
+  for (const id of ['washtog', 'bedtog']) $(id)?.addEventListener('change', e => { if (e.target.checked && CLUB.on) setClub(false); });
+  if (localStorage.getItem('bc_club') === '1' && localStorage.getItem('bc_wash') !== '1' && localStorage.getItem('bc_bed') !== '1') setClub(true);
+}
+
 // ---------------- each frame, and setup ----------------
 function stepStudio(dt) {
   stepBed(dt);
+  stepClub(dt);
   stepPole(dt);
   stepKeys(dt);
   if (!WASH.on && (ACT.cur || ACT.q.length)) stepAct(dt);
@@ -6358,7 +6570,7 @@ function stepStudio(dt) {
 }
 function initStudio() {
   for (const k in {...MKD, ...SKD}) if (S.p[k] === undefined) S.p[k] = {...MKD, ...SKD}[k];
-  buildPoseTab(); buildStyleTab(); buildCastTab(); initWash(); initBed(); initPOV();
+  buildPoseTab(); buildStyleTab(); buildCastTab(); initWash(); initBed(); initClub(); initPOV();
   STU.ready = true;
 }
 

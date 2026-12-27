@@ -272,6 +272,7 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <div class="stack">
       <label class="ctl" title="A tiled washroom round her: bathtub, walk-in shower and vanity"><input type="checkbox" id="washtog"> Washroom</label>
       <label class="ctl" title="A bedroom round her: bed, sofa, carpet, full-length mirror and a window"><input type="checkbox" id="bedtog"> Bedroom</label>
+      <label class="ctl" title="A night club: a stage with a dance pole, a lit dance floor, a bar and booths, moving lights"><input type="checkbox" id="clubtog"> Club</label>
       <div class="bedonly acts" id="bedacts" hidden>
         <span class="acth">Bed</span>
         <button class="pill" data-bed="lie">Lie on the bed</button><button class="pill" data-bed="wake">Wake up in bed</button>
@@ -286,19 +287,34 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <button class="pill" data-bed="lounge">Lounge on the sofa</button><button class="pill" data-bed="wardrobe">Look in the wardrobe</button>
         <button class="pill" data-bed="curtains">Open / close curtains</button><button class="pill" data-bed="lamps">Lamps on / off</button>
         <button class="pill" data-bed="rugphone">Phone on the carpet</button><button class="pill" data-bed="dance">Dance on the carpet</button><button class="pill" data-bed="sing">Sing at the mirror</button><button class="pill" data-bed="centre">Back to centre</button>
-        <span class="acth">Pole</span>
-        <button class="pill" data-bed="polewalk">Pole walk</button><button class="pill" data-bed="polespin">Fireman spin</button>
-        <button class="pill" data-bed="poleclimb">Climb and pose</button><button class="pill" data-bed="polewave">Body wave on the pole</button>
-        <button class="pill" data-bed="poleback">Lean-back spin</button><button class="pill" data-bed="poleinvert">Inverted hold</button>
-        <button class="pill" data-bed="chairspin">Chair spin</button><button class="pill" data-bed="hipcircle">Hip circles</button>
-        <button class="pill" data-bed="flyspin">Superman spin</button><button class="pill" data-bed="invertv">Inverted V</button>
-        <button class="pill" data-bed="polefloor">Floor work</button><button class="pill" data-bed="hairwhip">Hair-whip spin</button>
-        <button class="pill" data-bed="ballerina">Ballerina spin</button><button class="pill" data-bed="highkick">High-kick spin</button>
-        <button class="pill" data-bed="crucifix">Crucifix</button><button class="pill" data-bed="butterfly">Butterfly</button>
-        <button class="pill" data-bed="spiral">Spiral descent</button><button class="pill" data-bed="attitude">Attitude spin</button>
-        <button class="pill" data-bed="poleroutine">Full pole routine</button>
       </div>
       <label class="ctl washonly" hidden><input type="checkbox" id="raintog"> Shower running</label>
+      <div class="clubonly acts" id="clubacts" hidden>
+        <span class="acth">Lights</span>
+        <button class="pill on" data-clublight="show">Light show</button><button class="pill" data-clublight="lounge">Warm lounge</button>
+        <button class="pill" data-clublight="spot">Spotlight only</button><button class="pill" data-clublight="neon">Pink and blue neon</button>
+        <label class="ctl">Brightness <input type="range" id="clubexp" min="0.5" max="1.6" step="0.01" value="1"><output id="clubexp-o">100%</output></label>
+        <span class="acth">Stage</span>
+        <button class="pill" data-club="stagedance">Dance on the stage</button>
+        <span class="acth">Pole</span>
+        <button class="pill" data-club="polewalk">Pole walk</button><button class="pill" data-club="polespin">Fireman spin</button>
+        <button class="pill" data-club="poleclimb">Climb and pose</button><button class="pill" data-club="polewave">Body wave on the pole</button>
+        <button class="pill" data-club="poleback">Lean-back spin</button><button class="pill" data-club="poleinvert">Inverted hold</button>
+        <button class="pill" data-club="chairspin">Chair spin</button><button class="pill" data-club="hipcircle">Hip circles</button>
+        <button class="pill" data-club="flyspin">Superman spin</button><button class="pill" data-club="invertv">Inverted V</button>
+        <button class="pill" data-club="polefloor">Floor work</button><button class="pill" data-club="hairwhip">Hair-whip spin</button>
+        <button class="pill" data-club="ballerina">Ballerina spin</button><button class="pill" data-club="highkick">High-kick spin</button>
+        <button class="pill" data-club="crucifix">Crucifix</button><button class="pill" data-club="butterfly">Butterfly</button>
+        <button class="pill" data-club="spiral">Spiral descent</button><button class="pill" data-club="attitude">Attitude spin</button>
+        <button class="pill" data-club="poleroutine">Full pole routine</button>
+        <span class="acth">Dance floor</span>
+        <button class="pill" data-club="twerk">Twerk</button><button class="pill" data-club="bodyroll">Body roll</button>
+        <button class="pill" data-club="hipsway">Hip sway</button><button class="pill" data-club="stepclap">Step and clap</button><button class="pill" data-club="singalong">Sing along</button>
+        <span class="acth">Bar and booths</span>
+        <button class="pill" data-club="stool">Sit at the bar</button><button class="pill" data-club="stool2">Sit at the end of the bar</button>
+        <button class="pill" data-club="booth">Sit in a booth</button><button class="pill" data-club="boothlie">Lounge in a booth</button>
+        <button class="pill" data-club="centre">Back to the middle</button>
+      </div>
       <div class="washonly acts" id="washacts" hidden>
         <span class="acth">Shower</span>
         <button class="pill" data-act="shower" data-how="shower">Rinse hair</button><button class="pill" data-act="shower" data-how="showerface">Face the water</button>
