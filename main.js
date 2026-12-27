@@ -1482,6 +1482,65 @@ const MOTIONS = {
       [end, {r: {head: [-0.06, 0.06, -0.14], upperArm_L: [-0.5, 0, 0.15], forearm_L: [-1.2, 0, 0], upperArm_R: [-0.5, 0, -0.15], forearm_R: [-1.2, 0, 0]}}]]);
     p.laugh = 0.25 + 0.15 * end; return p;
   },
+  readbed(t) {
+    // reading in bed: sitting up against the headboard, one knee raised, the book held open in front of her,
+    // reading along the lines, a page turned every so often, now and then a smile at something
+    const br = Math.sin(t * TAU / 5), lt = t - (MSTART.readbed ?? 0), pg = kf((lt % 7) / 7, [[0, 0], [0.82, 0], [0.88, 1], [0.95, 0]]), rd = Math.sin(lt * 0.9) * 0.06;
+    return {br, gnd: 1, flr: 1, off: [0, 0, 0], laugh: Math.max(0, Math.sin(lt * 0.2) - 0.8) * 2, r: {pelvis: [-0.3, 0, 0], abdomen: [0.02, 0, 0], chest: [-0.02 + 0.02 * br, 0, 0], neck: [0.2, 0, 0], head: [0.3, rd, 0],
+      thigh_L: [-1.85, 0.05, 0.08], shin_L: [1.35, 0, 0], foot_L: [0.5, 0, 0], thigh_R: [-1.25, 0, -0.06], shin_R: [0.12, 0, 0], foot_R: [0.45, 0, 0],
+      upperArm_L: [-0.35, 0, -0.12], forearm_L: [-1.15, 0, 0], hand_L: [0.35, 0, 0], upperArm_R: [-0.35 - 0.12 * pg, 0, 0.12 + 0.3 * pg], forearm_R: [-1.15 + 0.25 * pg, 0, 0], hand_R: [0.35, 0.4 * pg, 0]}};
+  },
+  sleepside(t) {
+    // asleep on her side, hugging a pillow: knees drawn up, the top leg a little forward, slow deep breathing,
+    // now and then a small shift and a sigh
+    const br = Math.sin(t * TAU / 6.2), sh = Math.max(0, Math.sin(t * 0.13) - 0.9) * 10;
+    return {br: br * 1.5, gnd: 1, flr: 1, tilt: -Math.PI / 2, roll: Math.PI / 2, yaw: Math.PI / 2, off: [0, 0, 0], yawn: 0.35, r: {
+      abdomen: [0.12, 0, 0], chest: [0.1 + 0.02 * br, 0, 0], neck: [0.2, 0, 0], head: [0.25 + 0.03 * sh, 0, 0.1],
+      thigh_L: [-1.05, 0, 0], shin_L: [1.45, 0, 0], foot_L: [0.4, 0, 0], thigh_R: [-0.8 - 0.05 * sh, 0, 0], shin_R: [1.25, 0, 0], foot_R: [0.4, 0, 0],
+      upperArm_L: [-1.35, 0, -0.35], forearm_L: [-1.6, 0, 0], hand_L: [0.2, 0, 0], upperArm_R: [-1.25, 0, 0.35], forearm_R: [-1.5, 0, 0], hand_R: [0.2, 0, 0]}};
+  },
+  bedjump(t) {
+    // jumping on the bed: the standing jump, quicker and springier, laughing
+    const lt = t - (MSTART.bedjump ?? 0), p = MOTIONS.jump((MSTART.jump ?? 0) + lt * 1.3);
+    p.air *= 1.15; p.laugh = 0.6; return p;
+  },
+  makebed(t) {
+    // making the bed: leaning over it, both hands smoothing the duvet out in long sweeps, stepping along with it,
+    // then patting the pillows straight
+    const br = Math.sin(t * TAU / 4), lt = t - (MSTART.makebed ?? 0), sw = Math.sin(lt * 2.2), c = (lt % 8) / 8, pat = kf(c, [[0.7, 0], [0.76, 1], [0.95, 1], [1, 0]]), pb = Math.abs(Math.sin(lt * 9)) * pat;
+    return mixPose(br, [[1 - pat, {r: {upperArm_L: [-1.25 + 0.1 * sw, 0, 0.1 + 0.35 * sw], upperArm_R: [-1.25 - 0.1 * sw, 0, -0.1 + 0.35 * sw], forearm_L: [-0.3, 0, 0], forearm_R: [-0.3, 0, 0], hand_L: [-0.4, 0, 0], hand_R: [-0.4, 0, 0]}}],
+      [pat, {r: {upperArm_L: [-1.45, 0, -0.1], upperArm_R: [-1.45, 0, 0.1], forearm_L: [-0.6 - 0.25 * pb, 0, 0], forearm_R: [-0.6 - 0.25 * pb, 0, 0], hand_L: [-0.3, 0, 0], hand_R: [-0.3, 0, 0]}}]],
+      {pelvis: [0.12, 0.05 * sw, 0], abdomen: [0.32, 0, 0], chest: [0.32, 0.08 * sw, 0], neck: [-0.15, 0, 0], head: [-0.1, 0.1 * sw, 0], thigh_L: [-0.18, 0, 0.04], thigh_R: [-0.08, 0, -0.04], shin_L: [0.22, 0, 0], shin_R: [0.15, 0, 0]});
+  },
+  wardrobe(t) {
+    // at the open wardrobe: one hand flicking along the hangers, her head following, the other on her hip; she
+    // stops, takes one out and holds it up against herself to look
+    const br = Math.sin(t * TAU / 4.4), lt = t - (MSTART.wardrobe ?? 0), c = Math.min(1, lt / 5), fl = Math.sin(lt * 1.6), hold = kf(c, [[0.7, 0], [0.82, 1]]);
+    return mixPose(br, [[1 - hold, {r: {chest: [0.04, 0.08 * fl, 0], head: [0.05, 0.2 * fl, 0], upperArm_R: [-1.6, 0, -0.05 + 0.32 * fl], forearm_R: [-0.5, 0, 0], hand_R: [0.1, 0, 0]}}],
+      [hold, {r: {head: [0.3, 0, 0], upperArm_R: [-0.9, 0, 0.35], forearm_R: [-1.9, 0, 0], upperArm_L: [-0.9, 0, -0.35], forearm_L: [-1.9, 0, 0]}}]],
+      {upperArm_L: [0.2 * (1 - hold), 0, 0.5 * (1 - hold)], forearm_L: [-1.65 * (1 - hold), 0, 0], hand_L: [0.35, 0, 0], thigh_R: [-0.12, 0, -0.04], shin_R: [0.25, 0, 0]});
+  },
+  curtains(t) {
+    // drawing the curtains: hands up to the middle of the window, then swept out to the sides (or in together)
+    const lt = t - (MSTART.curtains ?? 0), a = kf(lt, [[0, 0], [0.5, 1]]), s = kf(lt, [[0.5, 0], [2.0, 1]]), dn = kf(lt, [[2.2, 0], [2.8, 1]]);
+    return {br: Math.sin(t * TAU / 4), off: [0, 0, 0], r: {chest: [-0.04 * a, 0, 0], head: [-0.15 * a, 0, 0],
+      upperArm_L: [(-1.9 + 0.2 * s) * a * (1 - dn), 0, (0.05 + 0.9 * s) * (1 - dn)], upperArm_R: [(-1.9 + 0.2 * s) * a * (1 - dn), 0, (-0.05 - 0.9 * s) * (1 - dn)],
+      forearm_L: [-0.3 * a, 0, 0], forearm_R: [-0.3 * a, 0, 0]}};
+  },
+  lampswitch(t) {
+    // reaching down to the lamp's switch on the nightstand and clicking it
+    const lt = t - (MSTART.lampswitch ?? 0), r = kf(lt, [[0, 0], [0.6, 1], [1.1, 1], [1.6, 0]]), ck = kf(lt, [[0.7, 0], [0.8, 1], [0.9, 0]]);
+    return {br: Math.sin(t * TAU / 4), off: [0, 0, 0], r: {abdomen: [0.15 * r, 0, 0], chest: [0.15 * r, 0, 0], head: [0.2 * r, 0, 0], upperArm_R: [-0.95 * r, 0, 0.12 * r], forearm_R: [-0.5 * r, 0, 0], hand_R: [0.3 * ck, 0, 0],
+      thigh_R: [-0.1 * r, 0, 0], shin_R: [0.2 * r, 0, 0]}};
+  },
+  sofalounge(t) {
+    // lounging on the sofa on her back, head and shoulders propped on the cushions against the arm, knees up and
+    // swaying together, the phone held up over her face, scrolling, a laugh now and then
+    const br = Math.sin(t * TAU / 5), sw = Math.sin(t * 0.5), sc = Math.max(0, Math.sin(t * 2.1)) ** 4, gg = Math.max(0, Math.sin(t * 0.37) - 0.75) * 4;
+    return {br, gnd: 1, flr: 1, tilt: -Math.PI / 2, yaw: Math.PI / 2, off: [0, 0, 0], laugh: gg * 0.6, r: {abdomen: [0.2, 0, 0], chest: [0.3, 0, 0], neck: [0.25, 0, 0], head: [0.15, 0.05 * sw, 0],
+      thigh_L: [-1.0, 0, 0.08 + 0.06 * sw], thigh_R: [-0.95, 0, -0.08 + 0.06 * sw], shin_L: [1.6, 0, 0], shin_R: [1.5, 0, 0], foot_L: [0.2, 0, 0], foot_R: [0.2, 0, 0],
+      upperArm_L: [-1.25, 0, -0.12], upperArm_R: [-1.25, 0, 0.12], forearm_L: [-1.2, 0, 0], forearm_R: [-1.2, 0, 0], hand_L: [0.4, 0, 0], hand_R: [0.4 + 0.08 * sc, 0, 0]}};
+  },
   window(t) {
     // at the window: hands on the sill, leaning a little, looking out and slowly round, weight shifting
     const br = Math.sin(t * TAU / 4.6), sw = Math.sin(t * 0.4), wt = Math.sin(t * 0.27);
@@ -2570,6 +2629,7 @@ const HANDS = {ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist'
   contemporary: 'dance', jazz: 'jazzy', charleston: 'jazzy', cancan: 'jazzy', hiphop: 'loose', toprock: 'loose', disco: ['relaxed', 'point'], sultry: 'graceful', bodyroll: 'graceful',
   pose: 'graceful', snap: 'snap', bhangra: 'open', tease: 'graceful', lookback: 'graceful', blowkiss: ['relaxed', 'kiss'], shy: 'relaxed', hippop: 'graceful', hairflip: 'graceful', hairtwirl: ['graceful', 'relaxed'], beckon: ['graceful', 'beckon'], shoulders: 'relaxed',
   lazystretch: 'open', heart: 'heart', giggle: ['relaxed', 'kiss'], fingerwave: ['graceful', 'ripple'], leanin: 'relaxed', catwalk: 'relaxed', walk: 'relaxed', idle: 'relaxed', still: 'relaxed', turn: 'relaxed',
+  readbed: ['loose', 'loose'], sleepside: 'relaxed', bedjump: 'open', makebed: 'flat', wardrobe: ['relaxed', 'graceful'], curtains: 'loose', lampswitch: ['relaxed', 'point'], sofalounge: ['loose', 'loose'],
   window: 'flat', lipstick: ['relaxed', 'loose'], fogwipe: ['loose', 'open'], wakeup: 'open', phonelie: ['relaxed', 'loose'], beckon: ['relaxed', 'beckon'], closeby: 'relaxed', hug: 'relaxed',
   floorsit: 'flat', lie: 'relaxed', roll: 'flat', shower: 'open', showerface: 'open', showerback: 'open', stepin: 'relaxed', bathe: 'relaxed', bathboth: 'relaxed', bathshave: 'loose', bathwash: 'loose', bathsoap: 'loose', bathsubmerge: 'flat', bathplay: 'flat', laugh: 'relaxed', giggle: 'graceful', lotion: 'flat', beachball: 'open', skip: 'loose', hoop: 'graceful', bubbles: 'loose', bathbubbles: 'loose', selfie: 'loose', nails: 'loose', bathbomb: 'loose', bathboat: 'loose', dtowelon: 'loose', dtoweloff: 'loose', drobeon: 'loose', drobeoff: 'loose', dturbanon: 'loose', dturbanoff: 'loose', dmaskon: 'relaxed', dmaskoff: 'relaxed', twirl: 'graceful', bathsoak: 'relaxed', bathpour: 'loose', bathleg: 'graceful', washface: 'loose', mirror: 'graceful', towel: 'loose',
   scrub: ['open', 'loose'], shave: ['flat', 'loose'], fixhair: 'graceful', itch: 'loose', adjust: 'loose', fitcheck: 'flat', sit: 'relaxed'};
@@ -5238,7 +5298,7 @@ function stepBubbles(dt) {
 const PROPOF = {scrub: 'sponge', shave: 'razor', towel: 'towel', bathshave: 'razor', bathwash: 'sponge', bathsoap: 'soap'}, PROPM = {};
 // [motion, prop, hand, when (seconds since the motion started) or null]
 const PROPS = [['lotion', 'lotion', 'L', lt => (lt % 10) < 1.9], ['bubbles', 'wand', 'R'], ['bubbles', 'bottle', 'L'], ['bathbubbles', 'wand', 'R'], ['bathbubbles', 'bottle', 'L'], ['selfie', 'phone', 'R'],
-  ['nails', 'brush', 'R', lt => lt < 13.4], ['nails', 'polish', 'L', lt => lt < 13.4], ['bathbomb', 'bomb', 'R', lt => (lt % 11) < 11 * 0.42], ['bathboat', 'boat', 'L', lt => (lt % 14) < 14 * 0.6], ['dmaskon', 'jar', 'L', lt => lt < 3.4], ['lipstick', 'lipstick', 'R', lt => (lt % 14) < 14 * 0.5], ['phonelie', 'phone', 'R']];
+  ['nails', 'brush', 'R', lt => lt < 13.4], ['nails', 'polish', 'L', lt => lt < 13.4], ['bathbomb', 'bomb', 'R', lt => (lt % 11) < 11 * 0.42], ['bathboat', 'boat', 'L', lt => (lt % 14) < 14 * 0.6], ['dmaskon', 'jar', 'L', lt => lt < 3.4], ['lipstick', 'lipstick', 'R', lt => (lt % 14) < 14 * 0.5], ['phonelie', 'phone', 'R'], ['readbed', 'book', 'R'], ['sofalounge', 'phone', 'R']];
 function propMesh(k) {
   if (PROPM[k]) return PROPM[k];
   const g = new THREE.Group();
@@ -5250,6 +5310,9 @@ function propMesh(k) {
   if (k === 'lotion') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.13, 20), PM('#f4efe6')); m.position.y = 0.02; const pmp = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.04, 10), PM('#e9b9c8')); pmp.position.y = 0.1; g.add(m, pmp); }
   if (k === 'wand') { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.16, 8), PM('#ff6fae')); st.position.y = 0.06; const rg = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.003, 8, 24), PM('#ff6fae')); rg.position.y = 0.16; g.add(st, rg); }
   if (k === 'bottle') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.09, 16), PM('#8fd3ff', {transmission: 0.6, opacity: 0.8, transparent: true})); m.position.y = 0.02; const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.015, 16), PM('#ff6fae')); cap.position.y = 0.072; g.add(m, cap); }
+  if (k === 'book') { const cv = PM('#7a2a3a', {roughness: 0.6}), pg = PM('#f6f1e6', {roughness: 0.9});
+    for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.17, 0.004), cv); c.position.set(s * 0.056, 0.06, 0.02); c.rotation.y = -s * 0.25; g.add(c);
+      const pp = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.012), pg); pp.position.set(s * 0.052, 0.06, 0.028); pp.rotation.y = -s * 0.25; g.add(pp); } }
   if (k === 'lipstick') { const cs = new THREE.Mesh(new THREE.CylinderGeometry(0.0105, 0.0105, 0.055, 20), PM('#c9a24a', {metalness: 1, roughness: 0.25})); cs.position.y = 0.0;
     const bu = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0078, 0.02, 18), PM('#b3263e', {roughness: 0.35})); bu.position.y = 0.037; bu.rotation.z = 0.25; g.add(cs, bu); }
   if (k === 'phone') { const m = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.155, 0.009), PM('#1b1c22', {metalness: 0.4})); m.position.set(0, 0.06, 0.012); const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.004, 14), new THREE.MeshStandardMaterial({color: '#05060a', emissive: '#ffffff', emissiveIntensity: 0})); cam.rotation.x = Math.PI / 2; cam.position.set(0.02, 0.12, 0.018); g.userData.flash = cam.material; g.add(m, cam); }
@@ -5266,7 +5329,7 @@ function stepProps() {
   if (!SK || !bonesObj.hand_R) return;
   const want = {}; for (const m in PROPOF) if ((W[m] ?? 0) > 0.5) want[PROPOF[m]] = 'R';
   for (const [m, k, hd, when] of PROPS) if ((W[m] ?? 0) > 0.5 && (!when || when(time - (MSTART[m] ?? 0)))) want[k] = hd;
-  for (const k of ['sponge', 'razor', 'towel', 'soap', 'lotion', 'wand', 'bottle', 'phone', 'brush', 'polish', 'bomb', 'boat', 'jar', 'lipstick']) {
+  for (const k of ['sponge', 'razor', 'towel', 'soap', 'lotion', 'wand', 'bottle', 'phone', 'brush', 'polish', 'bomb', 'boat', 'jar', 'lipstick', 'book']) {
     if (!want[k] && !PROPM[k]) continue; const g = propMesh(k); g.visible = !!want[k]; if (!g.visible) continue;
     const h = bonesObj['hand_' + want[k]]; h.updateWorldMatrix(true, false); h.matrixWorld.decompose(_hp, _hq, _ho);
     // held in the palm: a little way along the hand from the wrist and toward the palm side
@@ -5563,7 +5626,7 @@ function stepTilt(dt) {
 // upholstered bed with a duvet, pillows and a throw, nightstands with lamps, a velvet sofa with a coffee table, a
 // patterned carpet, a full-length standing mirror, a window with sheer curtains and a sky that turns to night
 // with the Night and Moonlight lighting, a wardrobe, wall art and a plant. She walks to things and uses them.
-const BED = {on: false, built: false, grp: null, spots: null, sky: null, skyNight: null, lamps: [], at: null};
+const BED = {on: false, built: false, grp: null, spots: null, sky: null, skyNight: null, lamps: [], at: null, lampOn: true, curtK: 0, curtGoal: 0, curtMove: 0, mess: 0, doors: [], doorK: 0, doorGoal: 0};
 function cvTex(w, h, draw, rx = 1, ry = 1, srgb = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
@@ -5640,7 +5703,7 @@ function buildBed() {
   RB(bw - 0.04, 0.2, bl - 0.08, 0.06, cotton('#fbfaf7'), bx, 0.48, bz + 0.03);
   const dg = new RoundedBoxGeometry(bw + 0.02, 0.07, bl - 0.55, 6, 0.03), dp = dg.attributes.position;
   for (let i = 0; i < dp.count; i++) { const x = dp.getX(i), y = dp.getY(i), z = dp.getZ(i); if (y > 0) dp.setY(i, y + 0.012 * Math.sin(x * 9) * Math.cos(z * 7) + 0.02 * Math.sin(z * 3 + x)); if (Math.abs(x) > bw / 2 - 0.02 && y < 0) dp.setY(i, y - 0.18); }
-  dg.computeVertexNormals(); M(dg, cotton('#efe4dc'), bx, top - 0.025, bz + 0.27);
+  dg.computeVertexNormals(); M(dg, cotton('#efe4dc'), bx, top - 0.025, bz + 0.27); BED.duvet = {g: dg, base: Float32Array.from(dp.array), mess: -1};
   const fold = RB(bw + 0.02, 0.09, 0.32, 0.04, cotton('#f7f3ef'), bx, top - 0.01, bz - bl / 2 + 0.6);
   RB(bw + 0.06, 0.04, 0.55, 0.02, cotton('#a7685a'), bx, top + 0.02, bz + bl / 2 - 0.35);
   for (const s of [-1, 1]) { const p = RB(0.66, 0.14, 0.4, 0.07, cotton('#ffffff'), bx + s * 0.4, top + 0.08, z0 + 0.32); p.rotation.x = -0.35;
@@ -5704,9 +5767,18 @@ function buildBed() {
   for (let i = 0; i < 26; i++) { const a = bRnd() * TAU, h = 0.4 + bRnd() * 0.75, lf = M(new THREE.SphereGeometry(0.11, 10, 6), leaf, pot.position.x + Math.cos(a) * 0.12 * h, 0.35 + h, pot.position.z + Math.sin(a) * 0.12 * h);
     lf.scale.set(0.35, 0.06, 1); lf.rotation.set(bRnd() - 0.5, a, 0.6 + bRnd() * 0.6); }
   // the wardrobe in the back left corner
-  RB(0.62, 2.2, 1.2, 0.02, white, x0 + 0.32, 1.1, z0 + 0.62);
-  M(new THREE.BoxGeometry(0.005, 2.1, 0.004), new THREE.MeshStandardMaterial({color: '#bbb'}), x0 + 0.632, 1.1, z0 + 0.62, false).rotation.y = Math.PI / 2;
-  for (const s of [-1, 1]) M(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 10), gold, x0 + 0.65, 1.15, z0 + 0.62 + s * 0.05);
+  const wx = x0 + 0.32, wzc = z0 + 0.62, inner = new THREE.MeshStandardMaterial({color: '#e2d9cf', roughness: 0.9});
+  M(new THREE.BoxGeometry(0.6, 0.04, 1.2), white, wx, 2.18, wzc); M(new THREE.BoxGeometry(0.6, 0.06, 1.2), white, wx, 0.03, wzc); M(new THREE.BoxGeometry(0.02, 2.2, 1.2), inner, x0 + 0.03, 1.1, wzc);
+  for (const s of [-1, 1]) M(new THREE.BoxGeometry(0.6, 2.2, 0.025), white, wx, 1.1, wzc + s * 0.59);
+  M(new THREE.BoxGeometry(0.58, 0.025, 1.16), white, wx, 0.45, wzc);
+  M(new THREE.CylinderGeometry(0.01, 0.01, 1.14, 10), gold, wx, 1.95, wzc).rotation.x = Math.PI / 2;
+  ['#b5654a', '#f1eee8', '#1d1d22', '#8fa9c9', '#d9a0b8', '#3f5a52', '#e9c46a', '#7d2a3a'].forEach((c, i) => { const z = wzc - 0.48 + i * 0.135, gm = RB(0.42, 0.85 + 0.25 * ((i * 7) % 3) / 2, 0.035, 0.012, cotton(c), wx + 0.02, 1.9 - (0.85 + 0.25 * ((i * 7) % 3) / 2) / 2 - 0.05, z); gm.rotation.y = 0.04 * (i % 2 ? 1 : -1); });
+  for (let i = 0; i < 4; i++) RB(0.3, 0.12, 0.25, 0.02, cotton(['#efe4dc', '#a7685a', '#2d3440', '#c9b79c'][i]), wx + 0.05, 0.53 + 0.12 * (i % 2), wzc - 0.38 + i * 0.25);
+  BED.doors = [];
+  for (const [s, zp] of [[1, z0 + 0.025], [-1, z0 + 1.215]]) { const pv = new THREE.Group(); pv.position.set(x0 + 0.625, 1.1, zp); g.add(pv);
+    const d = new THREE.Mesh(new RoundedBoxGeometry(0.025, 2.14, 0.59, 3, 0.008), white); d.position.set(0, 0, s * 0.297); d.castShadow = true; pv.add(d);
+    const hdl = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 10), gold); hdl.position.set(0.025, 0.05, s * 0.55); pv.add(hdl); BED.doors.push({pv, s}); }
+  BED.doorK = 0; BED.doorGoal = 0;
   // the full-length mirror, standing in the back right corner and angled toward the room
   const mx = x1 - 0.55, mz = z0 + 0.5, mry = -Math.PI / 4, mw = 0.72, mh = 1.8, fm = new THREE.Group(); fm.position.set(mx, 0.02, mz); fm.rotation.set(-0.06, mry, 0, 'YXZ'); g.add(fm);
   const bar = (w, h, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), gold); m.position.set(x, y, 0); m.castShadow = true; fm.add(m); };
@@ -5716,8 +5788,9 @@ function buildBed() {
   let pane; if (!PERF.on) pane = new Reflector(new THREE.PlaneGeometry(mw, mh), {textureWidth: 512, textureHeight: 1280, color: 0xc4c8cc, clipBias: 0.003});
   else pane = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), new THREE.MeshPhysicalMaterial({color: '#dfe6ea', metalness: 1, roughness: 0.04}));
   pane.position.set(0, mh / 2 + 0.02, 0.002); fm.add(pane);
+  BED.hug = RB(0.42, 0.16, 0.32, 0.07, cotton('#ffffff'), 0, 0, 0); BED.hug.visible = false;
   // where she goes to use each thing
-  BED.spots = {bed: [bx, bz + 0.1], side: [bx + bw / 2 + 0.35, bz + 0.15], sofa: [sxw - 0.05, 0.95], mirror: [mx - 0.85, mz + 0.85], win: [x0 + 0.55, wz], rug: [0.45, 1.05], top, bw};
+  BED.spots = {wardrobe: [x0 + 1.15, z0 + 0.62], lampR: [bx + bw / 2 + 0.33, z0 + 0.85], bed: [bx, bz + 0.1], side: [bx + bw / 2 + 0.35, bz + 0.15], sofa: [sxw - 0.05, 0.95], mirror: [mx - 0.85, mz + 0.85], win: [x0 + 0.55, wz], rug: [0.45, 1.05], top, bw};
   g.traverse(m => { if (m.isMesh && m.castShadow) m.receiveShadow = true; });
 }
 function setBed(on) {
@@ -5737,9 +5810,19 @@ function stepBed(dt) {
   if (!BED.on) return;
   const night = LT.preset === 'Night' || LT.preset === 'Moonlight' || LT.preset === 'Candlelight';
   if (BED.sky.material.map !== (night ? BED.skyNight : BED.skyDay)) { BED.sky.material.map = night ? BED.skyNight : BED.skyDay; BED.sky.material.needsUpdate = true; }
-  BED.light.intensity = night ? 0.25 : 5; for (const l of BED.lamps) { l.L.intensity = night ? 3.2 : 1.4; l.shade.material.emissiveIntensity = night ? 1.6 : 0.8; }
+  BED.light.intensity = night ? 0.25 : 5; for (const l of BED.lamps) { l.L.intensity = BED.lampOn ? (night ? 3.2 : 1.4) : 0; l.shade.material.emissiveIntensity = BED.lampOn ? (night ? 1.6 : 0.8) : 0.02; }
+  BED.curtK += (BED.curtGoal - BED.curtK) * Math.min(1, dt * (BED.curtMove > time ? 1.6 : 0)); BED.doorK += (BED.doorGoal - BED.doorK) * Math.min(1, dt * 2.2);
+  for (const d of BED.doors) d.pv.rotation.y = d.s * 1.55 * s3(BED.doorK);
+  // the duvet gets rumpled while she lies, sleeps or jumps on the bed, and smooth again when she makes it
+  BED.mess = Math.max(0, Math.min(1, BED.mess + dt * ((W.bedjump ?? 0) > 0.5 ? 0.25 : (W.makebed ?? 0) > 0.5 ? -0.16 : ACT.at === 'onbed' ? 0.03 : 0)));
+  const D = BED.duvet; if (D && Math.abs(D.mess - BED.mess) > 0.04) { D.mess = BED.mess; const a = D.g.attributes.position, b = D.base, m = BED.mess;
+    for (let i = 0; i < a.count; i++) { const x = b[3 * i], y = b[3 * i + 1], z = b[3 * i + 2]; a.array[3 * i + 1] = y > 0 ? y + m * (0.03 * Math.sin(x * 13 + z * 5) * Math.cos(z * 11 - x * 3) + 0.025 * Math.sin(x * 4.3 + z * 7.1)) : y; }
+    a.needsUpdate = true; D.g.computeVertexNormals(); }
+  // the pillow she hugs while she sleeps, held between her arms
+  const hp = BED.hug; if (hp) { const on = (W.sleepside ?? 0) > 0.5; hp.visible = on; if (on) { const L = TGT.hand_L.p, Rr = TGT.hand_R.p, C = TGT.chest.p; hp.position.set((L.x + Rr.x + C.x) / 3, (L.y + Rr.y + C.y) / 3, (L.z + Rr.z + C.z) / 3); hp.quaternion.copy(TGT.chest.q); } }
   // the curtains stir a little in a draught
-  BED.curtains.forEach((c, i) => { c.rotation.z = 0.012 * Math.sin(time * 0.7 + i * 2); c.position.x = -3 + 0.12 + 0.01 * Math.sin(time * 0.5 + i); });
+  const ck = s3(BED.curtK), wz = 1.0, ww = 1.7;
+  BED.curtains.forEach((c, i) => { const s = i ? 1 : -1; c.rotation.z = 0.012 * Math.sin(time * 0.7 + i * 2); c.position.x = -3 + 0.12 + 0.01 * Math.sin(time * 0.5 + i); c.position.z = wz + s * ((ww / 2 + 0.12) * (1 - ck) + (ww / 4 + 0.02) * ck); c.scale.x = 1 + 0.2 * ck; });
 }
 // she walks to the bed, the sofa, the mirror or the window and uses it
 function bedGo(name) {
@@ -5761,10 +5844,22 @@ function bedGo(name) {
     window: [{walk: S.win}, {face: -Math.PI / 2}, {play: 'window'}],
     rug: [{walk: S.rug}, {face: 0}, {play: 'lie'}],
     rugphone: [{walk: S.rug}, {face: 0}, {play: 'phonelie'}],
-    centre: [{walk: [0.2, 1.4]}, {face: 0}, {play: 'idle', t: 0.1}]};
+    centre: [{walk: [0.2, 1.4]}, {face: 0}, {play: 'idle', t: 0.1}],
+    read: [{walk: [sx, S.bed[1] - 0.45]}, {face: -Math.PI / 2}, {move: [S.bed[0], S.bed[1] - 0.45], t: 1.6, motion: 'still', fy: top, at: 'onbed'}, {face: 0}, {play: 'readbed'}],
+    sleep: onBed([{face: -Math.PI / 2}, {play: 'sleepside'}]),
+    jump: [{walk: [sx, sz]}, {face: -Math.PI / 2}, {move: [S.bed[0], S.bed[1] + 0.2], t: 1.4, motion: 'still', fy: top, at: 'onbed'}, {face: 0}, {play: 'bedjump'}],
+    make: [{walk: [sx + 0.05, sz - 0.3]}, {face: -Math.PI / 2}, {play: 'makebed', t: 12}, {play: 'idle'}],
+    wardrobe: [{walk: S.wardrobe}, {face: -Math.PI / 2}, {fn: () => { BED.doorGoal = 1; ACT.at = 'wardrobe'; }}, {play: 'wardrobe', t: 5.2},
+      {fn: () => { const ks = Object.keys(COS), i = ks.indexOf(S2c()), nx = ks[(i + 1) % ks.length]; setCostume(nx, true); }}, {play: 'twirl', t: 1.8}, {fn: () => { BED.doorGoal = 0; ACT.at = null; }}, {play: 'idle', t: 0.5},
+      {walk: S.mirror}, {face: 3 * Math.PI / 4}, {play: 'fitcheck'}],
+    curtains: [{walk: S.win}, {face: -Math.PI / 2}, {fn: () => { BED.curtGoal = BED.curtGoal > 0.5 ? 0 : 1; BED.curtMove = time + 2.6; }}, {play: 'curtains', t: 3}, {play: 'window'}],
+    lamps: [{walk: S.lampR}, {face: Math.PI}, {play: 'lampswitch', t: 0.8}, {fn: () => { BED.lampOn = !BED.lampOn; SFX.click?.(); }}, {play: 'lampswitch', t: 0.9}, {play: 'idle'}],
+    lounge: [{walk: [S.sofa[0] - 0.6, S.sofa[1] + 0.3]}, {face: -Math.PI / 2}, {move: [S.sofa[0] + 0.05, S.sofa[1] + 0.25], t: 1.6, motion: 'sofalounge', fy: 0.46, at: 'onsofa'}, {play: 'sofalounge'}]};
+  if (ACT.at === 'onsofa') q.unshift({play: 'still', t: 0.4}, {move: [S.sofa[0] - 0.55, S.sofa[1]], t: 1.2, motion: 'still', fy: 0, at: null});
   if (!P[name]) return;
   ACT.q = q.concat(P[name]); ACT.cur = null;
 }
+const S2c = () => S.p.costume || 'none';
 function initBed() {
   $('bedtog')?.addEventListener('change', e => setBed(e.target.checked));
   $('bedacts')?.addEventListener('click', e => { const b = e.target.closest('[data-bed]'); if (b) bedGo(b.dataset.bed); });
