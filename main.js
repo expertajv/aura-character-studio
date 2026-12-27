@@ -2116,7 +2116,7 @@ const MOTIONS = {
     const lt = pT('edgekiss', t), p = MOTIONS.pooledge(t), k = kissK(lt), r = p.r;
     const add = (n, x, y, z) => { const a = r[n] ??= [0, 0, 0]; a[0] += x * k; a[1] += y * k; a[2] += z * k; };
     add('abdomen', 0, 0.15, -0.08); add('chest', 0.05, 0.35, -0.12); const up = Math.max(-0.35, Math.min(0.35, KISS.dy * 3.3)); r.neck = lerp3(r.neck, [-0.02 - up, 0.3, -0.1], k); r.head = lerp3(r.head, [-0.12 - 0.3 * up, 0.75, 0.28], k);
-    r.upperArm_L = lerp3(r.upperArm_L, [-0.75, 0, 1.15], k); r.forearm_L = lerp3(r.forearm_L, [-1.35, 0, 0], k); r.hand_L = lerp3(r.hand_L, [0.1, 0, 0], k);
+    { const a = kissA(lt); r.upperArm_L = lerp3(r.upperArm_L, [-0.75, 0, 1.15], a); r.forearm_L = lerp3(r.forearm_L, [-1.35, 0, 0], a); r.hand_L = lerp3(r.hand_L, [0.1, 0, 0], a); }
     return Object.assign(p, {pout: 0.55 * kissL(lt), laugh: 0.2 + 0.45 * kissS(lt)});
   },
   edgekiss2(t) {
@@ -2124,8 +2124,30 @@ const MOTIONS = {
     const lt = pT('edgekiss2', t), p = MOTIONS.pooledge(t), k = kissK(lt), r = p.r;
     const add = (n, x, y, z) => { const a = r[n] ??= [0, 0, 0]; a[0] += x * k; a[1] += y * k; a[2] += z * k; };
     add('abdomen', 0, -0.15, 0.08); add('chest', 0.05, -0.35, 0.12); const up = Math.max(-0.35, Math.min(0.35, KISS.dy * 3.3)); r.neck = lerp3(r.neck, [-0.02 + up, -0.3, 0.1], k); r.head = lerp3(r.head, [-0.12 + 0.3 * up, -0.75, 0.28], k);
-    r.upperArm_R = lerp3(r.upperArm_R, [-1.3, 0, -0.55], k); r.forearm_R = lerp3(r.forearm_R, [-1.95, 0, 0], k); r.hand_R = lerp3(r.hand_R, [0.25, 0, 0], k);
+    { const h = kissH(lt); r.upperArm_R = lerp3(r.upperArm_R, [-1.3, 0, -0.55], h); r.forearm_R = lerp3(r.forearm_R, [-1.95, 0, 0], h); r.hand_R = lerp3(r.hand_R, [0.25, 0, 0], h); }
     return Object.assign(p, {pout: 0.55 * kissL(lt), laugh: 0.2 + 0.45 * kissS(lt)});
+  },
+  sitkiss(t) {
+    // sitting side by side with her friend (on a booth bench or the sofa): turning to her, an arm round her
+    // shoulders, a slow gentle kiss, easing back with a smile, and again
+    const lt = pT('sitkiss', t), p = MOTIONS.sit(t), k = kissK(lt), r = p.r;
+    const add = (n, x, y, z) => { const a = r[n] ??= [0, 0, 0]; a[0] += x * k; a[1] += y * k; a[2] += z * k; };
+    add('abdomen', 0, 0.15, -0.06); add('chest', 0.04, 0.35, -0.1); const up = Math.max(-0.35, Math.min(0.35, KISS.dy * 3.3)); r.neck = lerp3(r.neck, [-0.02 - up, 0.3, -0.1], k); r.head = lerp3(r.head, [-0.12 - 0.3 * up, 0.75, 0.28], k);
+    { const a = kissA(lt); r.upperArm_L = lerp3(r.upperArm_L, [-0.9, 0.8, 0.9], a); r.forearm_L = lerp3(r.forearm_L, [-0.8, 0, 0], a); r.hand_L = lerp3(r.hand_L, [0.1, 0, 0], a); }
+    r.upperArm_R = lerp3(r.upperArm_R, [-0.45, 0, -0.05], k); r.forearm_R = lerp3(r.forearm_R, [-1.1, 0, 0], k);
+    return Object.assign(p, {pout: 0.55 * kissL(lt), laugh: 0.2 + 0.45 * kissS(lt)});
+  },
+  guestsit(t) {
+    // her friend sitting beside her, relaxed, glancing about and at her (hips held on the seat)
+    const p = MOTIONS.sit(t + 3.1); p.r.head = [0.04, -0.35 + 0.3 * Math.sin(t * 0.21), 0]; return Object.assign(p, {sw: 0.12, laugh: 0.15});
+  },
+  sitkiss2(t) {
+    // her friend's side of the kiss: turning the other way to meet her, a hand coming up to her cheek
+    const lt = pT('sitkiss2', t), p = MOTIONS.sit(t), k = kissK(lt), r = p.r;
+    const add = (n, x, y, z) => { const a = r[n] ??= [0, 0, 0]; a[0] += x * k; a[1] += y * k; a[2] += z * k; };
+    add('abdomen', 0, -0.15, 0.06); add('chest', 0.04, -0.35, 0.1); const up = Math.max(-0.35, Math.min(0.35, KISS.dy * 3.3)); r.neck = lerp3(r.neck, [-0.02 + up, -0.3, 0.1], k); r.head = lerp3(r.head, [-0.12 + 0.3 * up, -0.75, 0.28], k);
+    { const h = kissH(lt); r.upperArm_R = lerp3(r.upperArm_R, [-1.3, 0, -0.55], h); r.forearm_R = lerp3(r.forearm_R, [-1.95, 0, 0], h); r.hand_R = lerp3(r.hand_R, [0.25, 0, 0], h); }
+    return Object.assign(p, {sw: 0.12, pout: 0.55 * kissL(lt), laugh: 0.2 + 0.45 * kissS(lt)});
   },
   pillowfight(t) {
     // a pillow fight, standing on the bed: the pillow swung up over her head with both hands and brought down hard
@@ -3205,7 +3227,7 @@ function plantFeet(dt, air, yaw = 0) {
   }
 }
 // dances are danced on the floor, even with Float in air on
-const NOFLOAT = new Set(['edgekiss', 'swimfree', 'swimbreast', 'swimback', 'tread', 'floatback', 'splashplay', 'wallhang', 'pooledge', 'ladderout', 'dive', 'boarddive', 'cannonball', 'pencil', 'racewin', 'sunback', 'sunfront', 'mirrorball', 'neonpose', 'fanself', 'stagehype', 'twerk', 'bodyroll', 'hipsway', 'stepclap', 'singalong', 'shuffle', 'ravejump', 'shimmy', 'slowwine', 'salsa', 'droplow', 'vogue', 'toast', 'djdeck', 'barlean']);
+const NOFLOAT = new Set(['edgekiss', 'sitkiss', 'swimfree', 'swimbreast', 'swimback', 'tread', 'floatback', 'splashplay', 'wallhang', 'pooledge', 'ladderout', 'dive', 'boarddive', 'cannonball', 'pencil', 'racewin', 'sunback', 'sunfront', 'mirrorball', 'neonpose', 'fanself', 'stagehype', 'twerk', 'bodyroll', 'hipsway', 'stepclap', 'singalong', 'shuffle', 'ravejump', 'shimmy', 'slowwine', 'salsa', 'droplow', 'vogue', 'toast', 'djdeck', 'barlean']);
 const FLT = {k: G.float ? 1 : 0, h: 0.4, y: 0, p: [0, 0, 0], v: [0, 0, 0], a: [0, 0, 0], al: [0, 0, 0]};
 // energy effects for the superpowers: a glow in each palm and an aura round her, additive sprites and one light
 const SKN = {k: 0, key: null}, FXA = [0, 0, 0, 0], FXS = [0, 0, 0, 0], MSTART = {}, PWR = {sw: 0, skin: null, gold: 0, lift: 0, g: 0, l: 0, tw: {}, hair: new THREE.Color(0xffd04a), fx: new THREE.Color(0xffe070), aura: new THREE.Color(0xffc22e), glow: 1.1, body: new THREE.Color(), bk: 0, mark: new THREE.Color(), mk: 0, pat: 0, horns: 'none', hw: 0, hornCol: new THREE.Color()};
@@ -3469,7 +3491,7 @@ const DYN = { // shapes that change over time (t), from a hand's height (lift, 0
   snap: t => { const k = Math.exp(-((t * 1.8) % 1) * 9); return [[0.45 + 0.25 * k, 0.3, 0.3, 0.12 - 0.1 * k], [0.4 + 0.5 * k, 0.5, 0.3, 0.05], [0.55 - 0.45 * k, 0.5 - 0.4 * k, 0.3, 0], [1.2, 1.3, 0.8, 0], [1.25, 1.35, 0.8, 0]]; }};
 HS.grip = [[0.5, 0.4, 0.5, 0.12], [1.15, 1.25, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.15, 1.25, 0.8, 0]];
 const mixHS = (a, b, k) => a.map((r, f) => r.map((v, i) => v + (b[f][i] - v) * k));
-const HANDS = {edgekiss: ['relaxed', 'flat'], swimfree: 'flat', swimbreast: 'flat', swimback: 'flat', tread: 'flat', floatback: 'relaxed', splashplay: 'flat', wallhang: 'relaxed', pooledge: 'flat', ladderout: 'fist', dive: 'flat', boarddive: 'flat', cannonball: 'relaxed', pencil: 'flat', racewin: ['flat', 'fist'], sunback: 'relaxed', sunfront: 'relaxed', mirrorball: 'graceful', fanself: ['relaxed', 'flat'], boothsip: ['relaxed'], stagehype: 'fist', shuffle: 'fist', ravejump: 'fist', shimmy: 'relaxed', slowwine: 'graceful', salsa: 'graceful', droplow: 'relaxed', vogue: 'flat', barlean: ['relaxed', 'fist'], stoolsip: ['relaxed', 'fist'], toast: ['relaxed', 'fist'], djdeck: ['relaxed', 'relaxed'], ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
+const HANDS = {edgekiss: ['relaxed', 'flat'], sitkiss: ['relaxed', 'flat'], swimfree: 'flat', swimbreast: 'flat', swimback: 'flat', tread: 'flat', floatback: 'relaxed', splashplay: 'flat', wallhang: 'relaxed', pooledge: 'flat', ladderout: 'fist', dive: 'flat', boarddive: 'flat', cannonball: 'relaxed', pencil: 'flat', racewin: ['flat', 'fist'], sunback: 'relaxed', sunfront: 'relaxed', mirrorball: 'graceful', fanself: ['relaxed', 'flat'], boothsip: ['relaxed'], stagehype: 'fist', shuffle: 'fist', ravejump: 'fist', shimmy: 'relaxed', slowwine: 'graceful', salsa: 'graceful', droplow: 'relaxed', vogue: 'flat', barlean: ['relaxed', 'fist'], stoolsip: ['relaxed', 'fist'], toast: ['relaxed', 'fist'], djdeck: ['relaxed', 'relaxed'], ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
   vogue: 'flat', robot: 'flat', tutting: 'flat', flamenco: 'floreo', belly: 'graceful', hula: 'graceful', bollywood: 'graceful', waltz: 'graceful', tango: 'graceful', ballet: 'graceful',
   contemporary: 'dance', jazz: 'jazzy', charleston: 'jazzy', cancan: 'jazzy', hiphop: 'loose', toprock: 'loose', disco: ['relaxed', 'point'], sultry: 'graceful', bodyroll: 'graceful',
   pose: 'graceful', snap: 'snap', bhangra: 'open', tease: 'graceful', lookback: 'graceful', blowkiss: ['relaxed', 'kiss'], shy: 'relaxed', hippop: 'graceful', hairflip: 'graceful', hairtwirl: ['graceful', 'relaxed'], beckon: ['graceful', 'beckon'], shoulders: 'relaxed',
@@ -6789,6 +6811,7 @@ function setBed(on) {
   if (on && clubOn()) setClub(false);
   if (on && !BED.built) buildBed();
   if (!on && (ACT.cur || ACT.at || ACT.q.length)) { actCancel(); }
+  if (!on && GUEST.scene === 'bed') removeGuest();
   if (!on || !BED.on) { ROOT.x = 0; ROOT.z = 0.9; ACT.yaw = 0; }
   if (!on) { ROOT.z = 0; }
   BED.on = on; if (BED.grp) BED.grp.visible = on; localStorage.setItem('bc_bed', on ? '1' : '0');
@@ -6858,14 +6881,16 @@ function bedGo(name) {
   // first get off whatever she is on
   if (ACT.at === 'onbed') q.push({play: 'still', t: 0.4}, {move: [sx, sz], t: 1.4, motion: 'still', fy: 0, at: null}, {face: Math.PI / 2});
   if (ACT.at === 'bededge') q.push({move: [sx, sz], t: 1.0, motion: 'idle', seat: 0, at: null});
-  if (ACT.at === 'sofa') q.push({move: [S.sofa[0] - 0.55, S.sofa[1]], t: 1.0, motion: 'idle', seat: 0, at: null});
+  if (ACT.at === 'sofa') q.push({move: ACT.from || [S.sofa[0] - 0.55, S.sofa[1]], t: 1.0, motion: 'idle', seat: 0, at: null});
   const onBed = m => [{walk: [sx, sz]}, {face: -Math.PI / 2}, {move: [bx, bz], t: 1.6, motion: 'still', fy: top, at: 'onbed'}, ...m];
   const P = {
     lie: onBed([{play: 'lie'}]),
     wake: onBed([{play: 'wakeup'}]),
     phone: [{walk: [sx, sz]}, {face: -Math.PI / 2}, {move: [bx, bz], t: 1.6, motion: 'still', fy: top, at: 'onbed'}, {face: Math.PI / 2}, {play: 'phonelie'}],
     edge: [{walk: [sx + 0.25, sz]}, {face: Math.PI / 2}, {move: [sx - 0.15, sz], t: 1.2, motion: 'sit', seat: 1, seatY: top - 0.02, at: 'bededge'}, {play: 'sit'}],
-    sofa: [{walk: [S.sofa[0] - 0.6, S.sofa[1]]}, {face: -Math.PI / 2}, {move: [S.sofa[0], S.sofa[1]], t: 1.2, motion: 'sit', seat: 1, seatY: 0.47, at: 'sofa'}, {play: 'sit'}],
+    kiss: (() => { const [x, z] = S.sofa, m = [x, z - 0.25]; return [...guestSteps('bed', [x, z + 0.25], -Math.PI / 2, 0.47), {walk: [x - 0.6, z - 0.25]}, {face: -Math.PI / 2}, {fn: () => { ACT.from = [x - 0.55, z - 0.25]; }},
+      {move: m, t: 1.2, motion: 'sit', seat: 1, seatY: 0.47, at: 'sofa'}, {play: 'sit', t: 0.8}, {fn: () => kissSet(GUEST.C, m, [0, -1], 'sitkiss', 'sofa')}, {play: 'sitkiss'}]; })(),
+    sofa: [{walk: [S.sofa[0] - 0.6, S.sofa[1]]}, {face: -Math.PI / 2}, {fn: () => { ACT.from = [S.sofa[0] - 0.55, S.sofa[1]]; }}, {move: [S.sofa[0], S.sofa[1]], t: 1.2, motion: 'sit', seat: 1, seatY: 0.47, at: 'sofa'}, {play: 'sit'}],
     mirror: [{walk: S.mirror}, {face: 3 * Math.PI / 4}, {play: 'fitcheck'}],
     window: [{walk: S.win}, {face: -Math.PI / 2}, {play: 'window'}],
     rug: [{walk: S.rug}, {face: 0}, {play: 'lie'}],
@@ -6887,6 +6912,9 @@ function bedGo(name) {
     curtains: [{walk: S.win}, {face: -Math.PI / 2}, {fn: () => { BED.curtGoal = BED.curtGoal > 0.5 ? 0 : 1; BED.curtMove = time + 2.6; }}, {play: 'curtains', t: 3}, {play: 'window'}],
     lamps: [{walk: S.lampR}, {face: Math.PI}, {play: 'lampswitch', t: 0.8}, {fn: () => { BED.lampOn = !BED.lampOn; SFX.click?.(); }}, {play: 'lampswitch', t: 0.9}, {play: 'idle'}],
     lounge: [{walk: [S.sofa[0] - 0.6, S.sofa[1] + 0.3]}, {face: -Math.PI / 2}, {move: [S.sofa[0] + 0.05, S.sofa[1] + 0.25], t: 1.6, motion: 'sofalounge', fy: 0.46, at: 'onsofa'}, {play: 'sofalounge'}]};
+  // she lies along the whole sofa, so her friend goes; sitting on it, she takes the other cushion
+  if (name === 'lounge' && GUEST.scene === 'bed') removeGuest();
+  if (name === 'sofa' && GUEST.scene === 'bed' && GUEST.C) P.sofa = P.kiss.slice(2, -2).concat({play: 'sit'});
   if (ACT.at === 'onsofa') q.unshift({play: 'still', t: 0.4}, {move: [S.sofa[0] - 0.55, S.sofa[1]], t: 1.2, motion: 'still', fy: 0, at: null});
   if (!P[name]) return;
   ACT.q = q.concat(P[name]); ACT.cur = null;
@@ -7089,6 +7117,7 @@ function setClub(on) {
   if (on && BED.on) setBed(false);
   if (on && !CLUB.built) buildClub();
   if (!on && (ACT.cur || ACT.at || ACT.q.length)) actCancel();
+  if (!on && GUEST.scene === 'club') removeGuest();
   ROOT.x = 0; ROOT.z = on ? 1.6 : 0; ACT.yaw = 0;
   CLUB.on = on; if (CLUB.grp) CLUB.grp.visible = on; localStorage.setItem('bc_club', on ? '1' : '0');
   document.querySelectorAll('.clubonly').forEach(e => e.hidden = !on);
@@ -7205,6 +7234,8 @@ function clubGo(name) {
     dj: [{walk: [-1.6, 0.2]}, {walk: [-1.65, -3.4]}, {walk: [S.dj[0], S.dj[1]]}, {face: 0}, {fn: () => { ACT.at = 'dj'; }}, {play: 'djdeck'}],
     twerk: dance('twerk'), bodyroll: dance('bodyroll'), hipsway: dance('hipsway'), stepclap: dance('stepclap'), singalong: dance('singalong'),
     stool: stool(2), stool2: stool(4), booth: booth(1, false), boothlie: booth(1, true),
+    kiss: (() => { const [x, z] = S.booths[0], m = [x + 0.18, z + 0.25]; return [...guestSteps('club', [x + 0.18, z - 0.25], Math.PI / 2, 0.44), {walk: [x + 0.9, z + 0.25]}, {face: Math.PI / 2}, {fn: () => { ACT.from = [x + 0.9, z + 0.25]; }},
+      {move: m, t: 1.1, motion: 'sit', seat: 1, seatY: 0.44, at: 'booth'}, {play: 'sit', t: 0.8}, {fn: () => kissSet(GUEST.C, m, [0, 1], 'sitkiss', 'booth')}, {play: 'sitkiss'}]; })(),
     centre: [{walk: [0, 2.4]}, {face: 0}, {play: 'idle', t: 0.1}]}[name];
   if (!P) return;
   ACT.q = q.concat(P); ACT.cur = null;
@@ -7437,9 +7468,12 @@ const inPool = (x, z, m = 0) => x > POOL.X0 + m && x < POOL.X1 - m && z > POOL.Z
 // the kiss on the edge, through its 11 s cycle: k turned to each other, L lips together, S the smile after
 const kissK = lt => Math.min(1, lt / 1.3) * kf(lt % 11, [[0, 0.35], [1.3, 1], [5.3, 1], [6.5, 0.35], [11, 0.35]]);
 const kissL = lt => kf(lt % 11, [[0.9, 0], [1.3, 1], [5.1, 1], [5.5, 0]]) * Math.min(1, lt / 1.3);
+// the arm round her shoulders (up through the kiss and the smile after), and her friend's hand to her cheek (only while their lips meet)
+const kissA = lt => Math.min(1, lt / 1.3) * kf(lt % 11, [[0, 0], [1.3, 1], [9.4, 1], [11, 0]]);
+const kissH = lt => Math.min(1, lt / 1.3) * kf(lt % 11, [[0.4, 0], [1.4, 1], [5.1, 1], [6.3, 0]]);
 const kissS = lt => kf(lt % 11, [[5.3, 0], [6.2, 1], [10, 1], [11, 0]]);
 const lerp3 = (a = [0, 0, 0], b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-const KISS = {C: null, z0: 0, dy: 0};
+const KISS = {C: null, dy: 0, mot: 'edgekiss', at: 'edge', ax: [0, 1], p0: [0, 0]};
 function crawlArm(c) {
   if (c < 0.5) { const s = c / 0.5; return [kf(s, [[0, -3.05], [0.25, -2.6], [0.6, -1.4], [1, 0.3]]), 0.05, kf(s, [[0, -0.1], [0.3, -0.75], [0.6, -1.1], [0.9, -0.35], [1, -0.15]])]; }
   const s = (c - 0.5) / 0.5;
@@ -7746,13 +7780,7 @@ function stepPool(dt) {
     _fm.compose(_fv.set(d.x, POOL.wy + 0.004, d.z), _fq2.identity(), _fs.set(s * (0.3 + f), 1, s * (0.3 + f))); R.I.setMatrixAt(k, _fm); });
   R.I.instanceMatrix.needsUpdate = true; R.I.material.opacity = 0.5;
   stepRace(dt);
-  // the kiss: she eases along the edge so that their faces just meet (and never pass through each other)
-  if (KISS.C && G.motion === 'edgekiss' && ACT.at === 'edge' && bonesObj.head && (W.edgekiss ?? 0) > 0.6) {
-    const C = KISS.C, k = kissK(time - (MSTART.edgekiss ?? time)), mh = bonesObj.head.getWorldPosition(_pw).clone(), ph = C.bones.head.getWorldPosition(new THREE.Vector3());
-    KISS.dy += (ph.y - mh.y - KISS.dy) * Math.min(1, dt * 3);
-    const gap = 0.155 + 0.2 * (1 - k), err = (mh.z - ph.z) - gap;
-    ROOT.z = Math.max(KISS.z0 - 0.15, Math.min(KISS.z0 + 0.2, ROOT.z - Math.max(-0.3 * dt, Math.min(0.3 * dt, err * dt * 4))));
-  }
+
 }
 // ---- routes round the deck: she walks round the pool, never across it
 function deckPath(ax, az, bx, bz) {
@@ -7840,7 +7868,7 @@ function kissSteps() {
   if (!C || !PCREW.on) return [{fn: () => showHint('Turn on the other swimmers and sunbathers first', 2200)}];
   const x = C.x, z = C.z + 0.5;
   return [walkTo(x - 0.33, z), {face: Math.PI / 2}, {fn: () => { ACT.from = [x - 0.33, z]; }}, {move: [x, z], t: 1.1, motion: 'pooledge', at: 'edge'}, {play: 'pooledge', t: 0.8},
-    {fn: () => { KISS.C = C; KISS.z0 = z; KISS.dy = 0; }}, {play: 'edgekiss'}];
+    {fn: () => kissSet(C, [x, z], [0, 1], 'edgekiss', 'edge')}, {play: 'edgekiss'}];
 }
 function raceSteps() {
   const lx = -0.6, bz = POOL.Z1 + 0.3, V = 1.4;
@@ -7890,7 +7918,7 @@ function initPool() {
 // ---- the other women at the pool: one sunbathing, one sitting on the edge with her feet in, two swimming laps
 // (and racing her when she asks). Built the same way as the dancers, in swimwear, curvy and hourglass figures.
 const PCREW = {list: [], busy: false, on: localStorage.getItem('bc_pcrew') !== '0', tried: false};
-const PCREW_BODY = ['Curvy', 'Hourglass', 'Ideal', 'Curvy'];
+const PCREW_BODY = ['Curvy', 'Ideal', 'Curvy', 'Ideal'];
 function poolRoles() {
   const L = POOL.loungers, A = [
     {k: 'lounge', m: 'sunback', x: L[3].hinge + 0.12, z: L[3].z, yaw: Math.PI / 2, b: 0.36},
@@ -7903,7 +7931,9 @@ async function buildPoolCrew() {
   if (CREW.busy || PCREW.busy || !bodyMesh || !POOL.built) return;
   PCREW.busy = true; PCREW.tried = true;
   for (const C of PCREW.list) { C.g.parent?.remove(C.g); for (const m of C.mats) m.dispose(); for (const g of C.geos) g.dispose(); } PCREW.list = [];
-  const roles = poolRoles(), looks = await crewLooks(roles.length, [...PCREW_BODY].sort(() => Math.random() - 0.5), () => { S.p.base = choose(['bikini', 'swim', 'sport', 'bikini']); S.p.top = 'none'; S.p.bottom = 'none'; }, 'The others are coming to the pool…');
+  // base layer off for everyone at the pool, except the friend on the edge who sits and kisses her (she keeps a swimsuit on)
+  const roles = poolRoles(); let ri = 0;
+  const looks = await crewLooks(roles.length, [...PCREW_BODY].sort(() => Math.random() - 0.5), () => { S.p.base = roles[ri++]?.k === 'edge' ? choose(['bikini', 'swim', 'sport']) : 'none'; S.p.top = 'none'; S.p.bottom = 'none'; }, 'The others are coming to the pool…');
   looks.forEach((C, i) => {
     const R = roles[i]; C.role = R; C.m = R.m; C.t0 = time - Math.random() * 20; C.prev = null;
     if (R.k === 'swim') { C.x = R.lane; C.z = POOL.Z0 + 1 + Math.random() * (POOL.Z1 - POOL.Z0 - 2); C.dir = Math.random() < 0.5 ? 1 : -1; C.yaw = C.dir > 0 ? 0 : Math.PI; C.v = R.v * (0.92 + Math.random() * 0.16); C.turn = 0; if (C.U?.uWet) C.U.uWet.value = 1; }
@@ -7952,12 +7982,64 @@ function stepPoolCrew(dt) {
   }
 }
 
+// ---------------- a kiss with a friend (pool edge, club booth, bedroom sofa) ----------------
+function kissSet(C, p0, ax, mot, at) { Object.assign(KISS, {C, p0, ax, mot, at, dy: 0}); }
+// she eases along the seat toward her friend so that their faces just meet (and never pass through each other)
+function stepKiss(dt) {
+  if (!KISS.C || G.motion !== KISS.mot || ACT.at !== KISS.at || !bonesObj.head || (W[KISS.mot] ?? 0) < 0.6) return;
+  const C = KISS.C, k = kissK(time - (MSTART[KISS.mot] ?? time)), mh = bonesObj.head.getWorldPosition(_pw).clone(), ph = C.bones.head.getWorldPosition(new THREE.Vector3());
+  KISS.dy += (ph.y - mh.y - KISS.dy) * Math.min(1, dt * 3);
+  const [ax, az] = KISS.ax, gap = 0.155 + 0.2 * (1 - k), err = (mh.x - ph.x) * ax + (mh.z - ph.z) * az - gap;
+  const d0 = (ROOT.x - KISS.p0[0]) * ax + (ROOT.z - KISS.p0[1]) * az, d = Math.max(-0.15, Math.min(0.2, d0 - Math.max(-0.3 * dt, Math.min(0.3 * dt, err * dt * 4))));
+  ROOT.x = KISS.p0[0] + ax * d; ROOT.z = KISS.p0[1] + az * d;
+}
+// the friend who comes and sits with her in the club or the bedroom (in a bikini or swimsuit)
+const GUEST = {C: null, scene: null, busy: false, fail: false};
+function removeGuest() {
+  const C = GUEST.C; if (!C) return; if (KISS.C === C) KISS.C = null;
+  C.g.parent?.remove(C.g); for (const m of C.mats) m.dispose(); for (const g of C.geos) g.dispose(); GUEST.C = null; GUEST.scene = null;
+}
+async function buildGuest(where, at, yaw, b) {
+  GUEST.busy = true; GUEST.fail = false; removeGuest();
+  const L = await crewLooks(1, [choose(['Curvy', 'Hourglass', 'Ideal'])], () => { S.p.base = choose(['bikini', 'swim', 'sport']); S.p.top = 'none'; S.p.bottom = 'none'; }, 'Her friend is coming over…');
+  const C = L[0], here = where === 'club' ? clubOn() : BED.on;
+  if (!C || !here) { if (C) { for (const m of C.mats) m.dispose(); for (const g of C.geos) g.dispose(); } GUEST.fail = !C; GUEST.busy = false; return; }
+  Object.assign(C, {x: at[0], z: at[1], yaw, b, m: 'guestsit', t0: time, prev: null});
+  scene.add(C.g); GUEST.C = C; GUEST.scene = where; GUEST.busy = false;
+}
+// the first steps of a kiss route: have the friend sit down first (bringing her in if she is not there yet)
+function guestSteps(scene, at, yaw, b) {
+  return [{fn: () => { if (!(GUEST.C && GUEST.scene === scene && GUEST.C.x === at[0] && GUEST.C.z === at[1])) { removeGuest(); } }},
+    {until: () => {
+      if (GUEST.C) return true;
+      if (GUEST.fail) { GUEST.fail = false; ACT.q = []; showHint('Her friend could not come over.', 2200); return true; }
+      if (!GUEST.busy && !CREW.busy && !PCREW.busy) buildGuest(scene, at, yaw, b);
+      return false;
+    }}];
+}
+function stepGuest(dt) {
+  const C = GUEST.C; if (!C) return;
+  const on = GUEST.scene === 'club' ? clubOn() : BED.on; C.g.visible = on; if (!on) return;
+  if (KISS.C === C) {
+    if (G.motion === 'sitkiss' && ACT.at === KISS.at) { if (C.m !== 'sitkiss2') { C.prev = {m: C.m, t0: C.t0}; C.m = 'sitkiss2'; C.t0 = MSTART.sitkiss ?? time; } }
+    else if (ACT.at !== KISS.at || !['sitkiss', 'sit'].includes(G.motion)) { if (C.m === 'sitkiss2') { C.prev = {m: C.m, t0: C.t0}; C.m = 'guestsit'; C.t0 = time; } KISS.C = null; }
+  }
+  const p = crewSample(C.m, C.t0); if (!p) return;
+  const bl = C.prev ? s3(Math.min(1, (time - C.t0) / 0.8)) : 1, q = bl < 1 ? crewSample(C.prev.m, C.prev.t0) : null; if (bl >= 1) C.prev = null;
+  crewFK(C, p, q, bl);
+  const P = C.P, d = 0.12 * C.u - P.pelvis.y; for (const n of A.BONES) P[n].y += d;
+  C.g.position.set(C.x, C.b, C.z); C.g.rotation.set(0, C.yaw, 0);
+  for (const n of A.BONES) { const bn = C.bones[n]; bn.position.copy(P[n]); bn.quaternion.copy(C.D[n]).multiply(C.RQ[n]); }
+  crewHair(C);
+}
+
 // ---------------- each frame, and setup ----------------
 function stepStudio(dt) {
   stepBed(dt);
   stepClub(dt);
   stepCrew(dt);
   stepPoolCrew(dt);
+  stepGuest(dt);
   stepPole(dt);
   stepKeys(dt);
   if (!WASH.on && (ACT.cur || ACT.q.length)) stepAct(dt);
@@ -7966,6 +8048,7 @@ function stepStudio(dt) {
   stepToys(dt);
   stepWash(dt);
   stepPool(dt);
+  stepKiss(dt);
   const ey = MR?.eye?.L; if (ey) U.uEye.value.set(Math.abs(ey.c[0]), ey.c[1], ey.c[2], ey.r);
 }
 function initStudio() {
