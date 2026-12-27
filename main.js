@@ -81,7 +81,9 @@ const LPRE = {
   Moonlight: {kc: '#a9bcff', key: 1.6, az: -40, el: 40, rc: '#6f86ff', rim: 2.2, fc: '#5a6a9a', amb: 0.28, exp: 0.95, bg: '#0b1020'},
   'Neon club': {kc: '#ff4fb8', key: 2.4, az: -70, el: 25, rc: '#39d5ff', rim: 3.2, fc: '#6a4aff', amb: 0.2, exp: 1, bg: '#120818'},
   Backlit: {kc: '#ffe8d0', key: 0.7, az: 25, el: 40, rc: '#ffffff', rim: 4.2, fc: '#eef2ff', amb: 0.35, exp: 1.05, bg: ''},
-  Candlelight: {kc: '#ff9a4a', key: 2.2, az: 45, el: 10, rc: '#ff7a3a', rim: 0.9, fc: '#7a4a2a', amb: 0.25, exp: 1, bg: '#1a0f0a'}};
+  Candlelight: {kc: '#ff9a4a', key: 2.2, az: 45, el: 10, rc: '#ff7a3a', rim: 0.9, fc: '#7a4a2a', amb: 0.25, exp: 1, bg: '#1a0f0a'},
+  // night with the lights off: a dull, cool glow from a window, deep shadows, everything dim
+  Night: {kc: '#8d9bd0', key: 0.75, az: -35, el: 32, rc: '#4c5c94', rim: 0.55, fc: '#26304c', amb: 0.12, exp: 0.6, bg: '#05070d'}};
 let LT = {preset: 'Studio', ...LPRE.Studio, warm: 0, shadow: true};
 try { const o = JSON.parse(localStorage.getItem('bc_light') || 'null'); if (o && LPRE[o.preset]) LT = {...LT, ...o}; } catch {}
 const LDIR = {k: [0, 1, 0], r: [0, 1, 0]};
@@ -136,7 +138,7 @@ const U = {uSel: {value: -1}, uBump: {value: 0.00007}, uSss: {value: 1}, uChT: {
   uBr: {value: new THREE.Vector3(0.056, 0.128, 0.074)}, uBs: {value: 1}, uCloth: {value: new THREE.Color('#1d1d22')},
   uC1: {value: new THREE.Color('#ece7df')}, uC2: {value: new THREE.Color('#3b5a86')}, uWear: {value: new THREE.Vector3()}, uKeep: {value: 0}, uSim: {value: new THREE.Vector2()},
   uSh: {value: new THREE.Vector4(0.15, 1.3, 0, 0.5)}, uAd: {value: new THREE.Vector3(0.27, -0.96, 0)}, uLegY: {value: new THREE.Vector2(-0.42, -0.82)},
-  uJigL: {value: new THREE.Vector3()}, uJigR: {value: new THREE.Vector3()}, uLaugh: {value: 0},
+  uJigL: {value: new THREE.Vector3()}, uJigR: {value: new THREE.Vector3()}, uLaugh: {value: 0}, uPout: {value: 0}, uYawn: {value: 0}, uPT: {value: new THREE.Vector2()},
   uWrap: {value: new THREE.Vector4()}, uCos: {value: 0}, uCosK: {value: 0}, uCosA: {value: new THREE.Color()}, uCosB: {value: new THREE.Color()}, uCosC: {value: new THREE.Color()},
   uMaskK: {value: 0}, uMaskC: {value: new THREE.Color('#9fcfae')}, uToe: {value: new THREE.Vector4(0, 0, -9, -9)}, uNailK: {value: new THREE.Vector2()}, uNailC: {value: new THREE.Color('#c41a3b')}, uLotion: {value: 0}, uHeadI: {value: -9},
   uBodyC: {value: new THREE.Color()}, uBodyK: {value: 0}, uMarkC: {value: new THREE.Color()}, uMarkK: {value: 0}, uPat: {value: 0}, uTime: {value: 0}, uHitP: {value: new THREE.Vector3()}, uHitC: {value: new THREE.Color()}, uHitK: {value: 0}, uHitR: {value: 0.06}, uHitL: {value: 4},
@@ -497,8 +499,8 @@ function skinMat(clothOn, Uo = U) {
   m.onBeforeCompile = sh => {
     for (const k in Uo) sh.uniforms[k] = Uo[k];
     sh.uniforms.uClothOn = {value: clothOn ? 1 : 0};
-    sh.vertexShader = 'attribute vec3 lau;\nuniform float uLaugh;\nattribute vec2 jig;\nuniform vec3 uJigL;\nuniform vec3 uJigR;\nattribute float bid;\nattribute float hw;\nattribute float zone;\nattribute float cut;\nvarying float vBid;\nvarying float vHw;\nvarying float vArm;\nvarying float vCut;\nvarying vec3 vOP;\n' +
-      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += jig.x * uJigL + jig.y * uJigR + lau * uLaugh;\nvBid = bid; vHw = hw; vArm = zone; vCut = cut; vOP = position;');
+    sh.vertexShader = 'attribute vec3 lau;\nuniform float uLaugh;\nattribute vec3 pou;\nattribute vec3 ywn;\nuniform float uPout;\nuniform float uYawn;\nattribute vec3 pta;\nattribute vec3 ptb;\nuniform vec2 uPT;\nattribute vec2 jig;\nuniform vec3 uJigL;\nuniform vec3 uJigR;\nattribute float bid;\nattribute float hw;\nattribute float zone;\nattribute float cut;\nvarying float vBid;\nvarying float vHw;\nvarying float vArm;\nvarying float vCut;\nvarying vec3 vOP;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += jig.x * uJigL + jig.y * uJigR + lau * uLaugh + pou * uPout + ywn * uYawn + pta * uPT.x + ptb * uPT.y;\nvBid = bid; vHw = hw; vArm = zone; vCut = cut; vOP = position;');
     // cut: the hidden end of a head, hand or foot mesh, under the body's skin past the band it shares with it
     sh.fragmentShader = 'uniform vec3 uHitP;\nuniform vec3 uHitC;\nuniform float uHitK;\nuniform float uHitR;\nuniform vec3 uBodyC;\nuniform float uBodyK;\nuniform vec3 uMarkC;\nuniform float uMarkK;\nuniform float uPat;\nuniform float uTime;\nuniform float uSel;\nuniform float uBump;\nuniform float uSss;\nvarying float vBid;\nvarying float vHw;\nvarying float vCut;\nvarying vec3 vOP;\nuniform highp sampler3D uPaint;\nuniform vec3 uPMin;\nuniform vec3 uPSize;\n' + NOISE + MARKS + CLOTH + SKH + LAND + PAMPER +
       sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vCut > 0.5) discard;').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + BUMP).replace('#include <dithering_fragment>', SEL + '\n#include <dithering_fragment>')
@@ -729,6 +731,8 @@ function createBody(r) {
   geo.setAttribute('cut', new THREE.BufferAttribute(new Float32Array(nb), 1));
   geo.setAttribute('jig', new THREE.BufferAttribute(new Float32Array(nb * 2), 2));
   geo.setAttribute('lau', new THREE.BufferAttribute(new Float32Array(nb * 3), 3));
+  geo.setAttribute('pou', new THREE.BufferAttribute(new Float32Array(nb * 3), 3)); geo.setAttribute('ywn', new THREE.BufferAttribute(new Float32Array(nb * 3), 3));
+  geo.setAttribute('pta', new THREE.BufferAttribute(new Float32Array(nb * 3), 3)); geo.setAttribute('ptb', new THREE.BufferAttribute(new Float32Array(nb * 3), 3));
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
@@ -776,13 +780,17 @@ function eyeFrame(k) {
 }
 let lauDone = false;
 const laughP = P => ({...P, smile: Math.min(2, (P.smile ?? 0) + 1.1), cheekFull: Math.min(2, (P.cheekFull ?? 0) + 0.35), cheekBones: Math.min(2, (P.cheekBones ?? 0) + 0.2), eyeOpen: Math.max(-2, (P.eyeOpen ?? 0) - 0.55), mouthW: Math.min(2, (P.mouthW ?? 0) + 0.35), dimples: Math.min(2, (P.dimples ?? 0) + 0.6)});
+// a kiss pout: the mouth narrowed and pushed forward, both lips fuller, cheeks drawn in a little; and a yawn: eyes
+// squeezed shut, the jaw long and the mouth narrow
+const poutP = P => ({...P, mouthW: Math.max(-2, (P.mouthW ?? 0) - 1.3), mouthFwd: Math.min(2, (P.mouthFwd ?? 0) + 1.2), upperLip: Math.min(2, (P.upperLip ?? 0) + 0.5), lowerLip: Math.min(2, (P.lowerLip ?? 0) + 0.6), smile: (P.smile ?? 0) - 0.2, cheekFull: (P.cheekFull ?? 0) - 0.4});
+const yawnP = P => ({...P, eyeOpen: Math.max(-2, (P.eyeOpen ?? 0) - 1.6), jawDrop: Math.min(2, (P.jawDrop ?? 0) + 1.2), mouthW: (P.mouthW ?? 0) - 0.5, cheekFull: (P.cheekFull ?? 0) - 0.3});
 function mhUpdate(full) {
   mhDirty = false;
   if (!MH) return;
   if (world) exitPhysics();
   // her laughing face, worked out with the same shape: the corners of the mouth up, cheeks lifted, eyes narrowed.
   // Only the difference on her head is kept and blended in on the GPU, so it costs nothing to animate.
-  const rl = full || !bodyMesh || !lauDone ? MHB.build(MH, laughP(S.p)) : null;
+  const rl = full || !bodyMesh || !lauDone ? MHB.build(MH, laughP(S.p)) : null, rp = rl && MHB.build(MH, poutP(S.p)), ry = rl && MHB.build(MH, yawnP(S.p));
   const r = MHB.build(MH, S.p); MR = r;
   SK = r.SK; act = activeBones();
   headFrame(r);
@@ -795,7 +803,12 @@ function mhUpdate(full) {
   }
   if (rl) { lauDone = true; const L = cache.body.geo.attributes.lau, a = L.array, dom = cache.body.info.dom, hi = A.BONES.indexOf('head'), ni = A.BONES.indexOf('neck');
     for (let v = 0; v < dom.length; v++) { const k = dom[v] === hi ? 1 : dom[v] === ni ? 0.5 : 0; for (let j = 0; j < 3; j++) a[3 * v + j] = k ? (rl.pos[3 * v + j] - r.pos[3 * v + j]) * k : 0; }
-    L.needsUpdate = true; }
+    L.needsUpdate = true;
+    for (const [nm, rx] of [['pou', rp], ['ywn', ry]]) { const L2 = cache.body.geo.attributes[nm], b = L2.array;
+      for (let v = 0; v < dom.length; v++) { const k = dom[v] === hi ? 1 : 0; for (let j = 0; j < 3; j++) b[3 * v + j] = k ? rx.pos[3 * v + j] - r.pos[3 * v + j] : 0; }
+      L2.needsUpdate = true; }
+    const t0 = MHB.build(MH, {...S.p, pelvisTilt: 0}), tA = MHB.build(MH, {...S.p, pelvisTilt: 2}), tB = MHB.build(MH, {...S.p, pelvisTilt: -2});
+    for (const [nm, rx] of [['pta', tA], ['ptb', tB]]) { const L3 = cache.body.geo.attributes[nm], b = L3.array; for (let i = 0; i < b.length; i++) b[i] = (rx.pos[i] - t0.pos[i]) / 2; L3.needsUpdate = true; } }
   rigUniforms(S.p);
   placeEyes(r);
   if (full) {
@@ -1385,6 +1398,88 @@ const MOTIONS = {
     return {br: 0, gnd: 1, flr: 1, tilt: -Math.PI / 2, roll: ang, yaw: Math.PI / 2, off: [-0.15 * (ang - Math.PI), 0, 0], r: {neck: [0.05, 0, 0], head: [0.05, 0, 0], chest: [0, 0.1 * Math.sin(ang), 0],
       upperArm_L: [-2.85, 0, 0.12], upperArm_R: [-2.85, 0, -0.12], forearm_L: [-0.12, 0, 0], forearm_R: [-0.12, 0, 0],
       thigh_L: [-0.04 - 0.25 * mv, 0, -0.02], thigh_R: [-0.04, 0, 0.02], shin_L: [0.08 + 0.4 * mv, 0, 0], shin_R: [0.08, 0, 0], foot_L: [0.5, 0, 0], foot_R: [0.5, 0, 0]}};
+  },
+  lipstick(t) {
+    // lipstick at the mirror: the lipstick up to her lips, drawn across the top lip and then the bottom one, the
+    // lips pressed together a few times, then she leans in to her reflection with a kiss pout and a smile
+    const lt = t - (MSTART.lipstick ?? 0), c = (lt % 14) / 14, br = Math.sin(t * TAU / 4.4), sw = Math.sin(lt * TAU * 0.9);
+    const app = kf(c, [[0, 0], [0.08, 1], [0.46, 1], [0.52, 0]]), press = kf(c, [[0.5, 0], [0.55, 1], [0.68, 1], [0.72, 0]]), lean = kf(c, [[0.7, 0], [0.76, 1], [0.9, 1], [0.95, 0]]);
+    const top = c < 0.27 ? 1 : 0;
+    const p = mixPose(br, [
+      [app, {r: {neck: [-0.04, 0, 0], head: [-0.08, 0.08 * sw, 0.06], upperArm_R: [-1.3 + 0.05 * top, 0, 0.36 + 0.07 * sw], forearm_R: [-2.3, 0, 0], hand_R: [0.1, 0.25 * sw, 0],
+        upperArm_L: [-0.5, 0, 0.12], forearm_L: [-1.6, 0, 0], hand_L: [0.2, 0, 0]}}],
+      [press, {r: {head: [0.02, 0.1 * Math.sin(lt * 2), 0], upperArm_R: [-0.5, 0, 0.15], forearm_R: [-1.5, 0, 0], upperArm_L: [-0.5, 0, 0.12], forearm_L: [-1.5, 0, 0]}}],
+      [lean, {r: {abdomen: [0.1, 0, 0], chest: [0.16, 0, 0], neck: [-0.1, 0, 0], head: [-0.05, 0.12, -0.14], upperArm_L: [0.12, 0, 0.3], forearm_L: [-0.3, 0, 0], upperArm_R: [0.12, 0, -0.3], forearm_R: [-0.3, 0, 0],
+        thigh_R: [-0.12, 0, -0.04], shin_R: [0.22, 0, 0]}}]], {pelvis: [0, 0, 0.03]});
+    p.pout = app * 0.3 + press * (0.25 + 0.35 * Math.max(0, Math.sin(lt * 5))) + lean; p.laugh = kf(c, [[0.92, 0], [0.96, 0.4], [1, 0]]); return p;
+  },
+  fogwipe(t) {
+    // in her towel at the steamed-up mirror: a hand wiped round and round over the glass to clear it, then she
+    // leans in to look at herself, turning her face side to side, touching her cheek and smiling at what she sees
+    const lt = t - (MSTART.fogwipe ?? 0), c = (lt % 13) / 13, br = Math.sin(t * TAU / 4.4), w = lt * TAU * 0.85;
+    const wipe = kf(c, [[0, 0], [0.07, 1], [0.48, 1], [0.54, 0]]), look = kf(c, [[0.52, 0], [0.6, 1], [0.94, 1], [1, 0]]), tw = Math.sin(lt * 1.3), ch = kf(c, [[0.7, 0], [0.74, 1], [0.84, 1], [0.88, 0]]);
+    const p = mixPose(br, [
+      [wipe, {r: {abdomen: [0.2, 0, 0], chest: [0.32, 0, 0], neck: [-0.15, 0, 0], head: [-0.2, 0, 0], upperArm_R: [-2.55 + 0.2 * Math.sin(w), 0, 0.5 + 0.2 * Math.cos(w)], forearm_R: [-0.12, 0, 0], hand_R: [-0.45, 0, 0],
+        thigh_R: [-0.15, 0, 0], shin_R: [0.2, 0, 0]}}],
+      [look, {r: {abdomen: [0.1, 0, 0], chest: [0.12, 0.05 * tw, 0], neck: [-0.05, 0.12 * tw, 0], head: [-0.04, 0.3 * tw, 0.06 * tw], upperArm_R: [0.1, 0, -0.12], forearm_R: [-0.25, 0, 0],
+        upperArm_L: [-1.0 * ch, 0, 0.35 * ch], forearm_L: [-2.0 * ch, 0, 0], hand_L: [0.2 * ch, 0, 0]}}]],
+      {upperArm_L: [-0.35, 0, 0.12], forearm_L: [-1.9, 0, 0], hand_L: [0.3, 0, 0]});
+    p.laugh = look * 0.25; p.pout = ch * 0.5; return p;
+  },
+  wakeup(t) {
+    // waking up on the floor: asleep, then a long stretch, arms right up past her head and toes pointed, her back
+    // arching off the floor with a big yawn; she rubs her eyes, then props herself up on her elbows with a smile
+    const lt = (t - (MSTART.wakeup ?? 0)) % 14, br = Math.sin(t * TAU / 5.5);
+    const sl = kf(lt, [[0, 1], [1, 1], [1.8, 0], [12.4, 0], [13.6, 1]]), st = kf(lt, [[1, 0], [2.4, 1], [4.8, 1], [5.8, 0]]), rub = kf(lt, [[5.4, 0], [6.1, 1], [7.8, 1], [8.4, 0]]), up = kf(lt, [[8.2, 0], [9.2, 1], [12, 1], [12.8, 0]]);
+    const tr = Math.sin(lt * 9) * 0.12, qv = Math.sin(lt * 18) * 0.03 * st;
+    const p = mixPose(br * 1.3, [
+      [sl, {r: {head: [0.12, -0.45, 0], upperArm_L: [-0.1, 0, 0.12], forearm_L: [-0.4, 0, 0], upperArm_R: [-0.1, 0, -0.12], forearm_R: [-0.4, 0, 0], thigh_L: [-0.05, 0, 0.03], shin_L: [0.15, 0, 0]}}],
+      [st, {r: {abdomen: [-0.04, 0, 0], chest: [-0.07 + qv, 0, 0], neck: [-0.05, 0, 0], head: [-0.1, 0, 0], upperArm_L: [-2.95, 0, 0.18], upperArm_R: [-2.95, 0, -0.18], forearm_L: [-0.1, 0, 0], forearm_R: [-0.1, 0, 0],
+        hand_L: [-0.3, 0, 0], hand_R: [-0.3, 0, 0], thigh_L: [0.06, 0, 0], thigh_R: [0.06, 0, 0], foot_L: [0.75, 0, 0], foot_R: [0.75, 0, 0]}}],
+      [rub, {r: {head: [0.2, 0, 0], upperArm_L: [-1.3, 0, -0.42], forearm_L: [-2.35, 0, 0], hand_L: [0.3, tr, 0], upperArm_R: [-1.3, 0, 0.42], forearm_R: [-2.35, 0, 0], hand_R: [0.3, -tr, 0],
+        thigh_L: [-0.8, 0, 0.05], shin_L: [1.5, 0, 0]}}],
+      [up, {r: {abdomen: [0.25, 0, 0], chest: [0.3, 0, 0], neck: [0.05, 0, 0], head: [0.25, 0.15 * Math.sin(lt * 0.8), 0.08], upperArm_L: [0.75, 0, 0.3], forearm_L: [-1.2, 0, 0], upperArm_R: [0.75, 0, -0.3], forearm_R: [-1.2, 0, 0],
+        thigh_L: [-0.95, 0, 0.06], shin_L: [1.65, 0, 0], foot_L: [-0.2, 0, 0], foot_R: [0.4, 0, 0]}}]]);
+    Object.assign(p, {gnd: 1, flr: 1, tilt: -Math.PI / 2, yaw: Math.PI / 2, yawn: kf(lt, [[2.4, 0], [3.0, 1], [4.4, 1], [5.0, 0]]), laugh: up * 0.3}); return p;
+  },
+  phonelie(t) {
+    // on her tummy on the floor, up on her elbows with the phone in both hands, scrolling, her feet kicking up
+    // and down behind her by turns, ankles crossing now and then, giggling at something now and again
+    const br = Math.sin(t * TAU / 4.8), k = t * 2.3, cr = 0.5 + 0.5 * Math.sin(t * 0.31), gg = Math.max(0, Math.sin(t * 0.43) - 0.7) / 0.3;
+    const sc = Math.max(0, Math.sin(t * 2.1)) ** 4;
+    return {br, gnd: 1, flr: 1, tilt: -Math.PI / 2, roll: Math.PI, yaw: Math.PI / 2, off: [0, 0, 0], laugh: gg * 0.6, r: {
+      abdomen: [-0.18, 0, 0], chest: [-0.35, 0, 0], neck: [-0.25, 0, 0], head: [0.1 + 0.05 * gg, 0.08 * Math.sin(t * 0.37), 0.06 * gg],
+      upperArm_L: [-1.25, 0, -0.22], upperArm_R: [-1.25, 0, 0.22], forearm_L: [-1.85, 0, 0], forearm_R: [-1.85, 0, 0], hand_L: [0.45, 0, 0], hand_R: [0.45 + 0.08 * sc, 0, 0],
+      thigh_L: [0.06, 0, 0.03 - 0.06 * cr], thigh_R: [0.06, 0, -0.03 + 0.06 * cr], shin_L: [1.15 + 0.55 * Math.sin(k), 0, 0], shin_R: [1.15 - 0.55 * Math.sin(k), 0, 0], foot_L: [0.55, 0, 0], foot_R: [0.55, 0, 0]}};
+  },
+  beckon(t) {
+    // "come here": a hand on her hip, the other held out palm up, one finger curling her toward you, a tilt of
+    // the head and a small smile
+    const br = Math.sin(t * TAU / 4.2), k = 0.5 - 0.5 * Math.cos(t * TAU * 1.3), sw = Math.sin(t * 0.9);
+    return {br, off: [0.015 * sw, 0, 0], laugh: 0.2, pout: 0.15, r: {pelvis: [0, -0.04, 0.06], chest: [0.02, 0.04, -0.03], head: [0.06, 0.08, -0.14 + 0.03 * sw],
+      upperArm_R: [-0.85, 0, -0.18], forearm_R: [-0.85, 0, 0], hand_R: [-0.15 + 0.2 * k, 0, 0], upperArm_L: [0.2, 0, 0.5], forearm_L: [-1.65, 0, 0], hand_L: [0.35, 0, 0],
+      thigh_L: [-0.12, 0, 0.05], shin_L: [0.3, 0, 0], foot_L: [0.15, 0, 0]}};
+  },
+  closeby(t) {
+    // close to you now: hands clasped behind her back, swaying shyly from side to side, rising on her toes a
+    // little, head tipped, smiling up at you
+    const br = Math.sin(t * TAU / 4.2), sw = Math.sin(t * 1.1), bo = Math.max(0, Math.sin(t * 0.7)) ** 3;
+    return {br, off: [0.02 * sw, 0, 0], laugh: 0.3 + 0.2 * bo, r: {pelvis: [0, 0.08 * sw, 0.03 * sw], chest: [-0.04, -0.06 * sw, 0], neck: [-0.05, 0, 0], head: [-0.08, 0.1 * sw, -0.16],
+      upperArm_L: [0.35, 0, 0.12], upperArm_R: [0.35, 0, -0.12], forearm_L: [-0.95, 0, 0], forearm_R: [-0.95, 0, 0], hand_L: [0.2, 0, 0], hand_R: [0.2, 0, 0],
+      thigh_L: [-0.08 * Math.max(0, sw), 0, 0], shin_L: [0.2 * Math.max(0, sw), 0, 0], foot_L: [0.25 * bo, 0, 0], foot_R: [0.25 * bo, 0, 0]}};
+  },
+  hug(t) {
+    // a hug: arms open, a step in, arms up round your neck, her head resting to one side against you, swaying
+    // together for a while with a squeeze or two, then she lets go and smiles at you
+    const lt = t - (MSTART.hug ?? 0), br = Math.sin(t * TAU / 4.6), sw = Math.sin(lt * 1.2);
+    const op = kf(lt, [[0, 0], [0.7, 1], [1.4, 1], [2.0, 0]]), hg = kf(lt, [[1.4, 0], [2.3, 1], [7.4, 1], [8.2, 0]]), sq = Math.max(0, Math.sin(lt * 1.6)) ** 6 * hg, end = kf(lt, [[7.8, 0], [8.6, 1]]);
+    const p = mixPose(br, [
+      [op, {r: {chest: [-0.05, 0, 0], head: [-0.08, 0, -0.1], upperArm_L: [-1.1, 0, 0.85], upperArm_R: [-1.1, 0, -0.85], forearm_L: [-0.35, 0, 0], forearm_R: [-0.35, 0, 0], hand_L: [-0.2, 0, 0], hand_R: [-0.2, 0, 0]}}],
+      [hg, {r: {pelvis: [0, 0.05 * sw, 0.03 * sw], abdomen: [0.06, 0, 0], chest: [0.12 + 0.04 * sq, 0, 0], neck: [0.08, 0.25, 0], head: [0.12, 0.5, 0.25],
+        upperArm_L: [-1.65 - 0.06 * sq, 0, -0.28 - 0.1 * sq], upperArm_R: [-1.65 - 0.06 * sq, 0, 0.28 + 0.1 * sq], forearm_L: [-1.45 - 0.15 * sq, 0, 0], forearm_R: [-1.45 - 0.15 * sq, 0, 0], hand_L: [0.25, 0, 0], hand_R: [0.25, 0, 0],
+        thigh_R: [-0.1, 0, 0], shin_R: [0.25, 0, 0], foot_L: [0.12, 0, 0], foot_R: [0.12, 0, 0]}}],
+      [end, {r: {head: [-0.06, 0.06, -0.14], upperArm_L: [-0.5, 0, 0.15], forearm_L: [-1.2, 0, 0], upperArm_R: [-0.5, 0, -0.15], forearm_R: [-1.2, 0, 0]}}]]);
+    p.laugh = 0.25 + 0.15 * end; return p;
   },
   sit(t) {
     // seated on a bench: thighs level, shins down, forearms resting on the thighs, breathing and looking about
@@ -2328,7 +2423,7 @@ function computePose(dt) {
     LOCO.ph.walk += dt * (LOCO.v > 0.05 * u ? Math.max(0.45, Math.min(2, LOCO.v / u)) : LOCO.turn ? 0.75 : 1);
     LOCO.ph.run += dt * (LOCO.v > 0.4 * u ? Math.max(0.55, Math.min(1.5, LOCO.v / (3 * u))) : 1);
   }
-  let br = 0, air = 0, rootYaw = 0, gnd = null, gndW = 0, tilt = 0, roll = 0, flrW = 0, lau = 0;
+  let br = 0, air = 0, rootYaw = 0, gnd = null, gndW = 0, tilt = 0, roll = 0, flrW = 0, lau = 0, pou = 0, ywn = 0;
   for (const m in MOTIONS) {
     if (W[m] < 1e-3) continue;
     const p = sampleMotion(m, LOCO.ph[m] ?? time); if (!p) continue;
@@ -2338,7 +2433,7 @@ function computePose(dt) {
     br += p.br * w; air += (p.air || 0) * w; rootYaw += (p.yaw || 0) * w;
     if (p.fx) for (let k = 0; k < 4; k++) FXA[k] += (p.fx[k] || 0) * w;
     if (p.gnd && w > gndW) { gnd = p.gnd; gndW = w; }
-    tilt += (p.tilt || 0) * w; roll += (p.roll || 0) * w; if (p.flr) flrW += w; lau += (p.laugh || 0) * w;
+    tilt += (p.tilt || 0) * w; roll += (p.roll || 0) * w; if (p.flr) flrW += w; lau += (p.laugh || 0) * w; pou += (p.pout || 0) * w; ywn += (p.yawn || 0) * w;
     PWR.gold += (p.gold || 0) * w; PWR.lift += (p.lift || 0) * w; if (p.trans) PWR.tw[p.trans] = (PWR.tw[p.trans] || 0) + (p.gold || 0) * w;
   }
   // a power-up form kept as her everyday skin: it sits under any transformation that is playing
@@ -2355,6 +2450,7 @@ function computePose(dt) {
   }
   // her face: the laugh shape eased in and out (it lingers a moment as a smile)
   U.uLaugh.value += (Math.min(1, lau) - U.uLaugh.value) * Math.min(1, dt * (lau > U.uLaugh.value ? 6 : 2.5));
+  U.uPout.value += (Math.min(1, pou) - U.uPout.value) * Math.min(1, dt * 7); U.uYawn.value += (Math.min(1, ywn) - U.uYawn.value) * Math.min(1, dt * 4);
   // being alive: a person never holds quite still. Small slow, never-repeating drifts of the head, neck and chest,
   // the weight easing from one hip to the other, the shoulders settling with each breath; less when she is walking
   // or lying down, where the motion itself carries her.
@@ -2466,6 +2562,7 @@ const HANDS = {ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist'
   contemporary: 'dance', jazz: 'jazzy', charleston: 'jazzy', cancan: 'jazzy', hiphop: 'loose', toprock: 'loose', disco: ['relaxed', 'point'], sultry: 'graceful', bodyroll: 'graceful',
   pose: 'graceful', snap: 'snap', bhangra: 'open', tease: 'graceful', lookback: 'graceful', blowkiss: ['relaxed', 'kiss'], shy: 'relaxed', hippop: 'graceful', hairflip: 'graceful', hairtwirl: ['graceful', 'relaxed'], beckon: ['graceful', 'beckon'], shoulders: 'relaxed',
   lazystretch: 'open', heart: 'heart', giggle: ['relaxed', 'kiss'], fingerwave: ['graceful', 'ripple'], leanin: 'relaxed', catwalk: 'relaxed', walk: 'relaxed', idle: 'relaxed', still: 'relaxed', turn: 'relaxed',
+  lipstick: ['relaxed', 'loose'], fogwipe: ['loose', 'open'], wakeup: 'open', phonelie: ['relaxed', 'loose'], beckon: ['relaxed', 'beckon'], closeby: 'relaxed', hug: 'relaxed',
   floorsit: 'flat', lie: 'relaxed', roll: 'flat', shower: 'open', showerface: 'open', showerback: 'open', stepin: 'relaxed', bathe: 'relaxed', bathboth: 'relaxed', bathshave: 'loose', bathwash: 'loose', bathsoap: 'loose', bathsubmerge: 'flat', bathplay: 'flat', laugh: 'relaxed', giggle: 'graceful', lotion: 'flat', beachball: 'open', skip: 'loose', hoop: 'graceful', bubbles: 'loose', bathbubbles: 'loose', selfie: 'loose', nails: 'loose', bathbomb: 'loose', bathboat: 'loose', dtowelon: 'loose', dtoweloff: 'loose', drobeon: 'loose', drobeoff: 'loose', dturbanon: 'loose', dturbanoff: 'loose', dmaskon: 'relaxed', dmaskoff: 'relaxed', twirl: 'graceful', bathsoak: 'relaxed', bathpour: 'loose', bathleg: 'graceful', washface: 'loose', mirror: 'graceful', towel: 'loose',
   scrub: ['open', 'loose'], shave: ['flat', 'loose'], fixhair: 'graceful', itch: 'loose', adjust: 'loose', fitcheck: 'flat', sit: 'relaxed'};
 const FING = {L: {c: HS.relaxed.map(r => r.slice()), th: 0, tv: 0, pp: null, p: null}, R: {c: HS.relaxed.map(r => r.slice()), th: 0, tv: 0, pp: null, p: null}};
@@ -4071,6 +4168,7 @@ $('motion').addEventListener('click', e => {
   const b = e.target.closest('[data-mot]'); if (!b) return;
   if (e.isTrusted && ACT.cur) actCancel();
   G.motion = b.dataset.mot; if (W[G.motion] < 0.05) MSTART[G.motion] = time;
+  if (G.motion === 'comehere' || G.motion === 'hug') { const k = G.motion; G.motion = 'beckon'; MSTART.beckon = time; setTimeout(() => comeGo(k)); }
   SFX.motion(G.motion);
   if (world) exitPhysics(); // motions play in Sculpt; picking one leaves Physics
   for (const x of $('motion').querySelectorAll('button')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
@@ -4723,7 +4821,7 @@ function buildWash() {
   wMesh(new THREE.BoxGeometry(0.06, 0.012, 0.012), ch, vx - 0.17, 1.15, vz + 0.04, g);
   wMesh(new THREE.CylinderGeometry(0.035, 0.035, 0.16, 24), new THREE.MeshPhysicalMaterial({color: '#e7dccb', roughness: 0.25, clearcoat: 1}), vx - 0.1, 0.97, vz + 0.42, g);
   wMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 12), ch, vx - 0.1, 1.07, vz + 0.42, g);
-  wModel('wash/ornate_mirror_01/ornate_mirror_01.gltf', 1.0, o => { o.rotation.y = Math.PI / 2; o.position.set(x0 + 0.03, 1.75, vz); const b = new THREE.Box3().setFromObject(o); o.position.y += 1.75 - (b.min.y + b.max.y) / 2; o.position.x += x0 + 0.01 - b.min.x; });
+  wModel('wash/ornate_mirror_01/ornate_mirror_01.gltf', 1.0, o => { o.rotation.y = Math.PI / 2; o.position.set(x0 + 0.03, 1.75, vz); const b = new THREE.Box3().setFromObject(o); o.position.y += 1.75 - (b.min.y + b.max.y) / 2; o.position.x += x0 + 0.01 - b.min.x; makeFog(o); });
   // heated towel rail on the right wall, a towel over it, folded towels and a bath mat
   const ty = 1.0, tz = 1.25, rx = x1 - 0.09;
   for (const y of [ty, ty + 0.25, ty + 0.5]) wMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.66, 16), ch, rx, y, tz, g).rotation.x = Math.PI / 2;
@@ -5132,7 +5230,7 @@ function stepBubbles(dt) {
 const PROPOF = {scrub: 'sponge', shave: 'razor', towel: 'towel', bathshave: 'razor', bathwash: 'sponge', bathsoap: 'soap'}, PROPM = {};
 // [motion, prop, hand, when (seconds since the motion started) or null]
 const PROPS = [['lotion', 'lotion', 'L', lt => (lt % 10) < 1.9], ['bubbles', 'wand', 'R'], ['bubbles', 'bottle', 'L'], ['bathbubbles', 'wand', 'R'], ['bathbubbles', 'bottle', 'L'], ['selfie', 'phone', 'R'],
-  ['nails', 'brush', 'R', lt => lt < 13.4], ['nails', 'polish', 'L', lt => lt < 13.4], ['bathbomb', 'bomb', 'R', lt => (lt % 11) < 11 * 0.42], ['bathboat', 'boat', 'L', lt => (lt % 14) < 14 * 0.6], ['dmaskon', 'jar', 'L', lt => lt < 3.4]];
+  ['nails', 'brush', 'R', lt => lt < 13.4], ['nails', 'polish', 'L', lt => lt < 13.4], ['bathbomb', 'bomb', 'R', lt => (lt % 11) < 11 * 0.42], ['bathboat', 'boat', 'L', lt => (lt % 14) < 14 * 0.6], ['dmaskon', 'jar', 'L', lt => lt < 3.4], ['lipstick', 'lipstick', 'R', lt => (lt % 14) < 14 * 0.5], ['phonelie', 'phone', 'R']];
 function propMesh(k) {
   if (PROPM[k]) return PROPM[k];
   const g = new THREE.Group();
@@ -5144,6 +5242,8 @@ function propMesh(k) {
   if (k === 'lotion') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.13, 20), PM('#f4efe6')); m.position.y = 0.02; const pmp = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.04, 10), PM('#e9b9c8')); pmp.position.y = 0.1; g.add(m, pmp); }
   if (k === 'wand') { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.16, 8), PM('#ff6fae')); st.position.y = 0.06; const rg = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.003, 8, 24), PM('#ff6fae')); rg.position.y = 0.16; g.add(st, rg); }
   if (k === 'bottle') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.09, 16), PM('#8fd3ff', {transmission: 0.6, opacity: 0.8, transparent: true})); m.position.y = 0.02; const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.015, 16), PM('#ff6fae')); cap.position.y = 0.072; g.add(m, cap); }
+  if (k === 'lipstick') { const cs = new THREE.Mesh(new THREE.CylinderGeometry(0.0105, 0.0105, 0.055, 20), PM('#c9a24a', {metalness: 1, roughness: 0.25})); cs.position.y = 0.0;
+    const bu = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0078, 0.02, 18), PM('#b3263e', {roughness: 0.35})); bu.position.y = 0.037; bu.rotation.z = 0.25; g.add(cs, bu); }
   if (k === 'phone') { const m = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.155, 0.009), PM('#1b1c22', {metalness: 0.4})); m.position.set(0, 0.06, 0.012); const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.004, 14), new THREE.MeshStandardMaterial({color: '#05060a', emissive: '#ffffff', emissiveIntensity: 0})); cam.rotation.x = Math.PI / 2; cam.position.set(0.02, 0.12, 0.018); g.userData.flash = cam.material; g.add(m, cam); }
   if (k === 'brush') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.08, 10), PM('#222')); m.position.y = 0.03; const tip = new THREE.Mesh(new THREE.ConeGeometry(0.004, 0.012, 8), PM('#c41a3b')); tip.position.y = 0.075; g.add(m, tip); }
   if (k === 'polish') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, 0.035, 14), PM('#c41a3b', {transmission: 0.3})); m.position.y = 0.01; const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 10), PM('#111')); cap.position.y = 0.04; g.add(m, cap); }
@@ -5158,7 +5258,7 @@ function stepProps() {
   if (!SK || !bonesObj.hand_R) return;
   const want = {}; for (const m in PROPOF) if ((W[m] ?? 0) > 0.5) want[PROPOF[m]] = 'R';
   for (const [m, k, hd, when] of PROPS) if ((W[m] ?? 0) > 0.5 && (!when || when(time - (MSTART[m] ?? 0)))) want[k] = hd;
-  for (const k of ['sponge', 'razor', 'towel', 'soap', 'lotion', 'wand', 'bottle', 'phone', 'brush', 'polish', 'bomb', 'boat', 'jar']) {
+  for (const k of ['sponge', 'razor', 'towel', 'soap', 'lotion', 'wand', 'bottle', 'phone', 'brush', 'polish', 'bomb', 'boat', 'jar', 'lipstick']) {
     if (!want[k] && !PROPM[k]) continue; const g = propMesh(k); g.visible = !!want[k]; if (!g.visible) continue;
     const h = bonesObj['hand_' + want[k]]; h.updateWorldMatrix(true, false); h.matrixWorld.decompose(_hp, _hq, _ho);
     // held in the palm: a little way along the hand from the wrist and toward the palm side
@@ -5190,6 +5290,9 @@ function actGo(name, how) {
     bath: [{walk: [tx + 0.1, tz + 0.9]}, {face: Math.PI}, {move: [tx + 0.1, tz], t: 1.6, motion: 'stepin', fy: 0.07, at: 'bath'}, {face: Math.PI / 2}, {move: [tx - 0.6 + BATHS[bt], tz], t: 1.8, motion: bt, fy: 0.07}, {play: bt, fx: {wet: 1}}],
     sink: [{walk: [vx + 0.7, vz]}, {face: -Math.PI / 2}, {play: 'washface', fx: {tap: 1, wet: 0.5}}],
     mirror: [{walk: [vx + 0.8, vz - 0.05]}, {face: -Math.PI / 2}, {play: how || 'mirror'}],
+    lipstick: [{walk: [vx + 0.55, vz]}, {face: -Math.PI / 2}, {play: 'lipstick'}],
+    fogwipe: [{fn: () => { if (DRS.towel < 0.5 && !DR) { DR = {m: 'dtowelon', item: 'towel', on: true}; ACT.q.unshift({play: 'dtowelon', t: DRESS_T.dtowelon + 0.2}); } }},
+      {walk: [vx + 0.42, vz - 0.04]}, {face: -Math.PI / 2}, {fn: () => { FOG.goal = 1; }}, {play: 'fogwipe'}],
     tallmirror: [{walk: S.tall}, {face: Math.atan2(0.23, 0.97)}, {play: how || 'fitcheck'}],
     towel: [{walk: [rx - 0.62, rz]}, {face: Math.PI / 2}, {play: 'towel', fx: {dry: 1}}],
     edge: [{walk: [tx + 0.1, tz + 0.95]}, {face: 0}, {move: [tx + 0.1, tz + 0.55], t: 1.2, motion: 'sit', seat: 1, seatY: 0.63, at: 'edge'}, {play: 'sit'}],
@@ -5221,6 +5324,7 @@ function stepAct(dt) {
     ROOT.x = c.x0 + (c.move[0] - c.x0) * e; ROOT.z = c.z0 + (c.move[1] - c.z0) * e; if (c.fy !== undefined) ACT.fy = c.fy0 + (c.fy - c.fy0) * e;
     if (c.seat !== undefined) { if (c.sk0 === undefined) { c.sk0 = ACT.seatK; if (c.seatY !== undefined) ACT.seatY = c.seatY; } ACT.seatK = c.sk0 + (c.seat - c.sk0) * e; }
     done = k >= 1;
+  } else if (c.fn) { c.fn(); done = true;
   } else if (c.play) { actMotion(c.play); if (c.fx && ACT.fx !== c.fx) actFx(c.fx); if (c.t !== undefined && time - c.t0 > c.t) done = true; }
   if (done) ACT.cur = null;
 }
@@ -5328,9 +5432,128 @@ stage.addEventListener('pointerup', e => { if (!POV.on) return; POV.drag = null;
 stage.addEventListener('wheel', e => { if (!POV.on || e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation(); POV.fov = Math.max(40, Math.min(100, POV.fov + Math.sign(e.deltaY) * 4)); camera.fov = POV.fov; camera.updateProjectionMatrix(); }, {capture: true, passive: false});
 function initPOV() { $('povbtn')?.addEventListener('click', () => setPOV(!POV.on)); $('keyhelp')?.addEventListener('click', () => $('keys').hidden = !$('keys').hidden); }
 
+// ---- the steamed-up mirror: a film of condensation over the vanity mirror's glass, drawn into a small canvas
+// (white is fog). Her hand wipes it clear where it touches the glass; it fogs over again slowly, faster while the
+// shower runs, and clears by itself over a couple of minutes once the room cools.
+const FOG = {k: 0, goal: 0, cv: null, cx: null, tex: null, mesh: null, x: 0, cy: 0, cz: 0, w: 0, h: 0, dirty: 0};
+function makeFog(o) {
+  let box = null; o.traverse(m => { if (m.isMesh && /mirror|glass|reflect/i.test((m.material?.name || '') + m.name)) { const b = new THREE.Box3().setFromObject(m); box = box ? box.union(b) : b; } });
+  const fb = new THREE.Box3().setFromObject(o), b = box && box.max.z - box.min.z > 0.2 ? box : fb, inset = b === fb ? 0.7 : 0.96;
+  FOG.w = (b.max.z - b.min.z) * inset; FOG.h = (b.max.y - b.min.y) * (b === fb ? 0.74 : 0.96); FOG.cy = (b.min.y + b.max.y) / 2; FOG.cz = (b.min.z + b.max.z) / 2; FOG.x = b.max.x + 0.004;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, 256, 256);
+  FOG.cv = cv; FOG.cx = cx; FOG.tex = new THREE.CanvasTexture(cv);
+  const mat = new THREE.ShaderMaterial({transparent: true, depthWrite: false, uniforms: {tFog: {value: FOG.tex}, uK: {value: 0}},
+    vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D tFog; uniform float uK; varying vec2 vU;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+      void main() { vec2 e = min(vU, 1.0 - vU); float edge = smoothstep(0.0, 0.08, min(e.x, e.y));
+        float n = h(floor(vU * 180.0)) * 0.25 + 0.75, f = texture2D(tFog, vU).r * uK * edge;
+        gl_FragColor = vec4(vec3(0.9, 0.93, 0.95) * n, f * 0.82); }`});
+  FOG.mesh = new THREE.Mesh(new THREE.PlaneGeometry(FOG.w, FOG.h), mat); FOG.mesh.rotation.y = Math.PI / 2; FOG.mesh.position.set(FOG.x, FOG.cy, FOG.cz); FOG.mesh.renderOrder = 3; FOG.mesh.visible = false;
+  WASH.grp?.add ? WASH.grp.add(FOG.mesh) : scene.add(FOG.mesh); FOG.parented = !!WASH.grp?.add;
+}
+function stepFog(dt) {
+  if (!FOG.mesh) return;
+  const steam = WASH.on && WASH.rainOn;
+  if (steam) FOG.goal = Math.min(1, FOG.goal + dt / 25);
+  if (!steam && !(W.fogwipe > 0.3)) FOG.goal = Math.max(0, FOG.goal - dt / 140);
+  FOG.k += (FOG.goal - FOG.k) * Math.min(1, dt * 1.2);
+  FOG.mesh.visible = WASH.on && FOG.k > 0.01; FOG.mesh.material.uniforms.uK.value = FOG.k;
+  if (!FOG.mesh.visible) { if (FOG.k < 0.01 && FOG.dirty !== -1) { FOG.cx.globalAlpha = 1; FOG.cx.fillStyle = '#fff'; FOG.cx.fillRect(0, 0, 256, 256); FOG.tex.needsUpdate = true; FOG.dirty = -1; } return; }
+  const cx = FOG.cx; let ch = false;
+  // fogging over again where it was wiped
+  cx.globalAlpha = Math.min(1, dt * (steam ? 0.08 : 0.012)); cx.fillStyle = '#fff'; cx.fillRect(0, 0, 256, 256); ch = true;
+  // her fingers and palm clear it where they touch the glass
+  for (const sd of ['R', 'L']) {
+    const hb = bonesObj['hand_' + sd]; if (!hb) continue; hb.updateWorldMatrix(true, false); _hp.setFromMatrixPosition(hb.matrixWorld);
+    _ho.set(0, 0.07 * SK.pelvis.u, 0).applyQuaternion(_hq.setFromRotationMatrix(hb.matrixWorld)); _hp.add(_ho);
+    const p = FOG.parented ? WASH.grp.worldToLocal(_hp.clone()) : _hp.clone(), d = p.x - FOG.x;
+    if (d < -0.02 || d > 0.11) continue;
+    const u = 0.5 - (p.z - FOG.cz) / FOG.w, v = 0.5 + (p.y - FOG.cy) / FOG.h; if (u < -0.1 || u > 1.1 || v < -0.1 || v > 1.1) continue;
+    const px = u * 256, py = (1 - v) * 256, rr = 0.07 / FOG.w * 256, g = cx.createRadialGradient(px, py, 0, px, py, rr);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.6, 'rgba(0,0,0,0.85)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    cx.globalAlpha = 1; cx.fillStyle = g; cx.beginPath(); cx.arc(px, py, rr, 0, TAU); cx.fill(); ch = true;
+  }
+  if (ch && ++FOG.dirty % 2 === 0) FOG.tex.needsUpdate = true; if (FOG.dirty < 0) FOG.dirty = 0;
+}
+
+// ---- lipstick going on: while she draws it across her lips the lipstick layer builds up to a full colour
+const LIPK = {from: null, last: 0};
+function stepLipstick() {
+  if (!(W.lipstick > 0.5)) { LIPK.from = null; return; }
+  const lt = time - (MSTART.lipstick ?? 0), c = (lt % 14) / 14;
+  if (c < 0.06) { LIPK.from = S.p.mkLip ?? 0; return; }
+  if (LIPK.from === null || c > 0.5 || time - LIPK.last < 0.35) return;
+  const goal = Math.max(LIPK.from, 0.9), k = Math.min(1, (c - 0.06) / 0.38), v = LIPK.from + (goal - LIPK.from) * k;
+  if (Math.abs(v - (S.p.mkLip ?? 0)) < 0.01) return;
+  S.p.mkLip = v; LIPK.last = time; paint();
+  const el = $('st-mkLip'); if (el) { el.value = v; $('st-mkLip-o').textContent = pct(v); }
+}
+
+// ---- "come here" and the hug: she turns to you (the camera), curls a finger, walks over and stops close; for
+// the hug she comes right up, the camera moves in to her height and her arms go round you
+function comeGo(kind) {
+  if (!SK) return;
+  if (world) exitPhysics();
+  if (ACT.cur || ACT.q.length || ACT.at) actCancel();
+  if (POV.on) setPOV(false);
+  const u = SK.pelvis.u, dx = camera.position.x - ROOT.x, dz = camera.position.z - ROOT.z, D = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz);
+  const stop = (kind === 'hug' ? 0.5 : 0.95) * u, go = Math.min(2.6, Math.max(0, D - stop)), tx = ROOT.x + dx / D * go, tz = ROOT.z + dz / D * go;
+  const q = [{face: a}, {play: 'beckon', t: kind === 'hug' ? 2.2 : 3.4}];
+  if (go > 0.06) q.push({walk: [tx, tz]}, {face: a});
+  if (kind === 'hug') q.push({fn: () => camHug(true)}, {play: 'hug', t: 9.2}, {fn: () => camHug(false)});
+  q.push({play: 'closeby'});
+  ACT.q = q; ACT.cur = null;
+}
+const CAMH = {on: false, k: 0, saveP: new THREE.Vector3(), saveT: new THREE.Vector3(), back: false};
+function camHug(on) {
+  if (on) { CAMH.saveP.copy(camera.position); CAMH.saveT.copy(controls.target); CAMH.on = true; CAMH.back = false; controls.enabled = false; }
+  else { CAMH.on = false; CAMH.back = true; }
+}
+const _ch = new THREE.Vector3(), _ct = new THREE.Vector3();
+function stepCamHug(dt) {
+  if (!CAMH.on && !CAMH.back) return;
+  if (POV.on) { CAMH.on = CAMH.back = false; controls.enabled = true; return; }
+  CAMH.k += ((CAMH.on ? 1 : 0) - CAMH.k) * Math.min(1, dt * (CAMH.on ? 1.4 : 1.8));
+  const hb = bonesObj.head; if (!hb) return; hb.updateWorldMatrix(true, false); _ct.setFromMatrixPosition(hb.matrixWorld);
+  const u = SK.pelvis.u, fx = Math.sin(ACT.yaw), fz = Math.cos(ACT.yaw);
+  _ct.y += 0.0 * u; _ch.set(_ct.x + fx * 0.72 * u - fz * 0.16 * u, _ct.y + 0.02 * u, _ct.z + fz * 0.72 * u + fx * 0.16 * u);
+  const e = CAMH.k * CAMH.k * (3 - 2 * CAMH.k);
+  camera.position.lerpVectors(CAMH.saveP, _ch, e); controls.target.lerpVectors(CAMH.saveT, _ct, e); camera.lookAt(controls.target);
+  if (CAMH.back && CAMH.k < 0.01) { CAMH.back = false; camera.position.copy(CAMH.saveP); controls.target.copy(CAMH.saveT); controls.enabled = true; controls.update(); }
+}
+
+// ---- pelvic tilt on a loop: the slider swings from one end to the other and back, smoothly, whatever she is
+// doing. The tilt's shape is worked out once (both ends against none) and blended in on the GPU, so it costs
+// nothing to play every frame; the setting itself stays where you left it.
+const TILT = {on: false, ph: 0, x: 0, fmt: null};
+function addTiltLoop() {
+  const el = $('s-pelvisTilt'); if (!el || $('tiltloop')) return;
+  const row = el.closest('.row'), b = document.createElement('button');
+  b.id = 'tiltloop'; b.className = 'pill'; b.type = 'button'; b.setAttribute('aria-pressed', TILT.on); b.textContent = TILT.on ? 'Stop pelvic tilt loop' : 'Loop pelvic tilt';
+  b.style.margin = '2px 0 8px'; b.classList.toggle('on', TILT.on);
+  b.addEventListener('click', () => { TILT.on = !TILT.on; if (TILT.on) TILT.ph = 0; b.textContent = TILT.on ? 'Stop pelvic tilt loop' : 'Loop pelvic tilt'; b.classList.toggle('on', TILT.on); b.setAttribute('aria-pressed', TILT.on); if (!TILT.on) tiltShow(S.p.pelvisTilt ?? 0); });
+  row.after(b);
+}
+function tiltShow(x) {
+  const el = $('s-pelvisTilt'); if (!el) return; el.value = x;
+  TILT.fmt ??= (SLG.flatMap(g => g[1]).find(r => r[0] === 'pelvisTilt') || [])[5] || sgn;
+  const o = $('s-pelvisTilt-o'); if (o) o.textContent = TILT.fmt(x);
+}
+function stepTilt(dt) {
+  if (!$('tiltloop')) addTiltLoop();
+  const v = S.p.pelvisTilt ?? 0;
+  if (!TILT.on) { if (U.uPT.value.x || U.uPT.value.y) U.uPT.value.set(0, 0); return; }
+  TILT.ph += dt; const x = -2 + 4 * (0.5 - 0.5 * Math.cos(TILT.ph * TAU / 4));
+  U.uPT.value.set((Math.max(0, x) - Math.max(0, v)) / 2, (Math.max(0, -x) - Math.max(0, -v)) / 2);
+  tiltShow(x);
+}
+
 // ---------------- each frame, and setup ----------------
 function stepStudio(dt) {
   stepKeys(dt);
+  if (!WASH.on && (ACT.cur || ACT.q.length)) stepAct(dt);
+  stepFog(dt); stepLipstick(); stepCamHug(dt); stepTilt(dt);
   stepProps();
   stepToys(dt);
   stepWash(dt);
