@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import * as CANNON from 'cannon-es';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {placeItem, compose, scaleX, inv, ap, rot, rotT, add, sub, mul, norm, rng, dot, len} from './sdf.js';
 import * as A from './anatomy.js';
 import * as MHB from './mhbody.js';
@@ -86,7 +87,7 @@ const LDIR = {k: [0, 1, 0], r: [0, 1, 0]};
 const _warm = new THREE.Color(), _cool = new THREE.Color('#b9cfff'), _hot = new THREE.Color('#ffb070');
 function dirOf(az, el) { const a = az * Math.PI / 180, e = el * Math.PI / 180; return [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)]; }
 function applyLight(saveIt) {
-  const L = window.__envLight?.() || LT;
+  const L = LT;
   _warm.set(L.kc); if (L.warm) _warm.lerp(L.warm > 0 ? _hot : _cool, Math.abs(L.warm) * 0.6);
   key.color.copy(_warm); key.intensity = L.key; key.castShadow = !!L.shadow;
   rim.color.set(L.rc); rim.intensity = L.rim;
@@ -103,20 +104,19 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMa
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 // a faint floor grid, fading into the fog, so you can see her travel across the floor
 const grid = new THREE.GridHelper(40, 80, 0x888888, 0x888888);
-grid.material.transparent = true; grid.material.opacity = 0.32; grid.material.depthWrite = false; grid.position.y = 0.0005; scene.add(grid);
+grid.material.transparent = true; grid.material.opacity = 0.32; grid.material.depthWrite = false; grid.position.y = 0.0005; scene.add(grid); grid.visible = false; floor.visible = false;
 const blob = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
   g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = g; x.fillRect(0, 0, 128, 128);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.6), new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false}));
-  m.rotation.x = -Math.PI / 2; m.position.y = 0.001; scene.add(m); return m;
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.001; scene.add(m); m.visible = false; return m;
 })();
 const probe = document.createElement('i');
 probe.style.cssText = 'position:absolute;width:0;height:0;color:var(--stage)';
 document.body.append(probe);
 function applyTheme() {
-  if (window.__envSky && window.__envSky()) return;
   const c = new THREE.Color(typeof LT !== 'undefined' && LT.bg ? LT.bg : getComputedStyle(probe).color);
   scene.background = c;
   if (typeof grid !== 'undefined') { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; grid.material.color.copy(c).offsetHSL(0, 0, l < 0.5 ? 0.22 : -0.25); }
@@ -1133,6 +1133,12 @@ function paint() {
 // Each motion gives joint rotations about the body's rest axes (x: left, y: up, z: forward), blended by weight.
 // Signs: +x pitches a part's far end backward (knee bend, head nod forward for the head and chest).
 const TAU = Math.PI * 2;
+// a value through keyframes [[time, value], ...], eased between keys
+function kf(x, K) {
+  if (x <= K[0][0]) return K[0][1];
+  for (let i = 1; i < K.length; i++) if (x <= K[i][0]) { const [a, va] = K[i - 1], [b, vb] = K[i], f = (x - a) / (b - a || 1); return va + (vb - va) * f * f * (3 - 2 * f); }
+  return K[K.length - 1][1];
+}
 const MOTIONS = {
   still: () => null,
   idle(t) {
@@ -1146,14 +1152,29 @@ const MOTIONS = {
       forearm_L: [-0.14, 0, 0], forearm_R: [-0.14, 0, 0], hand_L: [-0.05, 0, 0], hand_R: [-0.05, 0, 0]}};
   },
   walk(t) {
-    const f = t * TAU * 0.9, s = Math.sin(f), c = Math.cos(f), br = Math.sin(t * TAU / 3);
-    const knL = 0.08 + 0.75 * Math.max(0, c) ** 1.5, knR = 0.08 + 0.75 * Math.max(0, -c) ** 1.5;
-    return {br: br * 0.6, off: [-0.018 * c, 0, 0], r: {
-      pelvis: [0.03, -0.09 * s, -0.045 * c], abdomen: [0, 0.05 * s, 0.02 * c], chest: [-0.02, 0.1 * s, 0.025 * c], neck: [0, -0.03 * s, 0], head: [0.02, -0.03 * s, 0],
-      thigh_L: [-0.42 * s, 0, 0.045 * c], thigh_R: [0.42 * s, 0, 0.045 * c],
-      shin_L: [knL, 0, 0], shin_R: [knR, 0, 0], foot_L: [-0.6 * knL - 0.16 * s + 0.05, 0, 0], foot_R: [-0.6 * knR + 0.16 * s + 0.05, 0, 0],
-      upperArm_L: [0.32 * s, 0, 0.05], upperArm_R: [-0.32 * s, 0, -0.05],
-      forearm_L: [-0.2 - 0.22 * Math.max(0, -s), 0, 0], forearm_R: [-0.2 - 0.22 * Math.max(0, s), 0, 0], hand_L: [-0.08, 0, 0], hand_R: [-0.08, 0, 0]}};
+    // A full gait cycle per leg: heel strike with the toes up, the knee giving a little as the weight loads, a long
+    // straight stance, push-off through the toes, then the swing with the knee folding and the foot clearing the
+    // floor. The pelvis turns with the forward leg and drops on the swinging side, the weight shifts over the
+    // standing foot, the chest turns against the pelvis, the arms swing against the legs a beat late, and the head
+    // stays steady.
+    const P = t * 0.92, br = Math.sin(t * TAU / 3);
+    const leg = ph => {
+      ph -= Math.floor(ph);
+      const g = (c, w) => { let d = ph - c; d -= Math.round(d); return Math.exp(-d * d / (2 * w * w)); };
+      const hip = -(0.1 + 0.3 * Math.cos(TAU * ph) + 0.05 * Math.cos(2 * TAU * ph - 0.6));
+      const knee = 0.05 + 0.22 * g(0.13, 0.07) + 1.0 * g(0.72, 0.1);
+      const pitch = -0.22 * g(0, 0.045) + 0.42 * g(0.6, 0.055) + 0.1 * g(0.7, 0.06);
+      return [hip, knee, pitch - hip - knee - 0.03];
+    };
+    const [hL, kL, fL] = leg(P), [hR, kR, fR] = leg(P + 0.5), c = Math.cos(TAU * P), sn = Math.sin(TAU * P);
+    const py = -0.075 * c, pz = 0.045 * sn, armL = 0.3 * Math.cos(TAU * (P - 0.05)), armR = -armL;
+    return {br: br * 0.6, off: [0.02 * sn, 0, 0], r: {
+      pelvis: [0.03, py, pz], abdomen: [0, -0.4 * py, -0.35 * pz], chest: [-0.02 + 0.01 * br, -1.1 * py, -0.5 * pz], neck: [0, 0.3 * py, 0.2 * pz], head: [0.02, 0.35 * py, 0.25 * pz],
+      thigh_L: [hL, 0, 0.03 - 0.3 * pz], thigh_R: [hR, 0, -0.03 - 0.3 * pz],
+      shin_L: [kL, 0, 0], shin_R: [kR, 0, 0], foot_L: [fL, 0, 0], foot_R: [fR, 0, 0],
+      upperArm_L: [armL, 0, 0.07], upperArm_R: [armR, 0, -0.07],
+      forearm_L: [-0.18 - 0.3 * Math.max(0, -armL / 0.3), 0, 0], forearm_R: [-0.18 - 0.3 * Math.max(0, -armR / 0.3), 0, 0],
+      hand_L: [-0.06 + 0.07 * Math.sin(TAU * (P - 0.15)), 0, 0], hand_R: [-0.06 - 0.07 * Math.sin(TAU * (P - 0.15)), 0, 0]}};
   },
   run(t) {
     // jog: longer stride, knees driven high, elbows bent near 90 degrees, a short flight between footfalls
@@ -1167,17 +1188,50 @@ const MOTIONS = {
       forearm_L: [-1.35 - 0.2 * s, 0, 0], forearm_R: [-1.35 + 0.2 * s, 0, 0], hand_L: [-0.15, 0, 0], hand_R: [-0.15, 0, 0]}};
   },
   jump(t) {
-    // crouch, launch, hang in the air, land and absorb: a 1.4 s cycle
-    const ph = (t / 1.4) % 1, air = ph > 0.3 && ph < 0.62 ? Math.sin((ph - 0.3) / 0.32 * Math.PI) : 0;
-    const crouch = ph < 0.3 ? Math.sin(ph / 0.3 * Math.PI * 0.5) ** 2 * (ph < 0.25 ? 1 : (0.3 - ph) / 0.05) : ph > 0.62 && ph < 0.85 ? Math.sin((ph - 0.62) / 0.23 * Math.PI) * 0.8 : 0;
-    const reach = air;
-    return {br: 0, off: [0, 0, 0], air: 0.22 * air, r: {
-      pelvis: [0.14 * crouch, 0, 0], chest: [0.08 * crouch - 0.05 * reach, 0, 0], head: [-0.14 * crouch + 0.05 * reach, 0, 0],
-      thigh_L: [-0.7 * crouch - 0.12 * reach, 0, 0.04], thigh_R: [-0.7 * crouch - 0.12 * reach, 0, -0.04],
-      shin_L: [1.3 * crouch + 0.25 * reach, 0, 0], shin_R: [1.3 * crouch + 0.25 * reach, 0, 0],
-      foot_L: [-0.6 * crouch + 0.5 * reach, 0, 0], foot_R: [-0.6 * crouch + 0.5 * reach, 0, 0],
-      upperArm_L: [0.5 * crouch - 2.2 * reach, 0, 0.1 + 0.15 * reach], upperArm_R: [0.5 * crouch - 2.2 * reach, 0, -0.1 - 0.15 * reach],
-      forearm_L: [-0.3 - 0.2 * crouch, 0, 0], forearm_R: [-0.3 - 0.2 * crouch, 0, 0]}};
+    // A standing jump on a 1.8 s cycle: settle, sink into a crouch with the arms swung back, drive up through the
+    // legs as the arms swing overhead and the toes push off, fly on a true parabola (about 0.6 s of air) with the
+    // knees tucking at the top and the feet reaching for the floor, land toes first and absorb it through the knees
+    // with the arms forward for balance, then stand tall again.
+    const ph = (((t - (MSTART.jump ?? 0)) / 1.8) % 1 + 1) % 1;
+    const crouch = kf(ph, [[0, 0], [0.12, 0], [0.36, 1], [0.4, 0.94], [0.47, 0], [0.8, 0], [0.86, 0.8], [0.95, 0.22], [1, 0]]);
+    const arm = kf(ph, [[0, 0.05], [0.12, 0.05], [0.36, 0.95], [0.47, -2.5], [0.62, -2.25], [0.8, -1.1], [0.88, -0.75], [1, 0.05]]);
+    const toe = kf(ph, [[0, 0], [0.38, 0], [0.45, 0.75], [0.55, 0.5], [0.74, 0.05], [0.8, -0.08], [0.84, 0], [1, 0]]);
+    const tuck = kf(ph, [[0, 0], [0.5, 0], [0.62, 0.55], [0.75, 0.12], [0.8, 0], [1, 0]]);
+    const lean = kf(ph, [[0, 0], [0.12, 0], [0.36, 0.38], [0.47, 0.04], [0.62, 0], [0.8, 0], [0.86, 0.3], [1, 0]]);
+    const x = (ph - 0.47) / 0.33, air = x > 0 && x < 1 ? 0.42 * 4 * x * (1 - x) : 0;
+    const pel = 0.22 * crouch + 0.06 * lean, th = -0.95 * crouch - 0.85 * tuck, kn = 1.6 * crouch + 1.35 * tuck + 0.04;
+    const ft = toe - (th + kn) - 0.02, up = Math.max(0, -arm) / 2.5;
+    return {br: 0, off: [0, 0, 0], air, r: {
+      pelvis: [pel, 0, 0], abdomen: [0.1 * lean, 0, 0], chest: [0.22 * lean - 0.08 * up, 0, 0], neck: [-0.08 * lean, 0, 0], head: [-0.2 * lean + 0.06 * up, 0, 0],
+      thigh_L: [th - pel, 0, 0.05], thigh_R: [th - pel, 0, -0.05], shin_L: [kn, 0, 0], shin_R: [kn, 0, 0], foot_L: [ft, 0, 0], foot_R: [ft, 0, 0],
+      upperArm_L: [arm, 0, 0.1 + 0.2 * up], upperArm_R: [arm, 0, -0.1 - 0.2 * up],
+      forearm_L: [-0.25 - 0.35 * crouch + 0.15 * up, 0, 0], forearm_R: [-0.25 - 0.35 * crouch + 0.15 * up, 0, 0],
+      hand_L: [-0.1 - 0.3 * crouch, 0, 0], hand_R: [-0.1 - 0.3 * crouch, 0, 0]}};
+  },
+  floorsit(t) {
+    // sitting on the floor: knees up, leaning back a little on her hands, breathing and glancing about
+    const br = Math.sin(t * TAU / 4.6), sw = Math.sin(t * 0.35);
+    return {br, gnd: 1, flr: 1, off: [0, 0, 0], r: {pelvis: [-0.3, 0, 0], abdomen: [0.1, 0, 0], chest: [0.12 + 0.02 * br, 0.05 * sw, 0], neck: [0.05, 0, 0], head: [0.08 + 0.04 * Math.sin(t * 0.4), 0.3 * Math.sin(t * 0.23), 0.05 * sw],
+      thigh_L: [-1.95, 0.06, 0.1 + 0.03 * sw], thigh_R: [-1.95, -0.06, -0.1 + 0.03 * sw], shin_L: [1.5, 0, 0], shin_R: [1.5, 0, 0], foot_L: [0.75, 0, 0], foot_R: [0.75, 0, 0],
+      upperArm_L: [0.72, 0, 0.32], upperArm_R: [0.72, 0, -0.32], forearm_L: [-0.2, 0, 0], forearm_R: [-0.2, 0, 0], hand_L: [-0.9, 0, 0], hand_R: [-0.9, 0, 0]}};
+  },
+  lie(t) {
+    // lying on her back on the floor, one knee raised, a hand behind her head, breathing slowly
+    const br = Math.sin(t * TAU / 5), sw = Math.sin(t * 0.3);
+    return {br: br * 1.3, gnd: 1, flr: 1, tilt: -Math.PI / 2, yaw: Math.PI / 2, off: [0, 0, 0], r: {pelvis: [0, 0, 0.02 * sw], abdomen: [0, 0, 0], chest: [0.02 * br, 0, 0], neck: [0.12, 0, 0], head: [0.18, -0.45 + 0.08 * sw, 0],
+      thigh_L: [-0.95 + 0.05 * sw, 0, 0.06], shin_L: [1.7, 0, 0], foot_L: [-0.2, 0, 0], thigh_R: [-0.06, 0, -0.04], shin_R: [0.12, 0, 0], foot_R: [0.55, 0, 0],
+      upperArm_R: [-2.75, 0, -0.45], forearm_R: [-0.35, 0, 0], hand_R: [0.15, 0, 0], upperArm_L: [-0.15, 0, 0.3], forearm_L: [-0.5, 0, 0], hand_L: [0.1, 0, 0]}};
+  },
+  roll(t) {
+    // rolling over on the floor: arms stretched overhead and legs together, she rolls from her back over her side
+    // onto her front and back over, travelling the distance her body rolls, then rolls back the other way
+    const lt = ((t - (MSTART.roll ?? 0)) % 7 + 7) % 7;
+    const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+    const ang = lt < 1 ? 0 : lt < 3.3 ? TAU * ease((lt - 1) / 2.3) : lt < 4.5 ? TAU : lt < 6.8 ? TAU * (1 - ease((lt - 4.5) / 2.3)) : 0;
+    const mv = Math.sin(ang) ** 2;
+    return {br: 0, gnd: 1, flr: 1, tilt: -Math.PI / 2, roll: ang, yaw: Math.PI / 2, off: [-0.15 * (ang - Math.PI), 0, 0], r: {neck: [0.05, 0, 0], head: [0.05, 0, 0], chest: [0, 0.1 * Math.sin(ang), 0],
+      upperArm_L: [-2.85, 0, 0.12], upperArm_R: [-2.85, 0, -0.12], forearm_L: [-0.12, 0, 0], forearm_R: [-0.12, 0, 0],
+      thigh_L: [-0.04 - 0.25 * mv, 0, -0.02], thigh_R: [-0.04, 0, 0.02], shin_L: [0.08 + 0.4 * mv, 0, 0], shin_R: [0.08, 0, 0], foot_L: [0.5, 0, 0], foot_R: [0.5, 0, 0]}};
   },
   sit(t) {
     // seated on a bench: thighs level, shins down, forearms resting on the thighs, breathing and looking about
@@ -1232,6 +1286,61 @@ const MOTIONS = {
       thigh_L: [-0.08 * c, 0, -0.12 * s], thigh_R: [-0.08 * c, 0, -0.12 * s], shin_L: [0.12 + 0.08 * c, 0, 0], shin_R: [0.12 + 0.08 * c, 0, 0],
       foot_L: [-0.06 - 0.04 * c, 0, 0.12 * s], foot_R: [-0.06 - 0.04 * c, 0, 0.12 * s],
       upperArm_L: [0.75, 0, 0.55], upperArm_R: [0.75, 0, -0.55], forearm_L: [-2.0, -1.1, 0], forearm_R: [-2.0, 1.1, 0], hand_L: [0.2, 0, 0.3], hand_R: [0.2, 0, -0.3]}};
+  },
+  shower(t) {
+    // under the rain head: rinsing her hair with both hands and her head tipped back, then running her hands down
+    // each arm in turn, turning a little in the water
+    const lt = t - (MSTART.shower ?? 0), ph = (lt % 9) / 9, br = Math.sin(t * TAU / 4);
+    const hair = kf(ph, [[0, 1], [0.4, 1], [0.5, 0], [0.9, 0], [1, 1]]), arm = 1 - hair, sideA = Math.sin(lt * TAU / 4.5) > 0 ? 1 : 0;
+    const rub = Math.sin(lt * TAU * 0.9), sw = Math.sin(lt * 0.5);
+    const aL = sideA ? 0 : arm, aR = sideA ? arm : 0; // which hand is washing the other arm
+    return {br, yaw: 0.35 * sw, off: [0.01 * sw, 0, 0], r: {pelvis: [0, 0, 0.03 * sw], chest: [-0.05 * hair, 0, 0], neck: [-0.15 * hair, 0, 0], head: [-0.3 * hair + 0.15 * arm, 0, 0],
+      thigh_L: [0, 0, -0.02 * sw], thigh_R: [0, 0, -0.02 * sw], shin_L: [0.04, 0, 0], shin_R: [0.04, 0, 0],
+      upperArm_L: [-2.45 * hair + (-0.9 * aL - 0.25 * aR) + 0.12 * rub * hair, 0.2 * hair, 0.3 * hair + (-0.45 * aL + 0.35 * aR)], forearm_L: [-2.35 * hair + (-1.4 - 0.35 * rub) * aL - 0.2 * aR, 0, 0],
+      upperArm_R: [-2.45 * hair + (-0.9 * aR - 0.25 * aL) - 0.12 * rub * hair, -0.2 * hair, -0.3 * hair - (-0.45 * aR + 0.35 * aL)], forearm_R: [-2.35 * hair + (-1.4 - 0.35 * rub) * aR - 0.2 * aL, 0, 0],
+      hand_L: [0.2 * hair, 0, 0], hand_R: [0.2 * hair, 0, 0]}};
+  },
+  stepin(t) {
+    // stepping over a high edge: lift one leg high and over, shift onto it, bring the other over after it
+    const ph = Math.min(1, (t - (MSTART.stepin ?? 0)) / 1.6);
+    const a = kf(ph, [[0, 0], [0.12, 1], [0.38, 1], [0.5, 0], [1, 0]]), b = kf(ph, [[0, 0], [0.5, 0], [0.62, 1], [0.88, 1], [1, 0]]);
+    return {br: 0, off: [0.03 * (a - b), 0, 0], r: {pelvis: [0.05 * (a + b), 0, 0.06 * (b - a)], chest: [0.1 * (a + b), 0, 0],
+      thigh_L: [-1.25 * a, 0, 0.1 * a], shin_L: [1.7 * a, 0, 0], foot_L: [-0.3 * a, 0, 0], thigh_R: [-1.25 * b, 0, -0.1 * b], shin_R: [1.7 * b, 0, 0], foot_R: [-0.3 * b, 0, 0],
+      upperArm_L: [-0.3, 0, 0.35 + 0.2 * b], upperArm_R: [-0.3, 0, -0.35 - 0.2 * a], forearm_L: [-0.5, 0, 0], forearm_R: [-0.5, 0, 0]}};
+  },
+  bathe(t) {
+    // reclining in the bath: leaning back against the sloped end, legs stretched out under the water, arms resting
+    // along the rim, one hand now and then trailing water over her shoulder
+    const br = Math.sin(t * TAU / 5.5), lt = t - (MSTART.bathe ?? 0), sp = Math.max(0, Math.sin(lt * TAU / 12)) ** 3, sw = Math.sin(t * 0.3);
+    return {br: 1.2 * br, gnd: 1, flr: 1, tilt: -0.95, off: [0, 0, 0], r: {chest: [0.12 + 0.02 * br, 0, 0], neck: [0.25, 0, 0], head: [0.15, 0.25 * sw, 0.06 * sw],
+      thigh_L: [-1.2, 0, 0.16], shin_L: [1.55, 0, 0], foot_L: [0.2, 0, 0], thigh_R: [-1.0, 0, -0.1], shin_R: [1.2, 0, 0], foot_R: [0.3, 0, 0],
+      upperArm_L: [0.15, 0, 0.75], forearm_L: [-0.5, 0, 0], upperArm_R: [0.15 - 2.0 * sp, 0, -0.75 + 0.5 * sp], forearm_R: [-0.5 - 1.3 * sp, 0, 0], hand_R: [-0.3 * sp, 0, 0]}};
+  },
+  washface(t) {
+    // at the basin: leaning over it, cupping water from the tap and splashing her face, again and again
+    const lt = t - (MSTART.washface ?? 0), c = (lt % 2.4) / 2.4, up = kf(c, [[0, 0], [0.2, 0], [0.45, 1], [0.6, 1], [0.8, 0], [1, 0]]), br = Math.sin(t * TAU / 4);
+    return {br, off: [0, 0, 0], r: {pelvis: [0.35, 0, 0], abdomen: [0.15, 0, 0], chest: [0.2 - 0.1 * up, 0, 0], neck: [-0.1, 0, 0], head: [-0.15 + 0.35 * up, 0, 0],
+      thigh_L: [-0.35, 0, 0.05], thigh_R: [-0.35, 0, -0.05], shin_L: [0.1, 0, 0], shin_R: [0.1, 0, 0], foot_L: [0, 0, 0], foot_R: [0, 0, 0],
+      upperArm_L: [-0.75 - 0.55 * up, 0, 0.05 - 0.25 * up], upperArm_R: [-0.75 - 0.55 * up, 0, -0.05 + 0.25 * up],
+      forearm_L: [-0.7 - 1.3 * up, 0.3 * up, 0], forearm_R: [-0.7 - 1.3 * up, -0.3 * up, 0], hand_L: [0.2 - 0.3 * up, 0, 0], hand_R: [0.2 - 0.3 * up, 0, 0]}};
+  },
+  mirror(t) {
+    // in front of the mirror: looking herself over, turning her head side to side and fixing her hair
+    const lt = t - (MSTART.mirror ?? 0), ph = (lt % 8) / 8, fix = kf(ph, [[0, 0], [0.4, 0], [0.5, 1], [0.85, 1], [0.95, 0], [1, 0]]), tw = Math.sin(lt * TAU / 4), br = Math.sin(t * TAU / 4.4);
+    return {br, off: [0.02 * tw, 0, 0], r: {pelvis: [0, -0.06 * tw, 0.05 * tw], chest: [0, 0.06 * tw, -0.03 * tw], neck: [0, 0.15 * tw, 0], head: [0.04, 0.3 * tw * (1 - 0.5 * fix), 0.08 * tw],
+      thigh_L: [0, 0, -0.03 * tw], thigh_R: [-0.12 * Math.max(0, tw), 0, -0.03 * tw], shin_R: [0.3 * Math.max(0, tw), 0, 0], shin_L: [0.3 * Math.max(0, -tw), 0, 0],
+      upperArm_L: [-2.1 * fix + 0.1 * (1 - fix), 0, 0.6 * fix + 0.35 * (1 - fix)], forearm_L: [-2.0 * fix - 1.5 * (1 - fix), 0, 0],
+      upperArm_R: [-1.9 * fix + 0.1 * (1 - fix), 0, -0.6 * fix - 0.35 * (1 - fix)], forearm_R: [-2.1 * fix - 1.5 * (1 - fix) + 0.2 * Math.sin(lt * 5) * fix, 0, 0],
+      hand_L: [0.3 * fix, 0, 0], hand_R: [0.3 * fix, 0, 0]}};
+  },
+  towel(t) {
+    // drying off with a towel: rubbing her hair, then across her shoulders and down her arms
+    const lt = t - (MSTART.towel ?? 0), ph = (lt % 7) / 7, hair = kf(ph, [[0, 1], [0.45, 1], [0.55, 0], [0.92, 0], [1, 1]]), rub = Math.sin(lt * TAU * 1.4), br = Math.sin(t * TAU / 4);
+    const back = 1 - hair;
+    return {br, off: [0, 0, 0], r: {chest: [0.05 * hair, 0.1 * back * rub, 0], neck: [0.2 * hair, 0, 0], head: [0.25 * hair, 0.1 * rub * hair, 0],
+      upperArm_L: [-2.0 * hair - 0.6 * back + 0.15 * rub * hair, 0, 0.55 * hair - 0.3 * back], forearm_L: [-2.0 * hair - 1.6 * back, 0, 0],
+      upperArm_R: [-2.0 * hair - 2.3 * back - 0.15 * rub * hair, 0, -0.55 * hair - 0.6 * back], forearm_R: [-2.0 * hair - 1.2 * back + 0.25 * rub * back, 0, 0],
+      hand_L: [0.2 * hair, 0, 0], hand_R: [0.2 * hair, 0, 0]}};
   },
   cheer(t) {
     // cheer: a small jump with arms flung up in a V, landing soft
@@ -1556,7 +1665,7 @@ const _e = new THREE.Euler(), _q = new THREE.Quaternion(), _p = new THREE.Vector
 const PREV = {}; let lastDt = 0;
 // Every motion plays on the spot. ROOT is only where she stands (after physics she gets up where she fell)
 // and which way she faces (the Turn motion spins her slowly in place).
-const ROOT = {x: 0, z: 0, yaw: 0};
+const ROOT = {x: 0, z: 0, yaw: 0}, ACT = {q: [], cur: null, yaw: 0, fy: 0, at: null};
 const _ry = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0);
 for (const n of A.MAIN_BONES) PREV[n] = {p: new THREE.Vector3(), q: new THREE.Quaternion()};
 // Moves built from steps and hits change pose quickly: a short Gaussian blur in time turns any jump into a quick,
@@ -1611,6 +1720,26 @@ function legIK(sd, dx, dy, dz) {
   a.copy(F.p).sub(K.p).applyQuaternion(_iq).normalize(); b.copy(tg).sub(nk).normalize();
   _iq2.setFromUnitVectors(a, b).multiply(_iq);
   K.q.premultiply(_iq2); K.p.copy(nk); F.p.copy(tg);
+}
+const _lq = new THREE.Quaternion(), _lq2 = new THREE.Quaternion(), _lp = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0), _Z = new THREE.Vector3(0, 0, 1);
+// the body's surface round each joint, and half way along each bone, as a radius (in body units): enough to find
+// what touches the floor first when she sits, lies or rolls
+const BODYR = {pelvis: 0.13, abdomen: 0.11, chest: 0.12, neck: 0.05, head: 0.095, upperArm: 0.05, forearm: 0.04, hand: 0.03, thigh: 0.09, shin: 0.055, foot: 0.04};
+let KIDS = null;
+function restOnFloor(air) {
+  const u = SK.pelvis.u; let low = Infinity;
+  KIDS ??= (() => { const k = {}; for (const n of A.MAIN_BONES) { const p = A.PARENT[n]; if (p) (k[p] ??= []).push(n); } return k; })();
+  for (const n of A.MAIN_BONES) {
+    const T = TGT[n], r = (BODYR[A.typeOf(n)] ?? BODYR[n.replace(/_[LR]$/, '')] ?? 0.05) * u;
+    low = Math.min(low, T.p.y - r);
+    for (const c of KIDS[n] || []) { const C = TGT[c]; if (n === 'chest' && c.startsWith('upperArm')) continue; low = Math.min(low, (T.p.y + C.p.y) / 2 - r * 0.9); }
+  }
+  // the top of the head, and the hands' and feet's far ends
+  _lp.set(0, 0.2 * u, 0).applyQuaternion(TGT.head.q).add(TGT.head.p); low = Math.min(low, _lp.y - 0.09 * u);
+  for (const sd of FEET) { if (act['foot_' + sd]) low = Math.min(low, footLow(sd)); _lp.set(0, -0.08 * u, 0).applyQuaternion(TGT['hand_' + sd].q).add(TGT['hand_' + sd].p); low = Math.min(low, _lp.y - 0.02 * u); }
+  if (!isFinite(low)) return;
+  for (const n of A.MAIN_BONES) TGT[n].p.y -= low - air * u;
+  for (const sd of FEET) { PLANT[sd].lock = null; PLANT[sd].k = 0; PLANT[sd].last = null; }
 }
 function plantFeet(dt, air) {
   const u = SK.pelvis.u, on = FEET.filter(sd => act['foot_' + sd] && act['shin_' + sd] && act['thigh_' + sd]);
@@ -1747,16 +1876,17 @@ function computePose(dt) {
   for (const n of A.MAIN_BONES) ACC[n].fill(0);
   FXA.fill(0); PWR.gold = 0; PWR.lift = 0; PWR.tw = {};
   const off = [0, 0, 0];
-  let br = 0, air = 0, rootYaw = 0, gnd = null, gndW = 0;
+  let br = 0, air = 0, rootYaw = 0, gnd = null, gndW = 0, tilt = 0, roll = 0, flrW = 0;
   for (const m in MOTIONS) {
     if (W[m] < 1e-3) continue;
-    const p = sampleMotion(m, CITY.on && CITY.ph[m] != null ? CITY.ph[m] : CITY.on && m === 'jump' ? time - CITY.jumpT : time); if (!p) continue;
+    const p = sampleMotion(m, time); if (!p) continue;
     const w = W[m];
     for (const n in p.r) { const r = p.r[n], acc = ACC[n]; acc[0] += r[0] * w; acc[1] += r[1] * w; acc[2] += r[2] * w; }
     if (p.off) for (let k = 0; k < 3; k++) off[k] += p.off[k] * w * SK.pelvis.u;
     br += p.br * w; air += (p.air || 0) * w; rootYaw += (p.yaw || 0) * w;
     if (p.fx) for (let k = 0; k < 4; k++) FXA[k] += (p.fx[k] || 0) * w;
     if (p.gnd && w > gndW) { gnd = p.gnd; gndW = w; }
+    tilt += (p.tilt || 0) * w; roll += (p.roll || 0) * w; if (p.flr) flrW += w;
     PWR.gold += (p.gold || 0) * w; PWR.lift += (p.lift || 0) * w; if (p.trans) PWR.tw[p.trans] = (PWR.tw[p.trans] || 0) + (p.gold || 0) * w;
   }
   // a power-up form kept as her everyday skin: it sits under any transformation that is playing
@@ -1771,7 +1901,6 @@ function computePose(dt) {
       if (S.p.formAura) { PWR.gold += 0.55 * sw; FXA[2] += 0.75 * sw; FXA[0] += 0.25 * sw; FXA[1] += 0.25 * sw; }
     }
   }
-  if (CITY.on && !CITY.drive) { const lf = Math.max(-0.12, Math.min(0.22, CITY.lf)), lr = Math.max(-0.2, Math.min(0.2, CITY.lr)); ACC.pelvis[0] += lf * 0.6; ACC.chest[0] += lf * 0.4; ACC.head[0] -= lf * 0.5; ACC.pelvis[2] += lr; ACC.head[2] -= lr * 0.6; }
   if (dt > 0 && !placing) followThrough(Math.min(dt, 0.05));
   // float: ease in and out over about a second; legs hang relaxed with the toes pointed
   FLT.k += ((G.float && !placing && gndW < 0.3 ? 1 : 0) - FLT.k) * Math.min(1, dt * (gndW > 0.3 ? 4 : 2.2));
@@ -1812,7 +1941,14 @@ function computePose(dt) {
     else { Dq[n].copy(Dq[par]).multiply(_q); T.p.copy(RP[n]).sub(RP[par]).applyQuaternion(Dq[par]).add(TGT[par].p); }
     T.q.copy(Dq[n]).multiply(RQ[n]);
   }
-  if (fl < 0.02) plantFeet(dt, air);
+  // lying and rolling: the whole body turns about the hips (tilted back onto the floor, then rolled about its
+  // own length), then rests its lowest point on the floor instead of standing on its feet
+  if (Math.abs(tilt) + Math.abs(roll) > 1e-4) {
+    _lq.setFromAxisAngle(_Z, roll).multiply(_lq2.setFromAxisAngle(_X, tilt)); const pc = _lp.copy(TGT.pelvis.p);
+    for (const n of A.MAIN_BONES) { const T = TGT[n]; T.p.sub(pc).applyQuaternion(_lq).add(pc); T.q.premultiply(_lq); }
+  }
+  if (flrW > 0.02 && fl < 0.02) restOnFloor(air);
+  else if (fl < 0.02) plantFeet(dt, air);
   else {
     // she hangs from her rest height: no feet on the floor, a slow breathing bob, never through the floor
     const u = SK.pelvis.u;
@@ -1825,7 +1961,8 @@ function computePose(dt) {
     for (const sd of FEET) { PLANT[sd].lock = null; PLANT[sd].k = 0; PLANT[sd].last = null; }
   }
   FLT.y = fl * FLT.h * SK.pelvis.u;
-  ROOT.yaw = rootYaw + (CITY.on ? CITY.yaw : 0);
+  if (ACT.fy) for (const n of A.MAIN_BONES) TGT[n].p.y += ACT.fy;
+  ROOT.yaw = rootYaw + ACT.yaw;
   _ry.setFromAxisAngle(_Y, ROOT.yaw);
   for (const n of A.MAIN_BONES) { const T = TGT[n]; T.p.applyQuaternion(_ry); T.p.x += ROOT.x; T.p.z += ROOT.z; T.q.premultiply(_ry); }
   return br;
@@ -2842,7 +2979,7 @@ function followCam(dt) {
   if (!drag) { controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; }
   const dy = FLT.y - (fol.y ?? FLT.y); fol.y = FLT.y;
   if (!drag && Math.abs(dy) > 1e-6) { controls.target.y += dy; camera.position.y += dy; }
-  const kd = CITY.on ? 60 : 5.8; key.target.position.set(fol.x, 0.9, fol.z); key.position.set(fol.x + LDIR.k[0] * kd, LDIR.k[1] * kd, fol.z + LDIR.k[2] * kd);
+  const kd = 5.8; key.target.position.set(fol.x, 0.9, fol.z); key.position.set(fol.x + LDIR.k[0] * kd, LDIR.k[1] * kd, fol.z + LDIR.k[2] * kd);
   rim.position.set(fol.x + LDIR.r[0] * 5, LDIR.r[1] * 5, fol.z + LDIR.r[2] * 5); rim.target.position.set(fol.x, 1, fol.z);
 }
 function recentre() {
@@ -3464,6 +3601,7 @@ $('standup').addEventListener('click', () => { recentre(); enterPhysics(false); 
 $('grav').addEventListener('input', e => { G.grav = +e.target.value; $('grav-o').textContent = pct(G.grav); world?.gravity.set(0, -9.82 * G.grav, 0); });
 $('motion').addEventListener('click', e => {
   const b = e.target.closest('[data-mot]'); if (!b) return;
+  if (e.isTrusted && ACT.cur) actCancel();
   G.motion = b.dataset.mot; if (W[G.motion] < 0.05) MSTART[G.motion] = time;
   SFX.motion(G.motion);
   if (world) exitPhysics(); // motions play in Sculpt; picking one leaves Physics
@@ -4011,563 +4149,210 @@ function buildCastTab() {
   libLoadAll();
 }
 
-// ---------------- city ----------------
-// An open city to roam: a grid of streets around a central plaza. Walk and run her with the keys (or the on-screen
-// stick on touch screens), jump, sit on benches, kick the ball, throw a coin in the fountain, buy a can from the
-// vending machine, and get into any parked car and drive it. Traffic circles the plaza and stops for her.
-// Everything is built once, on first entry, from a few instanced meshes; buildings draw their windows in the shader.
-const CITY = {on: false, built: false, grp: null, yaw: 0, spd: 0, yawV: 0, lf: 0, lr: 0, ph: {walk: 0, run: 0}, keys: {}, solids: [], benches: [], vend: [], cars: [], traffic: [],
-  drive: null, sit: null, jumpT: -9, prevFloat: false, near: null, joy: {x: 0, y: 0, id: null}, run: false, ball: null, camT: -9, water: null, sky: new THREE.Color('#a9cdef')};
-const CB = {block: 44, road: 14, n: 5}; CB.span = CB.n * CB.block + (CB.n + 1) * CB.road; CB.half = CB.span / 2;
-const roadC = i => -CB.half + CB.road / 2 + i * (CB.block + CB.road); // centre line of road i (0..n)
-const blockLo = i => -CB.half + CB.road + i * (CB.block + CB.road); // block i spans [lo, lo + block]
-const cRng = rng(4242);
-function cityBuildingMat() {
-  const m = new THREE.MeshStandardMaterial({roughness: 0.85, metalness: 0.05});
-  m.onBeforeCompile = sh => {
-    sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      { vec4 wp = vec4(transformed, 1.0), wn = vec4(objectNormal, 0.0);
-      #ifdef USE_INSTANCING
-        wp = instanceMatrix * wp; wn = instanceMatrix * wn;
-      #endif
-        wp = modelMatrix * wp; vWP = wp.xyz; vWN = normalize((modelMatrix * wn).xyz); }`);
-    sh.fragmentShader = 'varying vec3 vWP; varying vec3 vWN; float gWin = 0.0;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      { vec3 n = abs(vWN);
-        if (n.y < 0.5) {
-          float along = n.x > 0.5 ? vWP.z : vWP.x, fy = fract(vWP.y / 3.4), fx = fract(along / 2.6);
-          vec2 cell = floor(vec2(along / 2.6, vWP.y / 3.4)); float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-          float win = step(0.24, fy) * step(fy, 0.82) * step(0.14, fx) * step(fx, 0.86) * step(1.0, vWP.y);
-          float shop = step(vWP.y, 3.4) * step(0.06, fract(along / 6.0)) * step(0.4, fy);
-          win = max(win, shop);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.13, 0.18) + vec3(0.18, 0.2, 0.22) * h, win);
-          diffuseColor.rgb *= 1.0 - 0.18 * (1.0 - step(0.06, fract(vWP.y / 3.4))); // floor lines
-          gWin = win;
-        } } `).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, gWin);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.6, gWin);');
-  };
+// ---------------- washroom ----------------
+// A tiled washroom round her: a freestanding oval bathtub with water and a floor-standing filler, a walk-in rain
+// shower behind glass, a floating vanity with a vessel basin under an ornate mirror, a heated towel rail with
+// towels, a bath mat and a frosted window. Surfaces use photo-scanned CC0 textures from Poly Haven (marble tiles,
+// floor tiles, plaster, terry cloth), reflections come from Poly Haven's real bathroom HDRI, and the mirror and
+// the rubber duck are Poly Haven CC0 models. The fixtures themselves are modelled here. The walls face inward, so
+// whichever wall is between the camera and her is not drawn.
+const WASH = {on: false, built: false, grp: null, env: null, envOld: null, rain: null, rainOn: false, duck: null, water: null, light: null};
+const wTex = new THREE.TextureLoader();
+function wMat(o, name, rx = 1, ry = 1, relief = false) {
+  const m = new THREE.MeshPhysicalMaterial(o);
+  if (name) for (const [k, f, srgb] of relief ? [['normalMap', 'nor', 0]] : [['map', 'diff', 1], ['normalMap', 'nor', 0], ['roughnessMap', 'rough', 0]]) {
+    const t = wTex.load(`wash/${name}_${f}.jpg`, () => { m[k] = t; m.needsUpdate = true; }, undefined, () => {});
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  }
   return m;
 }
-function inst(geo, mat, list, colorOf) {
-  const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D();
-  list.forEach((t, i) => { o.position.set(t.x, t.y ?? 0, t.z); o.rotation.set(0, t.yaw ?? 0, 0); o.scale.set(t.sx ?? 1, t.sy ?? 1, t.sz ?? 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (colorOf) m.setColorAt(i, colorOf(t, i)); });
-  m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  return m;
+const wChrome = () => new THREE.MeshStandardMaterial({color: '#e9ecef', metalness: 1, roughness: 0.07});
+function wMesh(geo, mat, x, y, z, parent, shadow = true) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; (parent || WASH.grp).add(m); return m; }
+function wTube(pts, r, mat, parent) { const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))); return wMesh(new THREE.TubeGeometry(c, 48, r, 14), mat, 0, 0, 0, parent); }
+function wLathe(pts, seg = 72) { return new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg); }
+function wModel(path, fit, place) {
+  new GLTFLoader().load(path, g => { const o = g.scene, b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3()); o.scale.setScalar(fit / Math.max(sz.x, sz.y, sz.z));
+    o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); place(o); WASH.grp.add(o); }, undefined, () => {});
 }
-const CAR_COLS = ['#c8102e', '#1d4e89', '#f2f2f2', '#1a1a1a', '#f4b400', '#2e7d32', '#7a7f87', '#ff6f00', '#6a1b9a', '#00838f'];
-const carDark = new THREE.MeshStandardMaterial({color: '#15181c', roughness: 0.35, metalness: 0.3});
-const carLight = new THREE.MeshStandardMaterial({color: '#fff6d8', emissive: '#fff2c0', emissiveIntensity: 0.6});
-const carTail = new THREE.MeshStandardMaterial({color: '#a00', emissive: '#f00', emissiveIntensity: 0.4});
-function boxAt(w, h, l, x, y, z) { const g = new THREE.BoxGeometry(w, h, l); g.translate(x, y, z); return g; }
-const CARGEO = (() => {
-  // forward is +z; 1.9 m wide, 4.4 m long
-  const paint = mergeGeometries([boxAt(1.9, 0.62, 4.4, 0, 0.62, 0), boxAt(1.7, 0.56, 2.3, 0, 1.2, -0.2)]);
-  const wheels = []; for (const [x, z] of [[-0.86, 1.4], [0.86, 1.4], [-0.86, -1.4], [0.86, -1.4]]) { const g = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 18); g.rotateZ(Math.PI / 2); g.translate(x, 0.36, z); wheels.push(g); }
-  const dark = mergeGeometries([boxAt(1.72, 0.4, 2.32, 0, 1.22, -0.2), boxAt(1.92, 0.16, 4.42, 0, 0.34, 0), ...wheels]);
-  const head = mergeGeometries([boxAt(0.4, 0.14, 0.04, -0.62, 0.74, 2.2), boxAt(0.4, 0.14, 0.04, 0.62, 0.74, 2.2)]);
-  const tail = mergeGeometries([boxAt(0.4, 0.12, 0.04, -0.62, 0.76, -2.2), boxAt(0.4, 0.12, 0.04, 0.62, 0.76, -2.2)]);
-  return {paint, dark, head, tail};
-})();
-function makeCar(col) {
-  const g = new THREE.Group(), pm = new THREE.MeshStandardMaterial({color: col, roughness: 0.38, metalness: 0.15, envMapIntensity: 0.6});
-  g.add(new THREE.Mesh(CARGEO.paint, pm), new THREE.Mesh(CARGEO.dark, carDark), new THREE.Mesh(CARGEO.head, carLight), new THREE.Mesh(CARGEO.tail, carTail));
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return {g, x: 0, z: 0, yaw: 0, v: 0, steer: 0};
+function buildWash() {
+  const g = new THREE.Group(); WASH.grp = g; WASH.built = true;
+  const Wd = 5.2, D = 4.4, H = 2.9, x0 = -Wd / 2, x1 = Wd / 2, z0 = -2, z1 = z0 + D, zc = (z0 + z1) / 2;
+  // floor, walls and ceiling
+  const floorM = wMat({color: '#ffffff', roughness: 1, clearcoat: 0.35, clearcoatRoughness: 0.25}, 'tiled_floor_001', Wd / 1.1, D / 1.1);
+  const fl = wMesh(new THREE.PlaneGeometry(Wd, D), floorM, 0, 0, zc, g, false); fl.rotation.x = -Math.PI / 2;
+  const wall = (w, x, z, ry) => { const m = wMesh(new THREE.PlaneGeometry(w, H), wMat({color: '#f1efea', roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.1, normalScale: new THREE.Vector2(1.4, 1.4)}, 'marble_tiles', w / 2.6, H / 2.6, true), x, H / 2, z, g, false); m.rotation.y = ry; return m; };
+  wall(Wd, 0, z0, 0); wall(Wd, 0, z1, Math.PI); wall(D, x0, zc, Math.PI / 2); wall(D, x1, zc, -Math.PI / 2);
+  const ceil = wMesh(new THREE.PlaneGeometry(Wd, D), wMat({color: '#f4f2ee', roughness: 1}, 'white_plaster_02', 3, 3), 0, H, zc, g, false); ceil.rotation.x = Math.PI / 2;
+  // recessed ceiling lights, and one warm light filling the room
+  const glow = new THREE.MeshStandardMaterial({color: '#fff', emissive: '#fff3dc', emissiveIntensity: 2.2});
+  for (const [x, z] of [[-1.5, -1.2], [1.5, -1.2], [-1.5, 1.2], [1.5, 1.2], [0, 0]]) { const l = wMesh(new THREE.CircleGeometry(0.07, 24), glow, x, H - 0.002, z, g, false); l.rotation.x = Math.PI / 2;
+    const ring = wMesh(new THREE.RingGeometry(0.07, 0.085, 24), wChrome(), x, H - 0.003, z, g, false); ring.rotation.x = Math.PI / 2; }
+  WASH.light = new THREE.PointLight('#ffe8c8', 6, 9, 1.6); WASH.light.position.set(0, H - 0.3, 0); g.add(WASH.light);
+  // a frosted window above the bath, bright with daylight
+  const win = wMesh(new THREE.PlaneGeometry(1.1, 0.7), new THREE.MeshStandardMaterial({color: '#fff', emissive: '#e8f2ff', emissiveIntensity: 1.4}), -1.55, 2.05, z0 + 0.004, g, false);
+  for (const [w, h, x, y] of [[1.2, 0.05, -1.55, 2.4], [1.2, 0.05, -1.55, 1.7], [0.05, 0.75, -2.125, 2.05], [0.05, 0.75, -0.975, 2.05], [0.03, 0.7, -1.55, 2.05]]) wMesh(new THREE.BoxGeometry(w, h, 0.05), new THREE.MeshStandardMaterial({color: '#f2f2f0', roughness: 0.4}), x, y, z0 + 0.02, g);
+  // freestanding oval bathtub: one turned profile (outside, rolled rim, deep bowl) stretched into an oval
+  const tubX = -1.55, tubZ = z0 + 0.72, tub = new THREE.Group(); tub.position.set(tubX, 0, tubZ); g.add(tub);
+  const prof = [[0.001, 0.0], [0.3, 0.0], [0.345, 0.012], [0.37, 0.05], [0.42, 0.2], [0.47, 0.42], [0.5, 0.56], [0.505, 0.6], [0.495, 0.622], [0.475, 0.628], [0.455, 0.615], [0.445, 0.58],
+    [0.43, 0.45], [0.4, 0.28], [0.35, 0.14], [0.27, 0.085], [0.12, 0.07], [0.001, 0.068]];
+  const tg = wLathe(prof, 96); tg.scale(1.72, 1, 0.8);
+  wMesh(tg, new THREE.MeshPhysicalMaterial({color: '#fbfbf8', roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide}), 0, 0, 0, tub);
+  const wg = new THREE.CircleGeometry(0.418, 64); wg.scale(1.72, 0.8, 1); wg.rotateX(-Math.PI / 2);
+  WASH.water = wMesh(wg, new THREE.MeshPhysicalMaterial({color: '#bfe3ee', roughness: 0.02, metalness: 0, transparent: true, opacity: 0.5, clearcoat: 1, depthWrite: false}), 0, 0.43, 0, tub, false);
+  const drain = wMesh(new THREE.CylinderGeometry(0.03, 0.03, 0.004, 24), wChrome(), -0.5, 0.072, 0, tub, false);
+  // floor-standing bath filler: a chrome column, a swan-neck spout over the tub, two lever handles and a hand shower
+  const ch = wChrome(), fx = tubX + 1.0;
+  wMesh(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 32), ch, fx, 0.006, tubZ, g);
+  wMesh(new THREE.CylinderGeometry(0.022, 0.024, 0.95, 24), ch, fx, 0.475, tubZ, g);
+  wTube([[fx, 0.94, tubZ], [fx, 1.06, tubZ], [fx - 0.08, 1.11, tubZ], [fx - 0.2, 1.06, tubZ], [fx - 0.24, 0.98, tubZ]], 0.016, ch, g);
+  for (const s of [-1, 1]) { wMesh(new THREE.CylinderGeometry(0.018, 0.018, 0.05, 16), ch, fx, 0.82, tubZ + s * 0.04, g).rotation.x = Math.PI / 2; wMesh(new THREE.BoxGeometry(0.012, 0.012, 0.07), ch, fx, 0.85, tubZ + s * 0.08, g); }
+  wMesh(new THREE.CylinderGeometry(0.02, 0.016, 0.2, 16), ch, fx + 0.04, 0.68, tubZ, g);
+  // walk-in rain shower in the far right corner: stone tray, glass on two sides, a rain head, mixer and drain
+  const sx0 = 1.35, sz1 = -0.72;
+  wMesh(new THREE.BoxGeometry(x1 - sx0, 0.04, sz1 - z0), wMat({color: '#e9e7e2', roughness: 0.5}, 'marble_tiles', 0.6, 0.6, true), (sx0 + x1) / 2, 0.02, (z0 + sz1) / 2, g);
+  wMesh(new THREE.BoxGeometry(0.6, 0.004, 0.05), new THREE.MeshStandardMaterial({color: '#333', metalness: 0.8, roughness: 0.4}), (sx0 + x1) / 2, 0.042, z0 + 0.12, g, false);
+  const glass = new THREE.MeshPhysicalMaterial({color: '#eaf6f4', roughness: 0.03, metalness: 0, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false, clearcoat: 1, envMapIntensity: 1.6});
+  const frame = new THREE.MeshStandardMaterial({color: '#1c1c1e', metalness: 0.6, roughness: 0.35});
+  wMesh(new THREE.BoxGeometry(0.012, 2.0, sz1 - z0), glass, sx0, 1.04, (z0 + sz1) / 2, g, false);
+  wMesh(new THREE.BoxGeometry(0.75, 2.0, 0.012), glass, sx0 + 0.375, 1.04, sz1, g, false);
+  for (const [w, h, d, x, y, z] of [[0.03, 2.0, 0.03, sx0, 1.04, sz1], [0.03, 0.03, sz1 - z0, sx0, 2.05, (z0 + sz1) / 2], [0.78, 0.03, 0.03, sx0 + 0.39, 2.05, sz1], [0.03, 0.03, 0.03, sx0 + 0.75, 2.05, sz1],
+    [0.025, 0.025, 0.3, sx0 + 0.75, 2.05, sz1 - 0.15]]) wMesh(new THREE.BoxGeometry(w, h, d), frame, x, y, z, g);
+  const hx = (sx0 + x1) / 2 + 0.1, hz = z0 + 0.5;
+  wTube([[hx, 2.32, z0], [hx, 2.32, z0 + 0.2], [hx, 2.3, hz - 0.02]], 0.014, ch, g);
+  wMesh(new THREE.CylinderGeometry(0.15, 0.15, 0.012, 48), ch, hx, 2.29, hz, g);
+  const nozz = wMesh(new THREE.CircleGeometry(0.14, 48), new THREE.MeshStandardMaterial({color: '#2a2a2a', roughness: 0.5}), hx, 2.283, hz, g, false); nozz.rotation.x = Math.PI / 2;
+  wMesh(new THREE.CylinderGeometry(0.07, 0.07, 0.015, 40), ch, x1 - 0.008, 1.1, z0 + 0.95, g).rotation.z = Math.PI / 2;
+  wMesh(new THREE.BoxGeometry(0.04, 0.015, 0.11), ch, x1 - 0.03, 1.1, z0 + 0.95, g);
+  wMesh(new THREE.CylinderGeometry(0.01, 0.01, 0.9, 16), ch, x1 - 0.04, 1.35, z0 + 0.62, g);
+  wMesh(new THREE.CylinderGeometry(0.035, 0.022, 0.22, 20), ch, x1 - 0.06, 1.55, z0 + 0.62, g).rotation.z = 0.25;
+  // the rain: streaks falling from the head while the shower runs
+  { const N = PERF.on ? 160 : 360, pos = new Float32Array(N * 6), seed = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 0.13; seed[3 * i] = hx + Math.cos(a) * r; seed[3 * i + 1] = hz + Math.sin(a) * r; seed[3 * i + 2] = Math.random(); }
+    const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    WASH.rain = new THREE.LineSegments(ge, new THREE.LineBasicMaterial({color: '#dff4ff', transparent: true, opacity: 0.55})); WASH.rain.frustumCulled = false; WASH.rain.visible = false; WASH.rain.userData.seed = seed; g.add(WASH.rain); }
+  // floating vanity on the left wall: walnut cabinet, marble top, vessel basin, a tall faucet, the mirror above
+  const vz = 0.95, vx = x0 + 0.26;
+  const wood = new THREE.MeshPhysicalMaterial({color: '#5c3a24', roughness: 0.45, clearcoat: 0.5, clearcoatRoughness: 0.3});
+  wMesh(new THREE.BoxGeometry(0.5, 0.5, 1.2), wood, vx, 0.6, vz, g);
+  for (const s of [-1, 1]) { wMesh(new THREE.BoxGeometry(0.004, 0.44, 0.57), new THREE.MeshPhysicalMaterial({color: '#4a2e1c', roughness: 0.4, clearcoat: 0.6}), vx + 0.252, 0.6, vz + s * 0.3, g); wMesh(new THREE.BoxGeometry(0.02, 0.02, 0.18), ch, vx + 0.265, 0.78, vz + s * 0.3, g); }
+  wMesh(new THREE.BoxGeometry(0.54, 0.04, 1.26), new THREE.MeshPhysicalMaterial({color: '#f4f3f0', roughness: 0.22, clearcoat: 0.9}), vx + 0.01, 0.87, vz, g);
+  const bowl = wLathe([[0.001, 0], [0.12, 0], [0.18, 0.03], [0.21, 0.1], [0.215, 0.14], [0.205, 0.145], [0.195, 0.1], [0.165, 0.04], [0.1, 0.022], [0.001, 0.02]], 64);
+  wMesh(bowl, new THREE.MeshPhysicalMaterial({color: '#fbfbf8', roughness: 0.1, clearcoat: 1, side: THREE.DoubleSide}), vx + 0.04, 0.89, vz, g);
+  wMesh(new THREE.CylinderGeometry(0.018, 0.022, 0.36, 20), ch, vx - 0.17, 1.07, vz, g);
+  wTube([[vx - 0.17, 1.24, vz], [vx - 0.15, 1.3, vz], [vx - 0.06, 1.3, vz], [vx + 0.03, 1.24, vz]], 0.012, ch, g);
+  wMesh(new THREE.BoxGeometry(0.06, 0.012, 0.012), ch, vx - 0.17, 1.15, vz + 0.04, g);
+  wMesh(new THREE.CylinderGeometry(0.035, 0.035, 0.16, 24), new THREE.MeshPhysicalMaterial({color: '#e7dccb', roughness: 0.25, clearcoat: 1}), vx - 0.1, 0.97, vz + 0.42, g);
+  wMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 12), ch, vx - 0.1, 1.07, vz + 0.42, g);
+  wModel('wash/ornate_mirror_01/ornate_mirror_01.gltf', 1.0, o => { o.rotation.y = Math.PI / 2; o.position.set(x0 + 0.03, 1.75, vz); const b = new THREE.Box3().setFromObject(o); o.position.y += 1.75 - (b.min.y + b.max.y) / 2; o.position.x += x0 + 0.01 - b.min.x; });
+  // heated towel rail on the right wall, a towel over it, folded towels and a bath mat
+  const ty = 1.0, tz = 1.25, rx = x1 - 0.09;
+  for (const y of [ty, ty + 0.25, ty + 0.5]) wMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.66, 16), ch, rx, y, tz, g).rotation.x = Math.PI / 2;
+  for (const s of [-1, 1]) wMesh(new THREE.CylinderGeometry(0.014, 0.014, 0.64, 16), ch, rx, ty + 0.25, tz + s * 0.33, g);
+  const terry = c => wMat({color: c, roughness: 1, sheen: 1, sheenRoughness: 0.8, sheenColor: new THREE.Color('#ffffff')}, 'terry_cloth', 2, 2, true);
+  const towel = terry('#f1ece4');
+  for (const s of [-1, 1]) wMesh(new THREE.BoxGeometry(0.012, 0.55, 0.5), towel, rx + s * 0.022, ty + 0.5 - 0.27, tz, g);
+  const top = wMesh(new THREE.CylinderGeometry(0.028, 0.028, 0.5, 20, 1, false, 0, Math.PI), towel, rx, ty + 0.5, tz, g); top.rotation.x = Math.PI / 2; top.rotation.z = Math.PI / 2;
+  for (const [k, c] of [[0, '#d9cfc2'], [1, '#f1ece4'], [2, '#9fb3b8']]) wMesh(new THREE.BoxGeometry(0.3, 0.07, 0.3), terry(c), vx, 0.06 + 0.072 * k + 0.0, vz - 0.95 + 0.0, g);
+  const mat = wMesh(new THREE.BoxGeometry(0.85, 0.018, 0.5), terry('#c9c2b8'), tubX, 0.009, tubZ + 0.75, g, false);
+  // a rubber duck floating in the bath
+  wModel('wash/rubber_duck_toy/rubber_duck_toy.gltf', 0.12, o => { o.position.set(tubX + 0.3, 0.43, tubZ + 0.05); o.rotation.y = -0.6; WASH.duck = o; });
+  WASH.spots = {tub: [tubX, tubZ], shower: [hx, hz], vanity: [vx, vz], rail: [rx, tz]};
+  WASH.tap = wMesh(new THREE.CylinderGeometry(0.006, 0.009, 0.33, 10, 1, true), new THREE.MeshPhysicalMaterial({color: '#dff2ff', roughness: 0.05, transparent: true, opacity: 0.55, depthWrite: false}), vx + 0.03, 1.07, vz, g, false); WASH.tap.visible = false;
+  WASH.handTowel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.3), terry('#f1ece4')); WASH.handTowel.geometry.translate(0, -0.12, 0.04); WASH.handTowel.castShadow = true; WASH.handTowel.visible = false; scene.add(WASH.handTowel);
+  g.visible = false; scene.add(g);
 }
-function buildCity() {
-  const G2 = new THREE.Group(); CITY.grp = G2; CITY.built = true;
-  const S = CITY.solids, R = cRng;
-  // ground: asphalt everywhere, sidewalks on every block, paving in the plaza
-  const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(CB.span + 400, CB.span + 400), new THREE.MeshStandardMaterial({color: '#3b3e44', roughness: 0.95}));
-  asphalt.rotation.x = -Math.PI / 2; asphalt.position.y = -0.002; asphalt.receiveShadow = true; G2.add(asphalt);
-  const walks = [], dash = [], zebra = [];
-  for (let i = 0; i < CB.n; i++) for (let j = 0; j < CB.n; j++) walks.push({x: blockLo(i) + CB.block / 2, y: 0.004, z: blockLo(j) + CB.block / 2, sx: CB.block, sz: CB.block, plaza: i === 2 && j === 2});
-  const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
-  const walkM = inst(pg, new THREE.MeshStandardMaterial({roughness: 0.9}), walks, t => new THREE.Color(t.plaza ? '#a8977a' : '#8f9196')); walkM.receiveShadow = true; G2.add(walkM);
-  // lane dashes along every road, and a zebra crossing at each side of every crossroads
-  for (let i = 0; i <= CB.n; i++) for (let s = -CB.half; s < CB.half; s += 6) {
-    const inX = ((s + CB.half) % (CB.block + CB.road)) < CB.road + 1; if (inX) continue;
-    dash.push({x: roadC(i), y: 0.006, z: s, sx: 0.18, sz: 2.6}, {x: s, y: 0.006, z: roadC(i), sx: 2.6, sz: 0.18});
-  }
-  for (let i = 0; i <= CB.n; i++) for (let j = 0; j <= CB.n; j++) for (let k = -5; k <= 5; k += 1.25) {
-    const cx = roadC(i), cz = roadC(j), e = CB.road / 2 + 1.6;
-    zebra.push({x: cx + k, y: 0.007, z: cz - e, sx: 0.6, sz: 2.6}, {x: cx + k, y: 0.007, z: cz + e, sx: 0.6, sz: 2.6}, {x: cx - e, y: 0.007, z: cz + k, sx: 2.6, sz: 0.6}, {x: cx + e, y: 0.007, z: cz + k, sx: 2.6, sz: 0.6});
-  }
-  const paintM = new THREE.MeshStandardMaterial({color: '#e8e6dc', roughness: 0.8});
-  G2.add(inst(pg, paintM, dash), inst(pg, paintM, zebra));
-  // buildings: every block but the plaza, split into one to four towers, set back from the sidewalk
-  const blds = [], PAL = ['#d8cfc0', '#b9a58c', '#8f9aa6', '#c4c8cc', '#a46e5a', '#6f7d8c', '#e2ddd2', '#9b8f7d', '#7c8a7a', '#c7b299'];
-  for (let i = 0; i < CB.n; i++) for (let j = 0; j < CB.n; j++) {
-    if (i === 2 && j === 2) continue;
-    const x0 = blockLo(i) + 4, z0 = blockLo(j) + 4, w = CB.block - 8, split = R() < 0.35 ? 1 : 2;
-    for (let a = 0; a < split; a++) for (let b = 0; b < split; b++) {
-      const bw = w / split - (split > 1 ? 2 : 0), cx = x0 + (a + 0.5) * w / split, cz = z0 + (b + 0.5) * w / split;
-      const far = Math.hypot(cx, cz) / CB.half, h = 10 + R() * 26 + (1 - far) * R() * 50;
-      const sx = bw * (0.8 + 0.2 * R()), sz = bw * (0.8 + 0.2 * R());
-      blds.push({x: cx, y: h / 2, z: cz, sx, sy: h, sz, c: PAL[Math.floor(R() * PAL.length)]});
-      S.push({t: 'box', x0: cx - sx / 2, x1: cx + sx / 2, z0: cz - sz / 2, z1: cz + sz / 2});
-    }
-  }
-  const bg = new THREE.BoxGeometry(1, 1, 1);
-  { const bm = inst(bg, cityBuildingMat(), blds, t => new THREE.Color(t.c)); bm.castShadow = bm.receiveShadow = true; G2.add(bm); }
-  // rooftop plant rooms and water tanks, so the skyline is not all flat boxes
-  const roofs = [], tanks = [];
-  for (const b of blds) { if (R() < 0.7) roofs.push({x: b.x + (R() - 0.5) * b.sx * 0.4, y: b.sy + 1.2, z: b.z + (R() - 0.5) * b.sz * 0.4, sx: b.sx * (0.2 + 0.2 * R()), sy: 2.4, sz: b.sz * (0.2 + 0.2 * R()), c: '#8a8d92'}); if (R() < 0.4) tanks.push({x: b.x - b.sx * 0.25, y: b.sy, z: b.z + b.sz * 0.25, sx: 1, sy: 1, sz: 1}); }
-  { const rm = inst(bg, new THREE.MeshStandardMaterial({roughness: 0.85}), roofs, t => new THREE.Color(t.c)); rm.castShadow = true; G2.add(rm);
-    const tg = new THREE.CylinderGeometry(1.3, 1.3, 2.6, 12); tg.translate(0, 3.1, 0); const legs = mergeGeometries([tg, boxAt(0.15, 1.8, 0.15, -0.9, 0.9, -0.9), boxAt(0.15, 1.8, 0.15, 0.9, 0.9, 0.9), boxAt(0.15, 1.8, 0.15, -0.9, 0.9, 0.9), boxAt(0.15, 1.8, 0.15, 0.9, 0.9, -0.9)]);
-    const tm = inst(legs, new THREE.MeshStandardMaterial({color: '#6b4f3a', roughness: 0.9}), tanks); tm.castShadow = true; G2.add(tm); }
-  // kerbs: a raised edge of stone round every block
-  const kerbs = [], kh = 0.14;
-  for (let i = 0; i < CB.n; i++) for (let j = 0; j < CB.n; j++) { const x0 = blockLo(i), z0 = blockLo(j), L = CB.block, c = 0.15;
-    kerbs.push({x: x0 + L / 2, y: kh / 2, z: z0 + c, sx: L, sy: kh, sz: 0.3}, {x: x0 + L / 2, y: kh / 2, z: z0 + L - c, sx: L, sy: kh, sz: 0.3}, {x: x0 + c, y: kh / 2, z: z0 + L / 2, sx: 0.3, sy: kh, sz: L}, {x: x0 + L - c, y: kh / 2, z: z0 + L / 2, sx: 0.3, sy: kh, sz: L}); }
-  { const km = inst(bg, new THREE.MeshStandardMaterial({color: '#b4b2aa', roughness: 0.9}), kerbs); km.receiveShadow = true; G2.add(km); }
-  // a sky dome: deep blue overhead fading to a pale haze at the horizon, and a warm glow towards the sun
-  { const sky = new THREE.Mesh(new THREE.SphereGeometry(480, 32, 16), new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: {top: {value: new THREE.Color('#3f78c9')}, hor: {value: new THREE.Color('#b6d2ee')}, sun: {value: new THREE.Vector3(0.55, 0.62, 0.55).normalize()}},
-      vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 top, hor, sun; varying vec3 vD; void main(){ float h = clamp(vD.y, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.55)); float s = max(dot(normalize(vD), sun), 0.0); c += vec3(1.0, 0.85, 0.6) * (pow(s, 8.0) * 0.25 + pow(s, 600.0) * 2.0); if (vD.y < 0.0) c = hor; gl_FragColor = vec4(c, 1.0); }'}));
-    sky.frustumCulled = false; sky.renderOrder = -1; CITY.dome = sky; G2.add(sky); }
-  // street trees and lamps along the sidewalks; trees, benches, a fountain, a ball and a vending machine in the plaza
-  const trees = [], lamps = [];
-  for (let i = 0; i < CB.n; i++) for (let j = 0; j < CB.n; j++) {
-    const lo = blockLo(i), lz = blockLo(j), plaza = i === 2 && j === 2;
-    for (let s = 6; s < CB.block - 2; s += 12) {
-      const pts = [[lo + s, lz + 1.8], [lo + s, lz + CB.block - 1.8], [lo + 1.8, lz + s], [lo + CB.block - 1.8, lz + s]];
-      for (const [k, [x, z]] of pts.entries()) { if ((s / 12 | 0) % 2 === 0 && !plaza) trees.push({x, z, s: 0.8 + 0.4 * R()}); else lamps.push({x, z, yaw: [Math.PI, 0, Math.PI / 2, -Math.PI / 2][k]}); }
-    }
-  }
-  for (const [x, z] of [[-14, -14], [14, -14], [-14, 14], [14, 14], [-16, 0], [16, 0], [0, 16]]) trees.push({x, z, s: 1.1 + 0.3 * R()});
-  const trunk = new THREE.CylinderGeometry(0.16, 0.24, 3, 8); trunk.translate(0, 1.5, 0);
-  const crown = new THREE.IcosahedronGeometry(1.9, 1); crown.translate(0, 4.2, 0);
-  const tl = trees.map(t => ({...t, sx: t.s, sy: t.s, sz: t.s}));
-  const trM = inst(trunk, new THREE.MeshStandardMaterial({color: '#5a4030', roughness: 1}), tl), crM = inst(crown, new THREE.MeshStandardMaterial({color: '#4f8a3c', roughness: 0.95, flatShading: true}), tl, () => new THREE.Color().setHSL(0.27 + 0.06 * R(), 0.45, 0.32 + 0.1 * R()));
-  trM.castShadow = crM.castShadow = true; G2.add(trM, crM);
-  for (const t of trees) S.push({t: 'c', x: t.x, z: t.z, r: 0.35 * t.s});
-  const pole = mergeGeometries([(() => { const g = new THREE.CylinderGeometry(0.07, 0.1, 6, 8); g.translate(0, 3, 0); return g; })(), boxAt(0.08, 0.08, 1.2, 0, 5.9, 0.6)]);
-  const lampHead = boxAt(0.36, 0.12, 0.6, 0, 5.82, 1.15);
-  G2.add(inst(pole, new THREE.MeshStandardMaterial({color: '#2b2e33', roughness: 0.6, metalness: 0.4}), lamps), inst(lampHead, new THREE.MeshStandardMaterial({color: '#ddd', emissive: '#ffe9b0', emissiveIntensity: 0.4}), lamps));
-  for (const l of lamps) S.push({t: 'c', x: l.x, z: l.z, r: 0.15});
-  // benches round the fountain, facing it
-  const u = SK?.pelvis.u ?? 1, seatH = 0.44 * u;
-  const bench = mergeGeometries([boxAt(1.8, 0.06, 0.48, 0, seatH, 0), boxAt(1.8, 0.42, 0.06, 0, seatH + 0.25, -0.25), boxAt(0.06, seatH, 0.44, -0.8, seatH / 2, 0), boxAt(0.06, seatH, 0.44, 0.8, seatH / 2, 0)]);
-  for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.3, r = 8.2; CITY.benches.push({x: Math.sin(a) * r, z: -10 + Math.cos(a) * r, yaw: a + Math.PI}); }
-  CITY.benches.push({x: -6, z: 12, yaw: Math.PI}, {x: 6, z: 12, yaw: Math.PI});
-  G2.add(inst(bench, new THREE.MeshStandardMaterial({color: '#7a5434', roughness: 0.8}), CITY.benches));
-  for (const b of CITY.benches) S.push({t: 'obox', x: b.x, z: b.z, yaw: b.yaw, hw: 0.9, hd: 0.27});
-  // fountain
-  const fz = -10, fnt = new THREE.Group();
-  const rimG = new THREE.CylinderGeometry(4.2, 4.4, 0.6, 40, 1, true); rimG.translate(0, 0.3, 0);
-  const stone = new THREE.MeshStandardMaterial({color: '#bdb6a8', roughness: 0.85, side: THREE.DoubleSide});
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(4.3, 0.18, 8, 48), stone); lip.rotation.x = Math.PI / 2; lip.position.y = 0.6;
-  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 2.2, 16), stone); col.position.y = 1.1;
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 0.4, 0.4, 24), stone); bowl.position.y = 2.2;
-  CITY.water = new THREE.Mesh(new THREE.CircleGeometry(4.15, 40), new THREE.MeshStandardMaterial({color: '#3d7fa6', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.85}));
-  CITY.water.rotation.x = -Math.PI / 2; CITY.water.position.y = 0.45;
-  fnt.add(new THREE.Mesh(rimG, stone), lip, col, bowl, CITY.water); fnt.position.set(0, 0, fz); G2.add(fnt);
-  S.push({t: 'c', x: 0, z: fz, r: 4.5});
-  CITY.fountain = {x: 0, z: fz};
-  // vending machine at the plaza's edge
-  const vm = new THREE.Group();
-  vm.add(new THREE.Mesh(boxAt(1, 1.95, 0.8, 0, 0.975, 0), new THREE.MeshStandardMaterial({color: '#c62828', roughness: 0.5})), new THREE.Mesh(boxAt(0.7, 1.1, 0.02, -0.05, 1.2, 0.41), new THREE.MeshStandardMaterial({color: '#cfe8ff', emissive: '#9fd0ff', emissiveIntensity: 0.5})));
-  vm.position.set(18, 0, 8); vm.rotation.y = -Math.PI / 2; G2.add(vm);
-  CITY.vend.push({x: 18, z: 8, yaw: -Math.PI / 2}); S.push({t: 'obox', x: 18, z: 8, yaw: -Math.PI / 2, hw: 0.5, hd: 0.4});
-  // a ball to kick about
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.33, 24, 16), new THREE.MeshStandardMaterial({color: '#f5f5f5', roughness: 0.5}));
-  ball.castShadow = true; G2.add(ball); CITY.ball = {m: ball, x: 4, z: 4, y: 0.33, vx: 0, vz: 0, vy: 0};
-  // parked cars along the kerbs round the plaza, and traffic driving a loop round it
-  const kerb = CB.block / 2 + 2.6;
-  const spots = [[-kerb, -10, 0], [-kerb, 6, 0], [kerb, -4, Math.PI], [kerb, 14, Math.PI], [-12, kerb, Math.PI / 2], [10, kerb, Math.PI / 2], [-4, -kerb, -Math.PI / 2], [14, -kerb, -Math.PI / 2]];
-  spots.forEach(([x, z, yaw], k) => { const c = makeCar(CAR_COLS[k % CAR_COLS.length]); Object.assign(c, {x, z, yaw, parked: true}); c.g.position.set(x, 0, z); c.g.rotation.y = yaw; G2.add(c.g); CITY.cars.push(c); });
-  const lane = CB.block / 2 + CB.road / 2 + 3.3, L4 = 2 * lane;
-  for (let k = 0; k < 5; k++) { const c = makeCar(CAR_COLS[(k + 4) % CAR_COLS.length]); Object.assign(c, {s: k * 8 * lane / 5, sp: 9 + 2 * R(), lane}); G2.add(c.g); CITY.traffic.push(c); }
-  const lane2 = lane + CB.block + CB.road;
-  for (let k = 0; k < (PERF.on ? 4 : 7); k++) { const c = makeCar(CAR_COLS[(k + 1) % CAR_COLS.length]); Object.assign(c, {s: k * 8 * lane2 / 7, sp: 10 + 3 * R(), lane: lane2}); G2.add(c.g); CITY.traffic.push(c); }
-  buildPeds(G2);
-  scene.add(G2); G2.visible = false;
-}
-// a point on the traffic loop: a square of side 2*lane round the plaza, driven anticlockwise
-function loopAt(s, lane) {
-  const L = 2 * lane, per = 4 * L; s = ((s % per) + per) % per; const k = Math.floor(s / L), f = s - k * L;
-  return [[-lane + f, lane, Math.PI / 2], [lane, lane - f, Math.PI], [lane - f, -lane, -Math.PI / 2], [-lane, -lane + f, 0]][k];
-}
-// push a circle (x, z, r) out of every solid; returns the corrected point
-function cityCollide(x, z, r, skipCar) {
-  for (const s of CITY.solids) {
-    if (s.t === 'box') { const cx = Math.max(s.x0, Math.min(x, s.x1)), cz = Math.max(s.z0, Math.min(z, s.z1)), dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz);
-      if (d < r) { if (d > 1e-6) { x = cx + dx / d * r; z = cz + dz / d * r; } else { const m = [x - s.x0, s.x1 - x, z - s.z0, s.z1 - z], i = m.indexOf(Math.min(...m)); if (i === 0) x = s.x0 - r; else if (i === 1) x = s.x1 + r; else if (i === 2) z = s.z0 - r; else z = s.z1 + r; } } }
-    else if (s.t === 'c') { const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz), m = r + s.r; if (d < m && d > 1e-6) { x = s.x + dx / d * m; z = s.z + dz / d * m; } }
-    else { // oriented box
-      const c = Math.cos(s.yaw), sn = Math.sin(s.yaw), lx = (x - s.x) * c - (z - s.z) * sn, lz = (x - s.x) * sn + (z - s.z) * c;
-      const qx = Math.max(-s.hw, Math.min(lx, s.hw)), qz = Math.max(-s.hd, Math.min(lz, s.hd)), dx = lx - qx, dz = lz - qz, d = Math.hypot(dx, dz);
-      if (d < r && d > 1e-6) { const nx = qx + dx / d * r, nz = qz + dz / d * r; x = s.x + nx * c + nz * sn; z = s.z - nx * sn + nz * c; }
-    }
-  }
-  for (const c of [...CITY.cars, ...CITY.traffic]) {
-    if (c === skipCar) continue;
-    const sx = Math.sin(c.yaw), cz = Math.cos(c.yaw);
-    for (const o of [-1.4, 0, 1.4]) { const px = c.x + sx * o, pz = c.z + cz * o, dx = x - px, dz = z - pz, d = Math.hypot(dx, dz), m = r + 0.98; if (d < m && d > 1e-6) { x = px + dx / d * m; z = pz + dz / d * m; } }
-  }
-  if (skipCar) for (const p of PED.list) { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), m = r + 0.28; if (d < m && d > 1e-6) { x = p.x + dx / d * m; z = p.z + dz / d * m; } }
-  const lim = CB.half + 30; x = Math.max(-lim, Math.min(lim, x)); z = Math.max(-lim, Math.min(lim, z));
-  return [x, z];
-}
-// small synthesised sounds for the city
-let cAC = null;
-function cityBeep(kind) {
-  if ($('sndtog')?.checked === false) return;
-  try { cAC ??= new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
-  const t = cAC.currentTime, g = cAC.createGain(); g.connect(cAC.destination); const vol = +($('sndvol')?.value ?? 0.6);
-  const tone = (f, a, d, type = 'square') => { const o = cAC.createOscillator(), gg = cAC.createGain(); o.type = type; o.frequency.value = f; o.connect(gg); gg.connect(g); gg.gain.setValueAtTime(0.0001, t + a); gg.gain.exponentialRampToValueAtTime(0.25 * vol, t + a + 0.02); gg.gain.exponentialRampToValueAtTime(0.0001, t + a + d); o.start(t + a); o.stop(t + a + d + 0.05); };
-  if (kind === 'honk') { tone(410, 0, 0.35); tone(520, 0, 0.35); }
-  else if (kind === 'coin') { tone(1760, 0, 0.12, 'sine'); tone(2350, 0.08, 0.25, 'sine'); }
-  else if (kind === 'can') { tone(180, 0, 0.12, 'triangle'); tone(140, 0.18, 0.15, 'triangle'); tone(900, 0.4, 0.08, 'sine'); }
-  else if (kind === 'kick') tone(120, 0, 0.12, 'sine');
-  else if (kind === 'door') { tone(220, 0, 0.08, 'triangle'); tone(160, 0.06, 0.1, 'triangle'); }
-}
-function cityPrompt(txt) { const el = $('cityprompt'); if (!el) return; if (!txt) { el.hidden = true; return; } el.hidden = false; el.textContent = txt; }
-// ---- pedestrians ----
-// People who walk the sidewalks round each block, cross at the zebra crossings, stand about in the plaza (some on
-// their phones) and sit on two of the benches. Each is a simple jointed figure, but all of them together are drawn
-// with one instanced mesh per body part, so a crowd costs only a handful of draw calls. They step aside for her,
-// look at her as she passes, stumble if she runs into them, and the traffic stops for them.
-const PED = {list: [], parts: null};
-const PEDPAL = {skin: ['#f3cdb0', '#e8b48f', '#d09a70', '#b07a52', '#8a5a3a', '#5e3c26', '#3f281a'],
-  top: ['#d9d9d9', '#2b2b2b', '#b23a3a', '#2f5d8a', '#e2b33c', '#3f7a4a', '#7a4a8a', '#f0e6d2', '#c96a2b', '#5a6b7a', '#e57fa0', '#1f3d5c'],
-  low: ['#26344d', '#1d1d1d', '#5a4a3a', '#7a7f87', '#3b4f3a', '#c8b89a', '#2b2f4a', '#8a3a3a'],
-  hair: ['#140e0b', '#2e1c12', '#5a3a20', '#8a5a2e', '#c9a060', '#e3cf9a', '#3a3a3a', '#9a9a9a', '#7a2a1a'], shoe: ['#141414', '#eeeeee', '#5a3a22', '#2a3a5a', '#8a1a1a']};
-function pedCaps(r, len) { const g = new THREE.CapsuleGeometry(r, len, 4, 10); g.translate(0, -(len / 2 + r) + r * 0.7, 0); return g; } // pivot near the top
-function buildPeds(grp) {
-  const N = PERF.on ? 20 : 40, R = rng(777), pick = a => a[Math.floor(R() * a.length)];
-  const torso = new THREE.CapsuleGeometry(0.15, 0.3, 4, 12); torso.scale(1.18, 1, 0.68);
-  const hips = new THREE.CapsuleGeometry(0.1, 0.16, 4, 10); hips.rotateZ(Math.PI / 2); hips.scale(1, 1, 1.05);
-  const head = new THREE.SphereGeometry(0.1, 16, 12); head.scale(0.92, 1.08, 1);
-  const hair = new THREE.SphereGeometry(0.11, 16, 10, 0, TAU, 0, Math.PI * 0.62); hair.scale(0.95, 1.05, 1.05);
-  const foot = new THREE.BoxGeometry(0.09, 0.07, 0.22); foot.translate(0, -0.035, 0.05);
-  const defs = {hips: [hips, 1], torso: [torso, 1], head: [head, 1], hair: [hair, 1], uarm: [pedCaps(0.046, 0.2), 2], farm: [pedCaps(0.04, 0.19), 2], thigh: [pedCaps(0.072, 0.3), 2], shin: [pedCaps(0.056, 0.32), 2], foot: [foot, 2]};
-  PED.parts = {};
-  for (const k in defs) {
-    const [g, m] = defs[k], mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({roughness: k === 'hair' ? 0.75 : 0.85}), N * m);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
-    grp.add(mesh); PED.parts[k] = mesh;
-  }
-  const u = SK?.pelvis.u ?? 1;
-  for (let i = 0; i < N; i++) {
-    const skin = new THREE.Color(pick(PEDPAL.skin)), top = new THREE.Color(pick(PEDPAL.top)), low = new THREE.Color(pick(PEDPAL.low)), sleeves = R() < 0.5;
-    const p = {i, h: 0.92 + R() * 0.16, x: 0, z: 0, yaw: 0, spd: 0, base: 1.15 + R() * 0.35, ph: R() * TAU, lat: 0, look: 0, t: 0, inset: 2.6 + R() * 0.8, dir: R() < 0.5 ? 1 : -1,
-      hairS: [0.95 + R() * 0.15, 0.9 + R() * 0.4, 1 + R() * 0.25], phone: R() < 0.3, stag: 0, wide: R() < 0.5 ? 1 : 1.12};
-    // most walk the blocks round the plaza; some stand in the plaza; two sit on benches
-    if (i < 6) { const a = (i + R() * 0.6) / 6 * TAU, r = 5.3 + R() * 1.1; Object.assign(p, {mode: 'stand', x: Math.sin(a) * r, z: -10 + Math.cos(a) * r}); p.yaw = Math.atan2(-p.x, -10 - p.z); }
-    else if (i < 8) { const b = CITY.benches[CITY.benches.length - 1 - (i - 6)]; b.taken = true; Object.assign(p, {mode: 'sit', x: b.x - Math.sin(b.yaw) * 0.06 * u, z: b.z - Math.cos(b.yaw) * 0.06 * u, yaw: b.yaw, seat: 0.44 * u}); }
-    else { const bi = 1 + Math.floor(R() * 3), bj = 1 + Math.floor(R() * 3); Object.assign(p, {mode: 'walk', bi, bj, s: R() * 200}); }
-    PED.list.push(p);
-    const set = (k, j, c) => PED.parts[k].setColorAt(j, c);
-    set('hips', i, low); set('torso', i, top); set('head', i, skin); set('hair', i, new THREE.Color(pick(PEDPAL.hair)));
-    for (const s of [0, 1]) { set('uarm', 2 * i + s, sleeves ? top : skin); set('farm', 2 * i + s, skin); set('thigh', 2 * i + s, low); set('shin', 2 * i + s, R() < 0.25 ? skin : low); set('foot', 2 * i + s, new THREE.Color(pick(PEDPAL.shoe))); }
-  }
-  for (const k in PED.parts) PED.parts[k].instanceColor.needsUpdate = true;
-}
-// a sidewalk loop round block (i, j), set in by `inset`: point and heading at distance s
-function rectAt(i, j, inset, s, dir) {
-  const x0 = blockLo(i) + inset, z0 = blockLo(j) + inset, sd = CB.block - 2 * inset, per = 4 * sd; s = ((s % per) + per) % per;
-  const k = Math.floor(s / sd), f = s - k * sd;
-  const P = [[x0 + f, z0, Math.PI / 2], [x0 + sd, z0 + f, 0], [x0 + sd - f, z0 + sd, -Math.PI / 2], [x0, z0 + sd - f, Math.PI]][k];
-  return [P[0], P[1], dir > 0 ? P[2] : P[2] + Math.PI, k, sd];
-}
-function cornerAt(i, j, inset, k) { const x0 = blockLo(i) + inset, z0 = blockLo(j) + inset, sd = CB.block - 2 * inset; return [[x0, z0], [x0 + sd, z0], [x0 + sd, z0 + sd], [x0, z0 + sd]][k]; }
-const _pm = new THREE.Matrix4(), _pb = new THREE.Matrix4(), _pt = new THREE.Matrix4(), _pl = new THREE.Matrix4(), _pk = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pe = new THREE.Euler(), _pv = new THREE.Vector3(), _ps = new THREE.Vector3();
-function pmx(out, parent, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) { _pe.set(rx, ry, rz, 'YXZ'); _pq.setFromEuler(_pe); out.compose(_pv.set(x, y, z), _pq, _ps.set(s, s, s)); if (parent) out.premultiply(parent); return out; }
-function stepPeds(dt) {
-  if (!PED.parts) return;
-  const u = SK.pelvis.u, hx = CITY.drive ? CITY.drive.x : ROOT.x, hz = CITY.drive ? CITY.drive.z : ROOT.z, her = CITY.drive ? 0 : CITY.spd;
-  const P = PED.parts;
-  for (const p of PED.list) {
-    p.t += dt;
-    const dx = hx - p.x, dz = hz - p.z, d = Math.hypot(dx, dz);
-    let want = 0, latW = 0;
-    if (p.mode === 'walk' || p.mode === 'cross') {
-      want = p.base;
-      const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
-      // she is in the way: slow down and step to the side away from her
-      if (d < 2.4 && ahead > -0.3) { latW = side > 0 ? -0.9 : 0.9; want *= 0.55 + 0.45 * Math.min(1, d / 2.4); }
-      // a car she drives is coming: hurry out of the way
-      if (CITY.drive && d < 7) want = p.base * 1.6;
-    }
-    if (p.stag > 0) { p.stag -= dt; want = 0; }
-    p.spd += (want - p.spd) * Math.min(1, dt * 3);
-    p.lat += (latW - p.lat) * Math.min(1, dt * 2.5);
-    if (p.mode === 'walk') {
-      const prevK = rectAt(p.bi, p.bj, p.inset, p.s, p.dir)[3];
-      p.s += p.dir * p.spd * dt;
-      const [x, z, yaw, k] = rectAt(p.bi, p.bj, p.inset, p.s, p.dir);
-      // reaching a corner: sometimes cross over to the next block by the zebra crossing
-      if (k !== prevK && Math.random() < 0.4) {
-        const ck = p.dir > 0 ? k : prevK, opts = [];
-        const di = ck === 1 || ck === 2 ? 1 : -1, dj = ck === 2 || ck === 3 ? 1 : -1;
-        if (p.bi + di >= 0 && p.bi + di < CB.n) opts.push([p.bi + di, p.bj, {0: 1, 1: 0, 2: 3, 3: 2}[ck]]);
-        if (p.bj + dj >= 0 && p.bj + dj < CB.n) opts.push([p.bi, p.bj + dj, {0: 3, 3: 0, 1: 2, 2: 1}[ck]]);
-        if (opts.length) { const [ni, nj, nk] = opts[Math.floor(Math.random() * opts.length)], [tx, tz] = cornerAt(ni, nj, p.inset, nk); Object.assign(p, {mode: 'cross', ni, nj, nk, tx, tz}); }
-      }
-      if (p.mode === 'walk') {
-        let dy = yaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); p.yaw += dy * Math.min(1, dt * 6);
-        p.x = x + Math.cos(yaw) * p.lat; p.z = z - Math.sin(yaw) * p.lat;
-      }
-    } else if (p.mode === 'cross') {
-      const ex = p.tx - p.x, ez = p.tz - p.z, e = Math.hypot(ex, ez);
-      if (e < 0.15) { const sd = CB.block - 2 * p.inset; Object.assign(p, {mode: 'walk', bi: p.ni, bj: p.nj, s: p.nk * sd + (p.dir > 0 ? 0.01 : -0.01)}); }
-      else { const yaw = Math.atan2(ex, ez); let dy = yaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); p.yaw += dy * Math.min(1, dt * 6); const st = Math.min(e, p.spd * dt); p.x += ex / e * st; p.z += ez / e * st; }
-    }
-    // she bumps into someone: they are pushed and stumble
-    const reach = 0.3 + 0.3 * u;
-    if (!CITY.drive && d < reach && d > 1e-4) {
-      const k = (reach - d) / d; p.x -= dx * k; p.z -= dz * k;
-      if (her > 2 * u && p.stag <= 0 && p.mode !== 'sit') { p.stag = 1.1; cityBeep('kick'); }
-    }
-    // look at her as she passes
-    let lw = 0; if (d < 6) { let a = Math.atan2(dx, dz) - p.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) < 1.9) lw = Math.max(-1, Math.min(1, a)); }
-    p.look += (lw - p.look) * Math.min(1, dt * 3);
-    // pose: a walking cycle in step with their speed, or standing, sitting or stumbling
-    const h = p.h, a = Math.min(1.3, p.spd / 1.3);
-    p.ph += TAU * (p.spd / (1.45 * h)) * dt;
-    const s = Math.sin(p.ph), c = Math.cos(p.ph);
-    let thL = -0.42 * s * a, thR = 0.42 * s * a, knL = (0.06 + 0.72 * Math.max(0, c) ** 1.5) * a, knR = (0.06 + 0.72 * Math.max(0, -c) ** 1.5) * a;
-    let arL = 0.36 * s * a + 0.03, arR = -0.36 * s * a + 0.03, faL = -0.22 - 0.18 * a, faR = -0.22 - 0.18 * a, pitch = 0.05 * a, bob = 0.018 * a * Math.cos(2 * p.ph), hy = 0.07 * s * a, headP = 0;
-    let by = 0, spreadL = 0.06, spreadR = -0.06;
-    if (p.mode === 'stand') { const sw = Math.sin(p.t * 0.6 + p.i); hy = 0.04 * sw; pitch = 0.01; spreadL = 0.1; spreadR = -0.1; thL = 0.03 * sw; thR = -0.03 * sw; knL = knR = 0.05; arL = arR = 0.02; faL = faR = -0.15; if (p.phone) { arR = -0.45; faR = -1.9; headP = 0.35; } }
-    if (p.mode === 'sit') { thL = thR = -1.5; knL = knR = 1.5; arL = arR = -0.3; faL = faR = -0.9; pitch = 0.02; by = p.seat + 0.02 - 0.92 * h; spreadL = 0.12; spreadR = -0.12; if (p.phone) { arR = -0.5; faR = -1.8; headP = 0.4; } }
-    if (p.stag > 0) { const k = Math.sin(Math.min(1, p.stag / 1.1) * Math.PI); pitch -= 0.45 * k; arL = arR = -1.1 * k; spreadL += 0.5 * k; spreadR -= 0.5 * k; knL += 0.3 * k; knR += 0.3 * k; }
-    if (p.mode === 'walk' && p.phone && a > 0.2) { arR = -0.45; faR = -1.9; headP = 0.3; }
-    pmx(_pb, null, p.x, by + bob * h, p.z, 0, p.yaw, 0, h);
-    pmx(_pm, _pb, 0, 0.95, 0, 0, hy, 0); P.hips.setMatrixAt(p.i, _pm);
-    pmx(_pt, _pb, 0, 0.95, 0, pitch, -0.8 * hy, 0);
-    _pm.copy(_pt).multiply(_pl.makeTranslation(0, 0.3, 0)).multiply(_pk.makeScale(p.wide, 1, 1)); P.torso.setMatrixAt(p.i, _pm);
-    pmx(_pm, _pt, 0, 0.7, 0.01, headP, p.look, 0); P.head.setMatrixAt(p.i, _pm);
-    _pm.multiply(_pl.makeTranslation(0, 0.02, -0.012)).multiply(_pk.makeScale(...p.hairS)); P.hair.setMatrixAt(p.i, _pm);
-    for (const [sd, ar, fa, sp] of [[0, arL, faL, spreadL], [1, arR, faR, spreadR]]) {
-      const x = (sd ? -0.2 : 0.2) * p.wide;
-      pmx(_pl, _pt, x, 0.52, 0, ar, 0, sp); P.uarm.setMatrixAt(2 * p.i + sd, _pl);
-      pmx(_pm, _pl, 0, -0.27, 0, fa, 0, 0); P.farm.setMatrixAt(2 * p.i + sd, _pm);
-    }
-    for (const [sd, th, kn] of [[0, thL, knL], [1, thR, knR]]) {
-      pmx(_pl, _pb, sd ? -0.095 : 0.095, 0.92, 0, th, 0, sd ? -0.03 : 0.03); P.thigh.setMatrixAt(2 * p.i + sd, _pl);
-      pmx(_pk, _pl, 0, -0.42, 0, kn, 0, 0); P.shin.setMatrixAt(2 * p.i + sd, _pk);
-      pmx(_pm, _pk, 0, -0.42, 0, p.mode === 'sit' ? 0 : -(th + kn) * 0.85, 0, 0); P.foot.setMatrixAt(2 * p.i + sd, _pm);
-    }
-  }
-  for (const k in P) P[k].instanceMatrix.needsUpdate = true;
-}
-function setCity(on) {
-  if (on === CITY.on) return;
-  if (on && !SK) { showHint('Still loading her: try again in a moment.', 2000); return; }
-  if (on && !CITY.built) buildCity();
-  CITY.on = on; CITY.grp.visible = on; document.body.classList.toggle('city', on);
-  $('cityhud').hidden = !on; $('citytog').textContent = on ? 'Leave the city' : 'Explore the city';
+function setWash(on) {
+  if (on && !WASH.built) buildWash();
+  if (!on && (ACT.cur || ACT.at)) { actCancel(); ROOT.x = 0; ROOT.z = 0; ACT.yaw = 0; }
+  WASH.on = on; WASH.grp && (WASH.grp.visible = on); localStorage.setItem('bc_wash', on ? '1' : '0');
+  document.querySelectorAll('.washonly').forEach(e => e.hidden = !on);
   if (on) {
-    if (world) exitPhysics();
-    CITY.prevFloat = G.float; G.float = false;
-    ROOT.x = 0; ROOT.z = 3; CITY.yaw = Math.PI; CITY.spd = 0; G.motion = 'idle';
-    Object.assign(key.shadow.camera, {left: -22, right: 22, top: 22, bottom: -22, near: 20, far: 140}); key.shadow.camera.updateProjectionMatrix(); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.04;
-    grid.visible = false; camera.far = 700; camera.updateProjectionMatrix(); controls.maxDistance = 45;
-    const u = SK.pelvis.u; controls.target.set(ROOT.x, 1.15 * u, ROOT.z); camera.position.set(ROOT.x, 2.3 * u, ROOT.z + 5.5 * u); fol.init = false;
-  } else {
-    if (CITY.drive) exitCar(true);
-    CITY.sit = null; G.float = CITY.prevFloat; G.motion = 'idle'; ROOT.x = 0; ROOT.z = 0; CITY.yaw = 0;
-    Object.assign(key.shadow.camera, {left: -2, right: 2, top: 2.6, bottom: -1, near: 0.5, far: 12}); key.shadow.camera.updateProjectionMatrix(); key.shadow.bias = -0.0003; key.shadow.normalBias = 0.015;
-    grid.visible = true; camera.far = 80; camera.updateProjectionMatrix(); controls.maxDistance = 10; fol.init = false; floor.position.set(0, 0, 0);
-    cityPrompt(null); setTimeout(fullView, 100);
+    WASH.envOld ??= scene.environment;
+    if (WASH.env) scene.environment = WASH.env;
+    else new RGBELoader().load('wash/bathroom_1k.hdr', t => { WASH.env = pm.fromEquirectangular(t).texture; t.dispose(); if (WASH.on) scene.environment = WASH.env; }, undefined, () => {});
+  } else if (WASH.envOld) scene.environment = WASH.envOld;
+  if ($('washtog')) $('washtog').checked = on;
+}
+function stepWash(dt) {
+  if (!WASH.on) return;
+  stepAct(dt);
+  if (WASH.duck) { WASH.duck.position.y = 0.43 + 0.006 * Math.sin(time * 1.7); WASH.duck.rotation.z = 0.05 * Math.sin(time * 1.3); }
+  const R = WASH.rain; R.visible = WASH.rainOn; if (!R.visible) return;
+  const sd = R.userData.seed, pos = R.geometry.attributes.position.array, N = sd.length / 3, top = 2.27, fall = top - 0.045;
+  for (let i = 0; i < N; i++) {
+    const f = ((time * 2.6 + sd[3 * i + 2]) % 1), y = top - f * fall, x = sd[3 * i] + (sd[3 * i] - 1.98) * f * 0.25, z = sd[3 * i + 1] + (sd[3 * i + 1] + 1.5) * f * 0.25;
+    pos.set([x, y, z, x, Math.max(0.045, y - 0.11), z], 6 * i);
   }
-  applyLight(); syncCityPad();
+  R.geometry.attributes.position.needsUpdate = true;
 }
-window.__envSky = () => { if (!CITY.on) return false; scene.background = CITY.sky; scene.fog = new THREE.Fog(CITY.sky, 70, 330); return true; };
-window.__envLight = () => CITY.on ? {kc: '#fff4e2', key: 2.4, az: 40, el: 52, rc: '#cfe2ff', rim: 0.9, fc: '#dfeaff', amb: 1.0, exp: 1.08, warm: 0, shadow: true} : null;
-// what she can use from where she stands
-function cityNearest() {
-  const x = ROOT.x, z = ROOT.z, u = SK.pelvis.u; let best = null, bd = 2.2 * u;
-  const take = (d, o) => { if (d < bd) { bd = d; best = o; } };
-  for (const b of CITY.benches) if (!b.taken) take(Math.hypot(x - b.x, z - b.z), {k: 'bench', o: b, txt: 'Sit on the bench'});
-  for (const c of CITY.cars) take(Math.hypot(x - c.x, z - c.z) - 1.2, {k: 'car', o: c, txt: 'Get in the car'});
-  for (const v of CITY.vend) take(Math.hypot(x - v.x, z - v.z) - 0.3, {k: 'vend', o: v, txt: 'Buy a drink'});
-  take(Math.hypot(x - CITY.fountain.x, z - CITY.fountain.z) - 4.4, {k: 'fountain', txt: 'Throw a coin in the fountain'});
-  return best;
+// ---- using the washroom: she walks to a fixture, turns to it and uses it. A queue of steps: walk to a point
+// (turning toward it first, at a walking pace), turn to face a direction, glide a short way while a motion plays
+// (stepping into the bath, sitting down), then play a motion for a while or until the next request.
+function actMotion(k) { if (G.motion !== k) { if ((W[k] ?? 0) < 0.05) MSTART[k] = time; G.motion = k; for (const x of $('motion').querySelectorAll('[data-mot]')) { x.classList.remove('on'); x.setAttribute('aria-pressed', false); } } }
+function actCancel() { if (ACT.at === 'bath') { ROOT.x = WASH.spots.tub[0] + 0.1; ROOT.z = WASH.spots.tub[1] + 0.9; } ACT.q = []; ACT.cur = null; ACT.fy = 0; ACT.at = null; actFx(); }
+function actFx(fx = {}) { ACT.fx = fx; if (WASH.tap) WASH.tap.visible = !!fx.tap; if (WASH.handTowel) WASH.handTowel.visible = !!fx.towel; }
+function actGo(name) {
+  if (!WASH.on || !SK) return;
+  if (world) exitPhysics();
+  const S = WASH.spots, [tx, tz] = S.tub, [hx, hz] = S.shower, [vx, vz] = S.vanity, [rx, rz] = S.rail, q = [];
+  // first leave wherever she is
+  if (ACT.at === 'bath') q.push({play: 'still', t: 0.5}, {face: 0}, {move: [tx + 0.1, tz + 0.9], t: 1.6, motion: 'stepin', fy: 0, at: null});
+  if (ACT.at === 'shower') q.push({walk: [2.35, -1.1]}, {walk: [2.35, -0.3]});
+  if (ACT.at === 'edge') q.push({move: [tx + 0.1, tz + 0.9], t: 0.9, motion: 'idle', at: null});
+  const P = {
+    shower: [{walk: [2.35, -0.3]}, {walk: [2.35, -1.1]}, {walk: [hx, hz], at: 'shower'}, {face: 0}, {play: 'shower', fx: {rain: 1, wet: 1}}],
+    bath: [{walk: [tx + 0.1, tz + 0.9]}, {face: Math.PI}, {move: [tx + 0.1, tz], t: 1.6, motion: 'stepin', fy: 0.07, at: 'bath'}, {face: Math.PI / 2}, {move: [tx - 0.38, tz], t: 1.6, motion: 'bathe', fy: 0.07}, {play: 'bathe', fx: {wet: 1}}],
+    sink: [{walk: [vx + 0.7, vz]}, {face: -Math.PI / 2}, {play: 'washface', fx: {tap: 1, wet: 0.5}}],
+    mirror: [{walk: [vx + 0.8, vz - 0.05]}, {face: -Math.PI / 2}, {play: 'mirror'}],
+    towel: [{walk: [rx - 0.62, rz]}, {face: Math.PI / 2}, {play: 'towel', fx: {towel: 1, dry: 1}}],
+    edge: [{walk: [tx + 0.1, tz + 0.9]}, {face: 0}, {move: [tx + 0.1, tz + 0.5], t: 1.1, motion: 'sit', at: 'edge'}, {play: 'sit'}],
+    centre: [{walk: [0, 0]}, {face: 0}, {play: 'idle', t: 0.1}]}[name];
+  ACT.q = q.concat(P); ACT.cur = null; actFx();
 }
-function cityUse() {
-  if (!CITY.on) return;
-  if (CITY.drive) { exitCar(); return; }
-  if (CITY.sit) { CITY.sit = null; G.motion = 'idle'; return; }
-  const n = cityNearest(); if (!n) return;
-  if (n.k === 'bench') { const b = n.o, u = SK.pelvis.u; CITY.sit = b; CITY.yaw = b.yaw; ROOT.x = b.x - Math.sin(b.yaw) * 0.06 * u; ROOT.z = b.z - Math.cos(b.yaw) * 0.06 * u; CITY.spd = 0; G.motion = 'sit'; MSTART.sit = time; }
-  else if (n.k === 'car') enterCar(n.o);
-  else if (n.k === 'vend') { cityBeep('can'); showHint('A cold can rolls out. Refreshing!', 1800); G.motion = 'cheer'; MSTART.cheer = time; CITY.jumpT = time; CITY.actT = time + 1.6; }
-  else if (n.k === 'fountain') {
-    cityBeep('coin'); showHint('Plink. Make a wish.', 1800);
-    const a = Math.atan2(ROOT.x - CITY.fountain.x, ROOT.z - CITY.fountain.z), p = _v1.set(CITY.fountain.x + Math.sin(a) * 2.6, 0.5, CITY.fountain.z + Math.cos(a) * 2.6);
-    burst(p, _v3.set(0, 1, 0), '#bfe6ff', 26, 1.6, 0.7, 1, 0.8);
-  }
-}
-function enterCar(c) {
-  CITY.drive = c; c.parked = false; c.v = 0; CITY.sit = null; cityBeep('door');
-  rig.visible = false; hairRoot.visible = false; blob.visible = false;
-  showHint('Driving. W/S throttle and brake, A/D steer, Space handbrake, H horn, E to get out.', 3200);
-}
-function exitCar(quiet) {
-  const c = CITY.drive; if (!c) return; CITY.drive = null; c.v = 0;
-  // she steps out on the driver's side, beside the door
-  const sx = Math.cos(c.yaw), sz = -Math.sin(c.yaw), u = SK.pelvis.u;
-  [ROOT.x, ROOT.z] = cityCollide(c.x - sx * 1.6, c.z - sz * 1.6, 0.35 * u);
-  CITY.yaw = c.yaw; CITY.spd = 0; G.motion = 'idle';
-  rig.visible = true; hairRoot.visible = true; blob.visible = true;
-  for (const s of strands) s.init = false; hairWorkerInit();
-  if (!quiet) cityBeep('door');
-}
-const _cf = new THREE.Vector3();
-function cityInput() {
-  const K = CITY.keys; let x = (K.d || K.arrowright ? 1 : 0) - (K.a || K.arrowleft ? 1 : 0), y = (K.w || K.arrowup ? 1 : 0) - (K.s || K.arrowdown ? 1 : 0);
-  if (CITY.joy.id !== null) { x = CITY.joy.x; y = CITY.joy.y; }
-  return [x, y];
-}
-function stepCity(dt) {
-  if (!CITY.on || !SK) return;
-  const u = SK.pelvis.u, [ix, iy] = cityInput(), run = CITY.keys.shift || CITY.run;
-  // traffic: round the plaza, slowing and stopping for her (or the car she drives) in front
-  for (const c of CITY.traffic) {
-    const [px, pz, yaw] = loopAt(c.s, c.lane), fx = Math.sin(yaw), fz = Math.cos(yaw);
-    let block = false;
-    const tx = CITY.drive ? CITY.drive.x : ROOT.x, tz = CITY.drive ? CITY.drive.z : ROOT.z;
-    for (const [ox, oz] of [[tx, tz], ...CITY.traffic.filter(o => o !== c).map(o => [o.x, o.z]), ...PED.list.map(o => [o.x, o.z])]) { const dx = ox - px, dz = oz - pz, ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx); if (ahead > 0 && ahead < 8 && side < 2.2) block = true; }
-    c.v += ((block ? 0 : c.sp) - c.v) * Math.min(1, dt * (block ? 4 : 1));
-    c.s += c.v * dt; const [nx, nz, ny] = loopAt(c.s, c.lane);
-    let dy = ny - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); c.yaw += dy * Math.min(1, dt * 5);
-    c.x = nx; c.z = nz; c.g.position.set(nx, 0, nz); c.g.rotation.y = c.yaw;
-  }
-  // the fountain's water shimmers and sprays
-  if (CITY.water) { CITY.water.material.color.setHSL(0.56, 0.45, 0.42 + 0.03 * Math.sin(time * 2)); if (Math.random() < dt * 40) emit(_v1.set(CITY.fountain.x + (Math.random() - 0.5) * 0.3, 2.45, CITY.fountain.z + (Math.random() - 0.5) * 0.3), _v2.set((Math.random() - 0.5) * 1.6, 2.2 + Math.random(), (Math.random() - 0.5) * 1.6), _hc.set('#cfeaff'), 1.1, 1.6); }
-  stepPeds(dt); if (CITY.dome) CITY.dome.position.copy(camera.position);
-  if (CITY.drive) { stepDrive(dt, ix, iy); cityPrompt('Press E to get out'); return; }
-  // walking and running: the stick or keys steer relative to the camera
-  _cf.subVectors(controls.target, camera.position); _cf.y = 0; if (_cf.lengthSq() < 1e-6) _cf.set(0, 0, -1); _cf.normalize();
-  let mx = _cf.x * iy - _cf.z * ix, mz = _cf.z * iy + _cf.x * ix; const mag = Math.min(1, Math.hypot(mx, mz));
-  if (mag > 0.15 && CITY.sit) { CITY.sit = null; G.motion = 'idle'; }
-  // Human-like locomotion: speed builds and falls at the rates a person can push off and brake, she turns with a
-  // limited turning rate (slower when running), slows for a sharp turn, keeps her momentum in the air, and loses
-  // speed when she walks into something.
-  const air = time - CITY.jumpT < 1.0, prevSpd = CITY.spd;
-  let d = 0;
-  if (mag > 0.15) { d = Math.atan2(mx, mz) - CITY.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); }
-  let top = CITY.sit ? 0 : (run ? 3.7 : 1.45) * u * mag;
-  if (Math.abs(d) > 1.2) top *= 0.35 + 0.65 * Math.max(0, (2.6 - Math.abs(d)) / 1.4); // plant and pivot on a sharp turn
-  if (!air) { const acc = (run ? 4.2 : 2.6) * u, dec = 5.5 * u, dv = top - CITY.spd; CITY.spd += Math.max(-dec * dt, Math.min(acc * dt, dv)); }
-  const maxW = (air ? 1.2 : CITY.spd > 2.3 * u ? 4.2 : 7) , wantW = mag > 0.15 ? Math.max(-maxW, Math.min(maxW, d * 7)) : 0;
-  CITY.yawV += (wantW - CITY.yawV) * Math.min(1, dt * 12); CITY.yaw += CITY.yawV * dt;
-  if (!CITY.sit) {
-    const ox = ROOT.x, oz = ROOT.z, st = CITY.spd * dt;
-    ROOT.x += Math.sin(CITY.yaw) * st; ROOT.z += Math.cos(CITY.yaw) * st;
-    [ROOT.x, ROOT.z] = cityCollide(ROOT.x, ROOT.z, 0.32 * u);
-    if (st > 1e-5) { const got = Math.hypot(ROOT.x - ox, ROOT.z - oz) / st; if (got < 0.6) CITY.spd *= Math.max(0, 1 - dt * 6 * (1 - got)); }
-  }
-  // stride phase follows her real speed, so each footfall matches the ground she covers (no skating)
-  CITY.ph.walk += dt * Math.max(0.35, CITY.spd / (1.45 * u)); CITY.ph.run += dt * Math.max(0.5, CITY.spd / (3.7 * u));
-  // lean: forward into acceleration and speed, back when braking, into the curve when turning
-  const accel = (CITY.spd - prevSpd) / Math.max(dt, 1e-3);
-  CITY.lf += ((CITY.sit ? 0 : 0.035 * CITY.spd / u + 0.03 * Math.max(-3, Math.min(3, accel / u))) - CITY.lf) * Math.min(1, dt * 6);
-  CITY.lr += ((CITY.sit ? 0 : -0.035 * CITY.yawV * CITY.spd / u) - CITY.lr) * Math.min(1, dt * 6);
-  // pick the motion from her speed (a jump or a short action plays through first)
-  const busy = time < (CITY.actT ?? 0) || time - CITY.jumpT < 1.25;
-  if (!CITY.sit && !busy) {
-    const m = CITY.spd > 2.3 * u ? 'run' : CITY.spd > 0.2 * u ? 'walk' : (G.motion === 'walk' || G.motion === 'run' || G.motion === 'jump' || G.motion === 'cheer' || G.motion === 'sit') ? 'idle' : G.motion;
-    if (m !== G.motion) { if (W[m] < 0.05) MSTART[m] = time; G.motion = m; }
-  }
-  // the ball: kicked when she runs into it, rolls, bounces off walls and slows on the ground
-  const B = CITY.ball; if (B) {
-    const dx = B.x - ROOT.x, dz = B.z - ROOT.z, d = Math.hypot(dx, dz), reach = 0.33 + 0.3 * u;
-    if (d < reach && d > 1e-4) { const k = 1.4 + CITY.spd * 1.5; B.vx = dx / d * k + Math.sin(CITY.yaw) * CITY.spd * 0.8; B.vz = dz / d * k + Math.cos(CITY.yaw) * CITY.spd * 0.8; B.vy = CITY.spd > 2 ? 2.8 : 1.2; B.x = ROOT.x + dx / d * reach; B.z = ROOT.z + dz / d * reach; cityBeep('kick'); }
-    B.vy -= 9.8 * dt; B.y += B.vy * dt; if (B.y < 0.33) { B.y = 0.33; B.vy = Math.abs(B.vy) > 1 ? -B.vy * 0.5 : 0; }
-    const fr = B.y <= 0.34 ? Math.exp(-dt * 0.9) : 1; B.vx *= fr; B.vz *= fr;
-    const ox = B.x + B.vx * dt, oz = B.z + B.vz * dt, [nx, nz] = cityCollide(ox, oz, 0.33);
-    if (nx !== ox) B.vx *= -0.6; if (nz !== oz) B.vz *= -0.6; B.x = nx; B.z = nz;
-    B.m.position.set(B.x, B.y, B.z); B.m.rotation.x += B.vz * dt / 0.33; B.m.rotation.z -= B.vx * dt / 0.33;
-  }
-  floor.position.set(ROOT.x, 0, ROOT.z);
-  // the camera swings round behind her as she moves, unless you have just turned it yourself
-  if (CITY.spd > 0.3 * u && time - CITY.camT > 1.5) cityCamBehind(CITY.yaw, dt * 1.1 * Math.min(1, CITY.spd / (2 * u)));
-  CITY.near = CITY.sit ? {txt: 'Stand up'} : cityNearest();
-  cityPrompt(CITY.near ? (matchMedia('(pointer: coarse)').matches ? 'Use: ' : 'Press E: ') + CITY.near.txt : null);
-}
-function cityCamBehind(yaw, k) {
-  const ox = camera.position.x - controls.target.x, oz = camera.position.z - controls.target.z, r = Math.hypot(ox, oz);
-  const az = Math.atan2(ox, oz); let d = yaw + Math.PI - az; d = Math.atan2(Math.sin(d), Math.cos(d));
-  const na = az + d * Math.min(1, k); camera.position.x = controls.target.x + Math.sin(na) * r; camera.position.z = controls.target.z + Math.cos(na) * r;
-}
-// driving: simple arcade handling. Throttle, brake and reverse, steering that tightens at low speed, a handbrake.
-function stepDrive(dt, ix, iy) {
-  const c = CITY.drive, K = CITY.keys, hb = K[' '];
-  const acc = iy > 0 ? 9 * iy : iy < 0 ? (c.v > 0.5 ? 16 * iy : 5 * iy) : 0;
-  c.v += acc * dt; c.v *= Math.exp(-dt * (hb ? 2.5 : 0.35)); c.v = Math.max(-6, Math.min(26, c.v));
-  if (Math.abs(c.v) < 0.05 && !iy) c.v = 0;
-  c.steer += (-ix * 0.6 - c.steer) * Math.min(1, dt * 6);
-  c.yaw += c.steer * c.v * dt / 2.6 * (hb ? 1.6 : 1);
-  let nx = c.x + Math.sin(c.yaw) * c.v * dt, nz = c.z + Math.cos(c.yaw) * c.v * dt;
-  // three circles along the body against everything solid
-  const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw); let hit = false;
-  for (const o of [1.4, 0, -1.4]) { const px = nx + sx * o, pz = nz + sz * o, [qx, qz] = cityCollide(px, pz, 0.98, c); if (Math.abs(qx - px) + Math.abs(qz - pz) > 1e-4) { nx += qx - px; nz += qz - pz; hit = true; } }
-  if (hit) { if (Math.abs(c.v) > 6) cityBeep('kick'); c.v *= 0.4; }
-  c.x = nx; c.z = nz; c.g.position.set(nx, 0, nz); c.g.rotation.y = c.yaw; c.g.rotation.z = -c.steer * c.v * 0.004;
-  ROOT.x = c.x; ROOT.z = c.z; floor.position.set(c.x, 0, c.z);
-  if (time - CITY.camT > 1.2) cityCamBehind(c.yaw, dt * 2.5);
-  // a little higher and further back while driving
-  const want = 7.5, ox = camera.position.x - controls.target.x, oz = camera.position.z - controls.target.z, r = Math.hypot(ox, oz);
-  if (time - CITY.camT > 1.2 && r > 1e-3) { const nr = r + (want - r) * Math.min(1, dt * 2); camera.position.x = controls.target.x + ox / r * nr; camera.position.z = controls.target.z + oz / r * nr; camera.position.y += (controls.target.y + 2.2 - camera.position.y) * Math.min(1, dt * 2); }
-}
-function cityKey(e, down) {
-  if (!CITY.on) return false;
-  if (/input|textarea|select/i.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return false;
-  const k = e.key.toLowerCase();
-  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'e', 'h', 'escape'].includes(k)) {
-    CITY.keys[k] = down; e.preventDefault();
-    if (down && !e.repeat) {
-      if (k === 'e') cityUse();
-      if (k === ' ' && !CITY.drive && !CITY.sit) cityJump();
-      if (k === 'h' && CITY.drive) cityBeep('honk');
-      if (k === 'escape') setCity(false);
+function turnTo(yaw, dt, rate) { let d = yaw - ACT.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); const st = Math.sign(d) * Math.min(Math.abs(d), rate * dt); ACT.yaw += st; return Math.abs(d - st); }
+function stepAct(dt) {
+  // skin: wet under the water, dried by the towel, drying slowly by itself
+  const fx = ACT.fx || {};
+  if (fx.wet) WET.k = Math.min(fx.wet, WET.k + dt * 0.5 * fx.wet); else if (fx.dry) WET.k = Math.max(0, WET.k - dt * 0.18); else WET.k = Math.max(0, WET.k - dt * 0.01);
+  if (WASH.rain) WASH.rainOn = !!fx.rain || !!$('raintog')?.checked;
+  if (WASH.handTowel?.visible && bonesObj.hand_R) { bonesObj.hand_R.updateWorldMatrix(true, false); WASH.handTowel.position.setFromMatrixPosition(bonesObj.hand_R.matrixWorld); WASH.handTowel.quaternion.setFromRotationMatrix(bonesObj.hand_R.matrixWorld); }
+  if (!ACT.cur) { ACT.cur = ACT.q.shift() || null; if (!ACT.cur) return; const c = ACT.cur; c.t0 = time; c.x0 = ROOT.x; c.z0 = ROOT.z; c.fy0 = ACT.fy; if (c.at !== undefined && !c.walk) ACT.at = c.at; }
+  const c = ACT.cur, u = SK.pelvis.u; let done = false;
+  if (c.walk) {
+    const dx = c.walk[0] - ROOT.x, dz = c.walk[1] - ROOT.z, d = Math.hypot(dx, dz);
+    if (d < 0.03) { done = true; if (c.at !== undefined) ACT.at = c.at; }
+    else {
+      const left = turnTo(Math.atan2(dx, dz), dt, 3.2);
+      actMotion(left > 0.9 ? 'idle' : 'walk');
+      if (left < 0.9) { const sp = Math.min(1.0 * u, d * 3) * (1 - left / 0.9) * Math.min(1, W.walk * 1.5); ROOT.x += dx / d * Math.min(d, sp * dt); ROOT.z += dz / d * Math.min(d, sp * dt); }
     }
-    return true;
-  }
-  return false;
+  } else if (c.face !== undefined) { if (turnTo(c.face, dt, 2.4) < 0.02) done = true; else actMotion(G.motion === 'walk' ? 'idle' : G.motion); }
+  else if (c.move) {
+    actMotion(c.motion); const k = Math.min(1, (time - c.t0) / c.t), e = k * k * (3 - 2 * k);
+    ROOT.x = c.x0 + (c.move[0] - c.x0) * e; ROOT.z = c.z0 + (c.move[1] - c.z0) * e; if (c.fy !== undefined) ACT.fy = c.fy0 + (c.fy - c.fy0) * e;
+    done = k >= 1;
+  } else if (c.play) { actMotion(c.play); if (c.fx && ACT.fx !== c.fx) actFx(c.fx); if (c.t !== undefined && time - c.t0 > c.t) done = true; }
+  if (done) ACT.cur = null;
 }
-function cityJump() { if (time - CITY.jumpT < 1.25) return; CITY.jumpT = time; G.motion = 'jump'; MSTART.jump = time; W.jump = Math.max(W.jump, 0.6); }
-addEventListener('keydown', e => { if (cityKey(e, true)) e.stopImmediatePropagation(); }, true);
-addEventListener('keyup', e => { cityKey(e, false); }, true);
-addEventListener('blur', () => { CITY.keys = {}; });
-// touch: a stick on the left, buttons on the right
-function syncCityPad() { const pad = $('citypad'); if (pad) pad.hidden = !(CITY.on && matchMedia('(pointer: coarse)').matches); }
-function buildCityPad() {
-  const pad = $('citypad'); if (!pad) return;
-  pad.innerHTML = `<div id="cjoy" aria-label="Move"><div id="cknob"></div></div><div class="cbtns"><button id="c-run" aria-pressed="false">Run</button><button id="c-jump">Jump</button><button id="c-use">Use</button><button id="c-horn">Horn</button></div>`;
-  const J = $('cjoy'), knob = $('cknob');
-  const move = e => { const r = J.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R0 = r.width / 2;
-    let dx = (e.clientX - cx) / R0, dy = (e.clientY - cy) / R0; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
-    CITY.joy.x = dx; CITY.joy.y = -dy; knob.style.transform = `translate(${dx * R0 * 0.6}px, ${dy * R0 * 0.6}px)`; };
-  J.addEventListener('pointerdown', e => { CITY.joy.id = e.pointerId; J.setPointerCapture(e.pointerId); move(e); e.preventDefault(); });
-  J.addEventListener('pointermove', e => { if (e.pointerId === CITY.joy.id) move(e); });
-  const end = e => { if (e.pointerId !== CITY.joy.id) return; CITY.joy = {x: 0, y: 0, id: null}; knob.style.transform = ''; };
-  J.addEventListener('pointerup', end); J.addEventListener('pointercancel', end);
-  $('c-run').addEventListener('click', e => { CITY.run = !CITY.run; e.currentTarget.classList.toggle('on', CITY.run); e.currentTarget.setAttribute('aria-pressed', CITY.run); });
-  $('c-jump').addEventListener('click', () => { if (CITY.drive) { CITY.keys[' '] = true; setTimeout(() => { CITY.keys[' '] = false; }, 400); } else if (!CITY.sit) cityJump(); });
-  $('c-use').addEventListener('click', cityUse);
-  $('c-horn').addEventListener('click', () => cityBeep('honk'));
+function initActs() {
+  const box = $('washacts'); if (!box) return;
+  box.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) actGo(b.dataset.act); });
 }
-function initCity() {
-  $('citytog').addEventListener('click', () => setCity(!CITY.on));
-  $('cityleave').addEventListener('click', () => setCity(false));
-  controls.addEventListener('start', () => { CITY.camT = time; });
-  buildCityPad();
+function initWash() {
+  initActs();
+  $('washtog')?.addEventListener('change', e => setWash(e.target.checked));
+  $('raintog')?.addEventListener('change', e => { WASH.rainOn = e.target.checked; });
+  if (localStorage.getItem('bc_wash') === '1') setWash(true);
 }
 
 // ---------------- each frame, and setup ----------------
 function stepStudio(dt) {
-  stepCity(dt);
+  stepWash(dt);
   const ey = MR?.eye?.L; if (ey) U.uEye.value.set(Math.abs(ey.c[0]), ey.c[1], ey.c[2], ey.r);
 }
 function initStudio() {
   for (const k in {...MKD, ...SKD}) if (S.p[k] === undefined) S.p[k] = {...MKD, ...SKD}[k];
-  buildPoseTab(); buildStyleTab(); buildCastTab(); initCity();
+  buildPoseTab(); buildStyleTab(); buildCastTab(); initWash();
   STU.ready = true;
 }
 

@@ -129,19 +129,7 @@ body.fsmode{overflow:hidden}
 .libbtns{display:flex;flex-wrap:wrap;gap:4px}.libbtns .chip{font-size:12px;padding:4px 8px}.chip.warn{background:#c0392b;color:#fff;border-color:#c0392b}
 label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}label.sel select{flex:1;min-width:0}
 .libgrid>.note{grid-column:1/-1}
-#citytog{width:100%;margin:2px 0 6px}
-#cityhud{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:8px;align-items:center;justify-content:space-between;pointer-events:none}
-#cityhud[hidden],#cityprompt[hidden],#citypad[hidden]{display:none}
-#cityhud .keys{background:rgba(0,0,0,.55);color:#fff;font:500 12px/1.3 system-ui,sans-serif;padding:7px 10px;border-radius:8px}
-#cityhud button{pointer-events:auto}
-#cityprompt{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;font:600 14px/1 system-ui,sans-serif;padding:10px 16px;border-radius:999px;pointer-events:none;white-space:nowrap}
-#citypad{position:absolute;inset:auto 0 0 0;height:190px;pointer-events:none}
-#cjoy{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(60px,env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;background:rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.35);pointer-events:auto;touch-action:none}
-#cknob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.75)}
-#citypad .cbtns{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(60px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,64px);gap:10px;pointer-events:auto}
-#citypad .cbtns button{height:64px;border:0;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;font:600 13px/1 system-ui,sans-serif;touch-action:manipulation}
-#citypad .cbtns button.on{background:var(--accent,#6b7cff)}
-@media (pointer:coarse){#cityhud .keys{display:none}}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}.acts[hidden]{display:none}.acts .pill{flex:1 1 45%}
 </style>
 </head>
 <body>
@@ -168,6 +156,12 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
           <button data-mot="still" data-cat="every" aria-pressed="false">Still</button>
           <button data-mot="idle" data-cat="every" aria-pressed="true" class="on">Breathing</button>
           <button data-mot="turn" data-cat="every" aria-pressed="false">Turn</button>
+          <button data-mot="walk" data-cat="every" aria-pressed="false">Walk</button>
+          <button data-mot="run" data-cat="every" aria-pressed="false">Run</button>
+          <button data-mot="jump" data-cat="every" aria-pressed="false">Jump</button>
+          <button data-mot="floorsit" data-cat="every" aria-pressed="false">Sit</button>
+          <button data-mot="lie" data-cat="every" aria-pressed="false">Lie down</button>
+          <button data-mot="roll" data-cat="every" aria-pressed="false">Roll over</button>
           <button data-mot="pose" data-cat="pose" aria-pressed="false" hidden>Model poses</button>
           <button data-mot="sway" data-cat="pose" aria-pressed="false" hidden>Hip sway</button>
           <button data-mot="hula" data-cat="pose" aria-pressed="false" hidden>Hip circles</button>
@@ -244,10 +238,16 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
           <button data-mot="pulse" data-cat="power" aria-pressed="false" hidden>Pulse wave</button>
           <button data-mot="starfall" data-cat="power" aria-pressed="false" hidden>Starfall</button>
         </div>
-      <h2>City</h2>
-      <button class="pill" id="citytog">Explore the city</button>
       <h2>Scene</h2>
       <div class="stack">
+      <label class="ctl" title="A tiled washroom round her: bathtub, walk-in shower and vanity"><input type="checkbox" id="washtog"> Washroom</label>
+      <label class="ctl washonly" hidden><input type="checkbox" id="raintog"> Shower running</label>
+      <div class="washonly acts" id="washacts" hidden>
+        <button class="pill" data-act="shower">Take a shower</button><button class="pill" data-act="bath">Take a bath</button>
+        <button class="pill" data-act="sink">Wash face</button><button class="pill" data-act="mirror">Mirror</button>
+        <button class="pill" data-act="towel">Dry off</button><button class="pill" data-act="edge">Sit on bath edge</button>
+        <button class="pill" data-act="centre">Back to centre</button>
+      </div>
       <label class="ctl" title="She hovers in the air, so her feet never need to meet the floor"><input type="checkbox" id="floattog"> Float in air</label>
       <label class="ctl" title="Lighter hair, shadows and resolution for phones and slower devices"><input type="checkbox" id="perftog"> Performance mode</label>
       <label class="ctl" title="Power-up, transformation and hit sounds"><input type="checkbox" id="sndtog" checked> Sound</label>
@@ -277,9 +277,6 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <button class="pill" id="fullscreen" title="Full screen (Esc to leave)">Full screen</button>
     </div>
     <div id="hint" hidden></div>
-    <div id="cityhud" hidden><span class="keys">WASD / arrows move · Shift run · Space jump · E use · H horn · Esc leave</span><button class="pill" id="cityleave">Leave the city</button></div>
-    <div id="cityprompt" hidden></div>
-    <div id="citypad" hidden></div>
   </main>
   <aside id="side">
     <nav class="tabs" role="tablist">
