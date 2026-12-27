@@ -425,6 +425,23 @@ const SSS = `
   { float nl = dot(normal, directionalLights[1].direction); float w = max(0.0, (nl + 0.35) / 1.35) - max(0.0, nl);
     reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[1].color * w * sc; }
 #endif
+  // the room's lamps and ceiling lights scatter the same way, so the effect holds in the bedroom and washroom
+#if NUM_POINT_LIGHTS > 0
+  for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+    vec3 lv = pointLights[i].position - geometryPosition; float ld = length(lv); vec3 L = lv / max(ld, 1e-4);
+    float at = getDistanceAttenuation(ld, pointLights[i].distance, pointLights[i].decay);
+    float nl = dot(normal, L), w = max(0.0, (nl + 0.35) / 1.35) - max(0.0, nl);
+    reflectedLight.directDiffuse += diffuseColor.rgb * pointLights[i].color * at * w * sc;
+  }
+#endif
+  // lit from behind, the thin edges of the body (ears, fingers, the outline) glow red as light passes through
+#if NUM_DIR_LIGHTS > 0
+  { vec3 V = normalize(-geometryPosition); float ed = 1.0 - abs(dot(normal, V)); ed *= ed;
+    for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
+      float bk = pow(max(0.0, dot(V, -directionalLights[i].direction)), 3.0);
+      reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[i].color * (bk * ed * 1.6) * sc;
+    } }
+#endif
   reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.03, 0.985, 0.975), uSss * (1.0 - gCw)); }
 `;
 const SEL = `
@@ -1241,8 +1258,20 @@ function turbanPose(p, t) {
 // a value through keyframes [[time, value], ...], eased between keys
 function kf(x, K) {
   if (x <= K[0][0]) return K[0][1];
-  for (let i = 1; i < K.length; i++) if (x <= K[i][0]) { const [a, va] = K[i - 1], [b, vb] = K[i], f = (x - a) / (b - a || 1); return va + (vb - va) * f * f * (3 - 2 * f); }
-  return K[K.length - 1][1];
+  // A monotone cubic through the keys (Fritsch-Butland tangents): the speed carries smoothly through each key
+  // instead of stopping dead at every one, and it never overshoots a key, so a pose reads the same, only fluid.
+  const n = K.length - 1;
+  for (let i = 1; i <= n; i++) if (x <= K[i][0]) {
+    const [a, va] = K[i - 1], [b, vb] = K[i], h = b - a || 1, f = (x - a) / h;
+    const tan = j => {
+      if (j <= 0 || j >= n) return 0;
+      const d0 = (K[j][1] - K[j - 1][1]) / (K[j][0] - K[j - 1][0] || 1), d1 = (K[j + 1][1] - K[j][1]) / (K[j + 1][0] - K[j][0] || 1);
+      return d0 * d1 <= 0 ? 0 : 2 / (1 / d0 + 1 / d1);
+    };
+    const m0 = tan(i - 1) * h, m1 = tan(i) * h, f2 = f * f, f3 = f2 * f;
+    return (2 * f3 - 3 * f2 + 1) * va + (f3 - 2 * f2 + f) * m0 + (-2 * f3 + 3 * f2) * vb + (f3 - f2) * m1;
+  }
+  return K[n][1];
 }
 const MOTIONS = {
   still: () => null,
@@ -1266,8 +1295,10 @@ const MOTIONS = {
     const leg = ph => {
       ph -= Math.floor(ph);
       const g = (c, w) => { let d = ph - c; d -= Math.round(d); return Math.exp(-d * d / (2 * w * w)); };
-      const hip = -(0.1 + 0.3 * Math.cos(TAU * ph) + 0.05 * Math.cos(2 * TAU * ph - 0.6));
-      const knee = 0.05 + 0.22 * g(0.13, 0.07) + 1.0 * g(0.72, 0.1);
+      // the hip peaks just before heel strike and draws back a touch into it (terminal swing), and the knee keeps a
+      // little bend until late, so the heel meets the floor with the foot already still, not skating forward
+      const hip = -(0.1 + 0.3 * Math.cos(TAU * (ph + 0.055)) + 0.05 * Math.cos(2 * TAU * ph - 0.6));
+      const knee = 0.05 + 0.22 * g(0.13, 0.07) + 1.0 * g(0.73, 0.095) + 0.42 * g(0.9, 0.06);
       const pitch = -0.22 * g(0, 0.045) + 0.42 * g(0.6, 0.055) + 0.1 * g(0.7, 0.06);
       return [hip, knee, pitch - hip - knee - 0.03];
     };
@@ -2353,7 +2384,7 @@ function restOnFloor(air) {
   for (const n of A.MAIN_BONES) TGT[n].p.y -= low - air * u;
   for (const sd of FEET) { PLANT[sd].lock = null; PLANT[sd].k = 0; PLANT[sd].last = null; }
 }
-function plantFeet(dt, air) {
+function plantFeet(dt, air, yaw = 0) {
   const u = SK.pelvis.u, on = FEET.filter(sd => act['foot_' + sd] && act['shin_' + sd] && act['thigh_' + sd]);
   if (!on.length) {
     let low = Infinity; for (const sd of FEET) if (act['foot_' + sd]) low = Math.min(low, footLow(sd));
@@ -2381,15 +2412,32 @@ function plantFeet(dt, air) {
   for (const sd of on) {
     const F = TGT['foot_' + sd], st = PLANT[sd], ht = h[sd] - shift;
     const contact = air > 0.01 ? 0 : seat > 0.5 ? 1 - s3((ht - 0.03 * u) / (0.09 * u)) : 1 - s3((ht - 0.006 * u) / (0.05 * u));
-    // pinned while standing; let go when the move lifts the foot or carries it well away
-    const ax = F.p.x, az = F.p.z;
-    if (contact > 0.85 && !st.lock) st.lock = [ax, az];
-    if (st.lock && (contact < 0.4 || Math.hypot(st.lock[0] - ax, st.lock[1] - az) > 0.32 * u)) st.lock = null;
+    // pinned while standing; let go when the move lifts the foot or carries it well away. The pin is kept on the
+    // floor (world space), not on her body, so while she walks the standing foot stays put and the body travels
+    // over it instead of the foot sliding along with her.
+    const ax = F.p.x, az = F.p.z, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const wx = ax * cy + az * sy + ROOT.x, wz = -ax * sy + az * cy + ROOT.z;
+    // a new pin starts where the foot is shown now (not where the move would put it), so it never pops
+    // it only takes hold once the foot has come to rest over the floor: a foot still swinging through at floor
+    // height glides on instead of being caught and skated
+    const fv = st.pw && dt > 0 ? Math.hypot(wx - st.pw[0], wz - st.pw[1]) / dt : 0; st.pw = [wx, wz];
+    st.fv = (st.fv ?? 0) + (fv - (st.fv ?? 0)) * Math.min(1, dt * 20);
+    if (contact > 0.85 && !st.lock && st.fv < 0.7 * u) st.lock = st.last && st.k > 0.01 ? [st.last[0] + (wx - st.last[0]) * (1 - st.k), st.last[1] + (wz - st.last[1]) * (1 - st.k)] : [wx, wz];
+    if (st.lock && contact < 0.4) st.lock = null;
+    if (st.lock) {
+      // a foot the move carries away is dragged along smoothly (a small shuffle), never snapped
+      const ex = wx - st.lock[0], ez = wz - st.lock[1], dd = Math.hypot(ex, ez), lim = 0.26 * u;
+      if (dd > lim) { const f = Math.min(1, dt * 8) * (dd - lim) / dd; st.lock[0] += ex * f; st.lock[1] += ez * f; }
+    }
     st.k += ((st.lock ? 1 : 0) - st.k) * (st.lock ? k : Math.min(1, dt * 6));
     if (st.lock) st.last = st.lock; else if (st.k < 0.01) st.last = null;
-    const px = st.last ? (st.last[0] - ax) * st.k : 0, pz = st.last ? (st.last[1] - az) * st.k : 0;
+    let px = 0, pz = 0;
+    if (st.last) {
+      const ex = st.last[0] - ROOT.x, ez = st.last[1] - ROOT.z, lx = ex * cy - ez * sy, lz = ex * sy + ez * cy;
+      px = (lx - ax) * st.k; pz = (lz - az) * st.k;
+    }
     // onto the floor: never below it, and a standing foot reaches down to it
-    const dy = ht < 0 ? -ht : -ht * contact;
+    const sw = st.lock ? 1 : 1 - s3((st.fv - 0.5 * u) / (0.9 * u)), dy = ht < 0 ? -ht : -ht * contact * sw;
     want[sd] = [F.p.x + px, F.p.y + dy, F.p.z + pz];
   }
   // a planted foot a straight leg can't reach: the knees soften (the body sinks) just enough, as a person's would
@@ -2495,7 +2543,7 @@ function computePose(dt) {
   if (dt > 0) {
     const v = Math.hypot(ROOT.x - LOCO.px, ROOT.z - LOCO.pz) / dt, u = SK.pelvis.u; LOCO.px = ROOT.x; LOCO.pz = ROOT.z;
     LOCO.v += (Math.min(v, 6 * u) - LOCO.v) * Math.min(1, dt * 8);
-    LOCO.ph.walk += dt * (LOCO.v > 0.05 * u ? Math.max(0.45, Math.min(2, LOCO.v / u)) : LOCO.turn ? 0.75 : 1);
+    LOCO.ph.walk += dt * (LOCO.v > 0.05 * u ? Math.max(0.5, Math.min(2.4, 1.22 * LOCO.v / u)) : LOCO.turn ? 0.75 : 1);
     LOCO.ph.run += dt * (LOCO.v > 0.4 * u ? Math.max(0.55, Math.min(1.5, LOCO.v / (3 * u))) : 1);
   }
   let br = 0, air = 0, rootYaw = 0, gnd = null, gndW = 0, tilt = 0, roll = 0, flrW = 0, lau = 0, pou = 0, ywn = 0;
@@ -2585,7 +2633,7 @@ function computePose(dt) {
     for (const n of A.MAIN_BONES) { const T = TGT[n]; T.p.sub(pc).applyQuaternion(_lq).add(pc); T.q.premultiply(_lq); }
   }
   if (flrW > 0.02 && fl < 0.02) restOnFloor(air);
-  else if (fl < 0.02) plantFeet(dt, air);
+  else if (fl < 0.02) plantFeet(dt, air, rootYaw + ACT.yaw);
   else {
     // she hangs from her rest height: no feet on the floor, a slow breathing bob, never through the floor
     const u = SK.pelvis.u;
@@ -5397,7 +5445,7 @@ function stepAct(dt) {
     else {
       const left = turnTo(Math.atan2(dx, dz), dt, 3.2);
       actMotion('walk'); LOCO.turn = left > 0.9;
-      if (left < 0.9) { const sp = Math.min(1.0 * u, d * 3) * (1 - left / 0.9) * Math.min(1, W.walk * 1.5); ROOT.x += dx / d * Math.min(d, sp * dt); ROOT.z += dz / d * Math.min(d, sp * dt); }
+      if (left < 0.9) { const sp = Math.min(0.9 * u, d * 3) * (1 - left / 0.9) * Math.min(1, W.walk * 1.5); ROOT.x += dx / d * Math.min(d, sp * dt); ROOT.z += dz / d * Math.min(d, sp * dt); }
     }
   } else if (c.face !== undefined) { const left = turnTo(c.face, dt, 2.2); LOCO.turn = left > 0.02; if (!LOCO.turn) { done = true; if (G.motion === 'walk') actMotion('idle'); } else if (['idle', 'still', 'walk'].includes(G.motion)) actMotion(left > 0.12 ? 'walk' : 'idle'); }
   else if (c.move) {
