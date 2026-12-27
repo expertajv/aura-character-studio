@@ -417,6 +417,9 @@ export const LIB = {
   nose_hooked: {name: 'Aquiline nose', cat: 'Face', kind: 'flesh', d: -0.004, k: 0.008, build: () => nose(2), desc: 'Bridge with a bump'},
   lips: {name: 'Lips', cat: 'Face', kind: 'flesh', d: -0.005, k: 0.006, tint: [0.93, 0.7, 0.68], build: lips, desc: 'Upper and lower lip'},
   brow: {name: 'Eyebrow', cat: 'Face', kind: 'strand', d: 0, desc: 'Fine arched strands'},
+  hair_long: {name: 'Long hair', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Past the shoulders'},
+  hair_waves: {name: 'Long waves', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Long, soft waves'},
+  hair_xlong: {name: 'Very long', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Straight, to the waist'},
   hair_curly: {name: 'Curly hair', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Springy curls'},
   hair_curlylong: {name: 'Long curls', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Long spiral curls'},
   hair_afro: {name: 'Afro', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Full, rounded coils'},
@@ -473,6 +476,9 @@ export const DEFAULT_ATT = [
 export const STRANDS = {
   // stiff: [hold at the scalp, overall]; bend: how firmly each strand keeps its own shape, [root, tip]; curl: radius
   // of the curl (m) and curlStep its turn per point (radians: small for waves, large for tight curls)
+  hair_long: {len: 0.36, n: 14, count: 9000, fall: 5, stiff: [0.5, 0.01], bend: [0.45, 0.06], flow: 'down', scalpTint: 1, collide: true},
+  hair_waves: {len: 0.36, n: 18, count: 8500, fall: 5, stiff: [0.5, 0.01], bend: [0.5, 0.25], flow: 'down', curl: 0.011, curlStep: 0.75, scalpTint: 1, collide: true},
+  hair_xlong: {len: 0.56, n: 18, count: 9000, fall: 5, stiff: [0.5, 0.01], bend: [0.45, 0.05], flow: 'down', scalpTint: 1, collide: true},
   hair_curly: {len: 0.2, n: 18, count: 6500, fall: 2, stiff: [0.55, 0.05], bend: [0.75, 0.6], flow: 'side', curl: 0.013, curlStep: 1.25, scalpTint: 1, collide: true},
   hair_curlylong: {len: 0.32, n: 22, count: 7000, fall: 4, stiff: [0.5, 0.02], bend: [0.7, 0.5], flow: 'down', curl: 0.015, curlStep: 1.3, scalpTint: 1, collide: true},
   hair_afro: {len: 0.1, n: 12, count: 7500, fall: 0.25, stiff: [0.9, 0.5], bend: [0.92, 0.85], flow: 'out', curl: 0.006, curlStep: 2.1, scalpTint: 1, collide: true, low: 1},
