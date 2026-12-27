@@ -273,6 +273,7 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <label class="ctl" title="A tiled washroom round her: bathtub, walk-in shower and vanity"><input type="checkbox" id="washtog"> Washroom</label>
       <label class="ctl" title="A bedroom round her: bed, sofa, carpet, full-length mirror and a window"><input type="checkbox" id="bedtog"> Bedroom</label>
       <label class="ctl" title="A night club: a stage with a dance pole, a lit dance floor, a bar and booths, moving lights"><input type="checkbox" id="clubtog"> Club</label>
+      <label class="ctl" title="An open-air swimming pool on a sunny day: lanes, starting blocks, a springboard, loungers and umbrellas"><input type="checkbox" id="pooltog"> Swimming pool</label>
       <div class="bedonly acts" id="bedacts" hidden>
         <span class="acth">Bed</span>
         <button class="pill" data-bed="lie">Lie on the bed</button><button class="pill" data-bed="wake">Wake up in bed</button>
@@ -323,6 +324,28 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <button class="pill" data-club="barlean">Lean on the bar with a drink</button><button class="pill" data-club="stoolsip">Sip a cocktail at the bar</button><button class="pill" data-club="stool">Sit at the bar</button><button class="pill" data-club="stool2">Sit at the end of the bar</button>
         <button class="pill" data-club="fanself">Cool off at the bar</button><button class="pill" data-club="boothsip">Drinks in the VIP booth</button><button class="pill" data-club="booth">Sit in a booth</button><button class="pill" data-club="boothlie">Lounge in a booth</button>
         <button class="pill" data-club="centre">Back to the middle</button>
+      </div>
+      <div class="poolonly acts" id="poolacts" hidden>
+        <span class="acth">In the water</span>
+        <button class="pill" data-pool="getin">Get in the pool</button><button class="pill" data-pool="freestyle">Freestyle laps</button>
+        <button class="pill" data-pool="breast">Breaststroke laps</button><button class="pill" data-pool="back">Backstroke laps</button>
+        <button class="pill" data-pool="tread">Tread water</button><button class="pill" data-pool="float">Float on her back</button>
+        <button class="pill" data-pool="splash">Splash and play</button><button class="pill" data-pool="wallhang">Rest at the side</button>
+        <button class="pill" data-pool="climbout">Climb out by the ladder</button>
+        <span class="acth">Jump in</span>
+        <button class="pill" data-pool="dive">Dive from the edge</button><button class="pill" data-pool="board">Springboard dive</button>
+        <button class="pill" data-pool="cannonball">Cannonball</button><button class="pill" data-pool="pencil">Pencil jump</button>
+        <span class="acth">Race</span>
+        <button class="pill" data-pool="race">Race two lengths from the blocks</button>
+        <span class="acth">On the deck</span>
+        <button class="pill" data-pool="sunback">Sunbathe on her back</button><button class="pill" data-pool="sunfront">Sunbathe on her front</button>
+        <button class="pill" data-pool="sip">Sit and sip a drink</button><button class="pill" data-pool="edge">Feet in the water</button>
+        <button class="pill" data-pool="sunscreen">Put on sun cream</button><button class="pill" data-pool="selfie">Poolside selfie</button>
+        <button class="pill" data-pool="beachball">Beach ball</button><button class="pill" data-pool="centre">Back to the start</button>
+        <span class="acth">Others at the pool</span>
+        <label class="ctl"><input type="checkbox" id="poolcrew" checked> Other swimmers and sunbathers</label><button class="pill" id="poolcrewnew">New people</button>
+        <span class="acth">Keys in the water</span>
+        <span class="ctl" style="flex:1 1 100%;font-size:12px;opacity:.8">W swims (Shift for crawl), A/D turn, let go to tread water, Space splashes, E climbs out</span>
       </div>
       <div class="washonly acts" id="washacts" hidden>
         <span class="acth">Shower</span>

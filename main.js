@@ -103,6 +103,7 @@ function applyLight(saveIt) {
   applyTheme();
   if (typeof STU !== 'undefined') STU.fillBase = fill.intensity;
   if (clubOn()) clubLights();
+  if (poolOn()) poolLights();
   if (saveIt) try { localStorage.setItem('bc_light', JSON.stringify(LT)); } catch {}
 }
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({opacity: 0.22}));
@@ -123,6 +124,7 @@ probe.style.cssText = 'position:absolute;width:0;height:0;color:var(--stage)';
 document.body.append(probe);
 function applyTheme() {
   if (clubOn()) { scene.background = new THREE.Color('#050307'); scene.fog = new THREE.Fog('#0a0610', 6, 19); return; }
+  if (poolOn() && POOL.sky) { scene.background = POOL.sky; scene.fog = new THREE.Fog('#d6e8f3', 30, 95); return; }
   const c = new THREE.Color(typeof LT !== 'undefined' && LT.bg ? LT.bg : getComputedStyle(probe).color);
   scene.background = c;
   if (typeof grid !== 'undefined') { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; grid.material.color.copy(c).offsetHSL(0, 0, l < 0.5 ? 0.22 : -0.25); }
@@ -1949,6 +1951,165 @@ const MOTIONS = {
       upperArm_R: [-(2.0 + 0.5 * pk) * pump - 2.6 * clap, 0, -0.25 * pump - 0.3 * (1 - cl) * clap], forearm_R: [-0.5 * pump - 0.45 * clap, 0, 0],
       upperArm_L: [-0.4 * pump - 2.6 * clap, 0, 0.3 * pump + 0.3 * (1 - cl) * clap], forearm_L: [-1.0 * pump - 0.45 * clap, 0, 0]}};
   },
+  // ---- the swimming pool. Moves in the water carry sw: where her hips sit, relative to the water's surface (or,
+  // with swAbs, to the ground), and swk how much that holds her instead of her feet. Positions in body lengths (u).
+  swimfree(t) {
+    // front crawl: long alternating strokes, a high-elbow pull under the body and the arm swung out over the water,
+    // the body rolling toward each pulling arm, a breath to the side each cycle, a steady six-beat flutter kick
+    const lt = pT('swimfree', t), T = 1.45, c = ((lt / T) % 1 + 1) % 1, aL = crawlArm(c), aR = crawlArm((c + 0.5) % 1);
+    const b = kf(c, [[0.04, 0], [0.16, 1], [0.32, 1], [0.44, 0]]), k = lt / T * TAU * 3;
+    return {br: 0.3 * Math.sin(lt * 2), gnd: 1, sw: -0.1 + 0.008 * Math.sin(lt / T * TAU * 2), tilt: Math.PI / 2 - 0.05, roll: -0.55 * Math.sin(c * TAU),
+      off: [0, 0, 0.035 * Math.sin(lt / T * TAU * 2)], r: {neck: [-0.1, -0.25 * b, 0], head: [-0.2 + 0.1 * b, -0.95 * b, 0],
+        upperArm_L: [aL[0], 0, aL[1]], forearm_L: [aL[2], 0, 0], hand_L: [0.1, 0, 0], upperArm_R: [aR[0], 0, -aR[1]], forearm_R: [aR[2], 0, 0], hand_R: [0.1, 0, 0],
+        ...kickR(k, 0.22)}};
+  },
+  swimbreast(t) {
+    // breaststroke: the hands sweep out and round and come together under the chin as the head and shoulders rise
+    // for a breath, then shoot forward as the legs draw up and whip round together, and she glides
+    const lt = pT('swimbreast', t), T = 1.7, c = ((lt / T) % 1 + 1) % 1;
+    const ux = kf(c, [[0, -3.05], [0.25, -2.55], [0.4, -1.35], [0.5, -1.2], [0.66, -3.05], [1, -3.05]]), uz = kf(c, [[0, 0.08], [0.25, 0.75], [0.4, 0.35], [0.5, 0.12], [0.66, 0.05], [1, 0.08]]);
+    const fa = kf(c, [[0, -0.05], [0.25, -0.35], [0.4, -1.7], [0.5, -2.1], [0.66, -0.1], [1, -0.05]]);
+    const lift = kf(c, [[0.15, 0], [0.4, 1], [0.55, 1], [0.72, 0]]), rec = kf(c, [[0.4, 0], [0.6, 1], [0.68, 1], [0.8, 0]]), kick = kf(c, [[0.64, 0], [0.72, 1], [0.84, 0]]);
+    const leg = s => ({['thigh_' + s]: [-0.05 - 0.95 * rec, 0, (s === 'L' ? 1 : -1) * (0.05 + 0.3 * rec + 0.25 * kick)], ['shin_' + s]: [0.05 + 2.0 * rec, 0, 0], ['foot_' + s]: [0.9 - 1.3 * rec, 0, 0]});
+    return {br: 0.6 * lift, gnd: 1, sw: -0.07 + 0.08 * lift, tilt: Math.PI / 2 - 0.08 - 0.42 * lift, off: [0, 0, 0.05 * Math.sin((c - 0.75) * TAU)],
+      r: {chest: [-0.1 * lift, 0, 0], neck: [-0.2 * lift, 0, 0], head: [0.1 - 0.5 * lift, 0, 0], upperArm_L: [ux, 0, uz], forearm_L: [fa, 0, 0], upperArm_R: [ux, 0, -uz], forearm_R: [fa, 0, 0],
+        hand_L: [0.1, 0, 0], hand_R: [0.1, 0, 0], ...leg('L'), ...leg('R')}};
+  },
+  swimback(t) {
+    // backstroke: on her back, head first, one straight arm swung up over the water while the other pulls through
+    // beside her, the body rolling with each stroke, the flutter kick breaking the surface
+    const lt = pT('swimback', t), T = 1.6, c = ((lt / T) % 1 + 1) % 1, aL = backArm(c), aR = backArm((c + 0.5) % 1);
+    return {br: 0.6 * Math.sin(lt * 1.8), gnd: 1, sw: -0.06, tilt: -Math.PI / 2 + 0.06, roll: 0.45 * Math.sin(c * TAU), yaw: Math.PI, off: [0, 0, 0],
+      r: {neck: [0.1, 0, 0], head: [0.15, 0, 0], upperArm_L: [aL[0], 0, aL[1]], forearm_L: [aL[2], 0, 0], upperArm_R: [aR[0], 0, -aR[1]], forearm_R: [aR[2], 0, 0],
+        ...kickR(lt / T * TAU * 3, 0.2)}, laugh: 0.1};
+  },
+  tread(t) {
+    // treading water: upright with the head clear, legs turning in an eggbeater kick, hands sculling flat just
+    // under the surface, bobbing gently and looking about
+    const lt = pT('tread', t), r = treadR(lt);
+    return {br: 0.8 * Math.sin(t * TAU / 3.5), gnd: 1, sw: -0.58 + 0.022 * Math.sin(lt * TAU / 0.55), tilt: 0.16, off: [0, 0, 0], r, laugh: 0.12};
+  },
+  floatback(t) {
+    // floating on her back like a star: arms and legs spread, ears in the water, drifting round slowly, at ease
+    const lt = pT('floatback', t), s = Math.sin(lt * 0.5), b = Math.sin(t * TAU / 5);
+    return {br: 1.2 * b, gnd: 1, sw: -0.05 + 0.012 * b, tilt: -Math.PI / 2 + 0.16, roll: 0.03 * s, yaw: 0.35 * Math.sin(lt * 0.08), off: [0, 0, 0],
+      r: {neck: [0.05, 0, 0], head: [0.05, 0.12 * s, 0], upperArm_L: [-0.25, 0, 1.4 + 0.05 * s], forearm_L: [-0.25, 0, 0], hand_L: [0.2, 0, 0], upperArm_R: [-0.25, 0, -1.4 - 0.05 * s], forearm_R: [-0.25, 0, 0], hand_R: [0.2, 0, 0],
+        thigh_L: [-0.12, 0, 0.24], shin_L: [0.15, 0, 0], foot_L: [0.6, 0, 0], thigh_R: [-0.12, 0, -0.24], shin_R: [0.15, 0, 0], foot_R: [0.6, 0, 0]}, laugh: 0.25};
+  },
+  splashplay(t) {
+    // playing in the water: treading, slapping the surface with both hands in turn to throw the water up, laughing
+    const lt = pT('splashplay', t), a = Math.max(0, Math.sin(lt * TAU / 0.9)) ** 2, b = Math.max(0, Math.sin(lt * TAU / 0.9 + Math.PI)) ** 2, r = treadR(lt), g = Math.abs(Math.sin(lt * 8));
+    Object.assign(r, {upperArm_L: [-2.05 + 0.75 * a, 0, 0.45], forearm_L: [-0.35, 0, 0], hand_L: [0.2, 0, 0], upperArm_R: [-2.05 + 0.75 * b, 0, -0.45], forearm_R: [-0.35, 0, 0], hand_R: [0.2, 0, 0],
+      head: [-0.12 - 0.1 * g, 0.3 * Math.sin(lt * 0.7), 0.08 * Math.sin(lt * 1.3)]});
+    return {br: 0.4 * Math.sin(lt * 11), gnd: 1, sw: -0.5 + 0.04 * Math.max(a, b), tilt: 0.1, off: [0, 0, 0], r, laugh: 0.55 + 0.35 * g};
+  },
+  wallhang(t) {
+    // resting at the side: forearms folded on the edge, chin on them, legs floating out behind and kicking lazily
+    const lt = pT('wallhang', t), k = lt * TAU / 1.1, s = Math.sin(lt * 0.3);
+    return {br: Math.sin(t * TAU / 4.5), gnd: 1, sw: -0.24, tilt: 0.78, off: [0, 0, 0], laugh: 0.2,
+      r: {chest: [-0.2, 0, 0], neck: [-0.2, 0, 0], head: [-0.25, 0.35 * s, 0.05 * s], upperArm_L: [-1.55, 0, 0.42], forearm_L: [-1.55, 0, 0], hand_L: [0.2, 0, 0], upperArm_R: [-1.55, 0, -0.42], forearm_R: [-1.55, 0, 0], hand_R: [0.2, 0, 0],
+        thigh_L: [0.15 + 0.3 * Math.sin(k), 0, 0.05], shin_L: [0.4 + 0.3 * Math.max(0, Math.sin(k + 0.8)), 0, 0], foot_L: [0.9, 0, 0], thigh_R: [0.15 - 0.3 * Math.sin(k), 0, -0.05], shin_R: [0.4 + 0.3 * Math.max(0, Math.sin(k + 0.8 + Math.PI)), 0, 0], foot_R: [0.9, 0, 0]}};
+  },
+  pooledge(t) {
+    // sitting on the edge, feet in the water: leaning back on her hands, kicking her feet slowly, now and then a
+    // harder kick to splash, looking about and down at the water
+    const lt = pT('pooledge', t), sp = kf((lt % 14) / 14, [[0, 0], [0.7, 0], [0.76, 1], [0.9, 1], [0.95, 0]]), f = 1 / (1.7 - 0.9 * sp), s = Math.sin(lt * 0.3), k = lt * TAU * f;
+    return {br: Math.sin(t * TAU / 4.4), gnd: 1, sw: 0.12, off: [0, 0, 0], laugh: 0.15 + 0.4 * sp,
+      r: {abdomen: [-0.08, 0, 0], chest: [-0.04, 0, 0], neck: [0.1, 0, 0], head: [0.2 - 0.15 * sp, 0.45 * s, 0], upperArm_L: [0.45, 0, 0.32], forearm_L: [-0.08, 0, 0], hand_L: [-0.5, 0, 0], upperArm_R: [0.45, 0, -0.32], forearm_R: [-0.08, 0, 0], hand_R: [-0.5, 0, 0],
+        thigh_L: [-1.52, 0, 0.08], shin_L: [1.35 + (0.3 + 0.25 * sp) * Math.sin(k), 0, 0], foot_L: [0.7, 0, 0], thigh_R: [-1.52, 0, -0.08], shin_R: [1.35 + (0.3 + 0.25 * sp) * Math.sin(k + Math.PI), 0, 0], foot_R: [0.7, 0, 0]}};
+  },
+  ladderout(t) {
+    // climbing out by the ladder: hands up on the rails, a step up, the other, pulled up and over onto the deck
+    const lt = pT('ladderout', t), u = SK?.pelvis.u ?? 1, wy = POOL.wy / u, H = MREF.h0;
+    const y = kf(lt, [[0, wy - 0.56], [0.5, wy - 0.5], [1.3, wy - 0.18], [2.1, 0.12], [2.8, 0.62 * H], [3.3, H], [3.6, H]]);
+    const sL = kf(lt, [[0.3, 0], [0.7, 1], [1.3, 0.3], [2.1, 0.7], [2.5, 1], [3.0, 0]]), sR = kf(lt, [[0.9, 0], [1.4, 1], [2.0, 0.3], [2.9, 0.6], [3.3, 0]]), up = kf(lt, [[0, 1], [2.0, 1], [3.2, 0]]);
+    return {br: 0.6 * Math.sin(t * 3), gnd: 1, sw: y, swAbs: 1, swk: kf(lt, [[3.1, 1], [3.55, 0]]), tilt: 0.12 * up, off: [0, 0, 0],
+      r: {chest: [0.15 * up, 0, 0], head: [-0.15 * up, 0, 0], upperArm_L: [-0.55 - 1.4 * up, 0, 0.32], forearm_L: [-0.3 - 0.6 * up, 0, 0], upperArm_R: [-0.55 - 1.4 * up, 0, -0.32], forearm_R: [-0.3 - 0.6 * up, 0, 0],
+        thigh_L: [-0.1 - 1.2 * sL, 0, 0.06], shin_L: [0.1 + 1.6 * sL, 0, 0], foot_L: [0.4 * up, 0, 0], thigh_R: [-0.1 - 1.2 * sR, 0, -0.06], shin_R: [0.1 + 1.6 * sR, 0, 0], foot_R: [0.4 * up, 0, 0]}};
+  },
+  dive(t) {
+    // a racing dive from the edge or a block: down into the set, toes over the edge and hands by the feet, then a
+    // drive off the legs, arms swung forward into a streamline, a flat arc and in fingertips first, a glide under
+    // the water and up to the surface
+    const lt = pT('dive', t), u = SK?.pelvis.u ?? 1, B = MREF.b / u, H = MREF.h0, wy = POOL.wy / u;
+    const y = kf(lt, [[0.78, B + 0.8 * H], [0.95, B + 0.98 * H], [1.15, B + H + 0.12], [1.55, wy + 0.05], [1.95, wy - 0.75], [2.5, wy - 0.45], [3.3, wy - 0.07]]);
+    const set = kf(lt, [[0, 0], [0.55, 1], [0.8, 1], [0.95, 0]]), str = kf(lt, [[0.8, 0], [0.98, 1]]);
+    const tilt = kf(lt, [[0, 0], [0.6, 0.2], [0.9, 0.55], [1.2, 1.2], [1.55, 2.05], [1.95, 1.95], [2.5, 1.62], [3.3, Math.PI / 2 - 0.05]]);
+    const p = mixPose(0, [
+      [set, {r: {pelvis: [0.5, 0, 0], abdomen: [0.25, 0, 0], chest: [0.2, 0, 0], neck: [0.1, 0, 0], head: [0.35, 0, 0], thigh_L: [-0.55, 0, 0.04], thigh_R: [-0.55, 0, -0.04], shin_L: [1.0, 0, 0], shin_R: [1.0, 0, 0],
+        upperArm_L: [-0.9, 0, 0.1], upperArm_R: [-0.9, 0, -0.1], forearm_L: [-0.1, 0, 0], forearm_R: [-0.1, 0, 0]}}],
+      [str, {r: {head: [0.25, 0, 0], upperArm_L: [-3.05, 0, 0.04], upperArm_R: [-3.05, 0, -0.04], forearm_L: [-0.05, 0, 0], forearm_R: [-0.05, 0, 0], hand_L: [0.1, 0, 0], hand_R: [0.1, 0, 0],
+        thigh_L: [0.05, 0, 0.02], thigh_R: [0.05, 0, -0.02], shin_L: [0.03, 0, 0], shin_R: [0.03, 0, 0], foot_L: [1.0, 0, 0], foot_R: [1.0, 0, 0]}}]]);
+    return Object.assign(p, {br: 0.5 * Math.sin(t * 2), gnd: 1, sw: y, swAbs: 1, swk: kf(lt, [[0.78, 0], [0.9, 1]]), tilt});
+  },
+  boarddive(t) {
+    // off the springboard: a bounce on the end to load it, a big press down, launched up, folded into a pike at
+    // the top, opened out straight and in head first, a glide and up again
+    const lt = pT('boarddive', t), u = SK?.pelvis.u ?? 1, B = MREF.b / u, H = MREF.h0, wy = POOL.wy / u;
+    const y = kf(lt, [[0.4, B + H - 0.1], [0.58, B + H + 0.2], [0.8, B + H - 0.08], [1.0, B + H - 0.16], [1.45, B + H + 0.72], [1.9, wy + 0.3], [2.05, wy - 0.1], [2.45, wy - 1.0], [3.0, wy - 0.6], [3.8, wy - 0.07]]);
+    const tilt = kf(lt, [[1.0, 0], [1.45, 0.9], [1.75, 2.2], [2.0, 2.95], [2.45, 2.4], [3.0, 1.75], [3.8, Math.PI / 2 - 0.05]]);
+    const bend = kf(lt, [[0, 0], [0.35, 1], [0.5, 0], [0.75, 0], [0.95, 1], [1.12, 0]]), arms = kf(lt, [[0, 0], [0.3, 0], [0.5, 1], [0.75, 0.2], [0.95, 0], [1.25, 1]]);
+    const pike = kf(lt, [[1.2, 0], [1.45, 1], [1.65, 1], [1.85, 0]]), str = kf(lt, [[1.7, 0], [1.9, 1]]);
+    const p = mixPose(0, [
+      [bend, {r: {pelvis: [0.3, 0, 0], chest: [0.1, 0, 0], thigh_L: [-0.6, 0, 0.04], thigh_R: [-0.6, 0, -0.04], shin_L: [0.9, 0, 0], shin_R: [0.9, 0, 0], foot_L: [-0.3, 0, 0], foot_R: [-0.3, 0, 0]}}],
+      [arms * (1 - pike), {r: {upperArm_L: [-2.9, 0, 0.12], upperArm_R: [-2.9, 0, -0.12], forearm_L: [-0.1, 0, 0], forearm_R: [-0.1, 0, 0], foot_L: [0.6, 0, 0], foot_R: [0.6, 0, 0]}}],
+      [pike, {r: {abdomen: [0.3, 0, 0], chest: [0.3, 0, 0], head: [0.3, 0, 0], thigh_L: [-1.75, 0, 0.03], thigh_R: [-1.75, 0, -0.03], foot_L: [1.0, 0, 0], foot_R: [1.0, 0, 0],
+        upperArm_L: [-1.55, 0, 0.1], upperArm_R: [-1.55, 0, -0.1]}}],
+      [str, {r: {head: [0.25, 0, 0], upperArm_L: [-3.05, 0, 0.04], upperArm_R: [-3.05, 0, -0.04], forearm_L: [-0.05, 0, 0], forearm_R: [-0.05, 0, 0], foot_L: [1.0, 0, 0], foot_R: [1.0, 0, 0]}}]]);
+    return Object.assign(p, {br: 0.5 * Math.sin(t * 2), gnd: 1, sw: y, swAbs: 1, swk: kf(lt, [[0.3, 0], [0.42, 1]]), tilt, laugh: 0.2 * (1 - str)});
+  },
+  cannonball(t) {
+    // a cannonball: a crouch, a jump up and out, knees hugged to the chest, in with a crash, then up laughing
+    const lt = pT('cannonball', t), u = SK?.pelvis.u ?? 1, B = MREF.b / u, H = MREF.h0, wy = POOL.wy / u;
+    const y = kf(lt, [[0.45, B + 0.85 * H], [0.62, B + H + 0.05], [0.85, B + H + 0.25], [1.1, wy + 0.35], [1.3, wy - 0.55], [1.65, wy - 1.0], [2.3, wy - 0.75], [3.0, wy - 0.58]]);
+    const cr = kf(lt, [[0, 0], [0.4, 1], [0.55, 0]]), up = kf(lt, [[0.5, 0], [0.62, 1], [0.72, 0]]), tuck = kf(lt, [[0.6, 0], [0.8, 1], [1.55, 1], [2.0, 0]]), tr = kf(lt, [[1.8, 0], [2.6, 1]]);
+    const p = mixPose(0, [
+      [cr, {r: {pelvis: [0.35, 0, 0], chest: [0.15, 0, 0], thigh_L: [-0.7, 0, 0.05], thigh_R: [-0.7, 0, -0.05], shin_L: [1.2, 0, 0], shin_R: [1.2, 0, 0], upperArm_L: [0.5, 0, 0.2], upperArm_R: [0.5, 0, -0.2]}}],
+      [up, {r: {upperArm_L: [-2.6, 0, 0.3], upperArm_R: [-2.6, 0, -0.3], foot_L: [0.7, 0, 0], foot_R: [0.7, 0, 0]}}],
+      [tuck, {r: {abdomen: [0.35, 0, 0], chest: [0.4, 0, 0], neck: [0.25, 0, 0], head: [0.3, 0, 0], thigh_L: [-2.25, 0, 0.15], thigh_R: [-2.25, 0, -0.15], shin_L: [2.3, 0, 0], shin_R: [2.3, 0, 0], foot_L: [0.7, 0, 0], foot_R: [0.7, 0, 0],
+        upperArm_L: [-0.95, 0, -0.1], upperArm_R: [-0.95, 0, 0.1], forearm_L: [-1.5, 0, 0], forearm_R: [-1.5, 0, 0]}}],
+      [tr, {r: treadR(lt)}]]);
+    return Object.assign(p, {br: 0.5 * Math.sin(t * 2), gnd: 1, sw: y, swAbs: 1, swk: kf(lt, [[0.45, 0], [0.55, 1]]), tilt: kf(lt, [[0, 0], [0.7, -0.15], [1.2, -0.35], [1.8, -0.2], [2.6, 0.16]]), laugh: kf(lt, [[2.0, 0], [2.5, 0.8], [3.0, 0.5]])});
+  },
+  pencil(t) {
+    // a pencil jump: up off the edge, arms swung up, then held straight at her sides, feet first into the water,
+    // down to the deep and back up treading water
+    const lt = pT('pencil', t), u = SK?.pelvis.u ?? 1, B = MREF.b / u, H = MREF.h0, wy = POOL.wy / u;
+    const y = kf(lt, [[0.45, B + 0.85 * H], [0.62, B + H + 0.05], [0.85, B + H + 0.28], [1.15, wy + 0.85], [1.45, wy - 0.15], [1.8, wy - 1.05], [2.4, wy - 0.85], [3.0, wy - 0.58]]);
+    const cr = kf(lt, [[0, 0], [0.4, 1], [0.55, 0]]), up = kf(lt, [[0.5, 0], [0.62, 1], [0.8, 0]]), st = kf(lt, [[0.7, 0], [0.85, 1], [1.7, 1], [2.1, 0]]), tr = kf(lt, [[1.8, 0], [2.6, 1]]);
+    const p = mixPose(0, [
+      [cr, {r: {pelvis: [0.35, 0, 0], chest: [0.15, 0, 0], thigh_L: [-0.7, 0, 0.05], thigh_R: [-0.7, 0, -0.05], shin_L: [1.2, 0, 0], shin_R: [1.2, 0, 0], upperArm_L: [0.5, 0, 0.2], upperArm_R: [0.5, 0, -0.2]}}],
+      [up, {r: {upperArm_L: [-2.7, 0, 0.2], upperArm_R: [-2.7, 0, -0.2], foot_L: [0.8, 0, 0], foot_R: [0.8, 0, 0]}}],
+      [st, {r: {head: [-0.1, 0, 0], upperArm_L: [0.05, 0, 0.05], upperArm_R: [0.05, 0, -0.05], foot_L: [1.0, 0, 0], foot_R: [1.0, 0, 0], thigh_L: [0, 0, 0.01], thigh_R: [0, 0, -0.01]}}],
+      [tr, {r: treadR(lt)}]]);
+    return Object.assign(p, {br: 0.5 * Math.sin(t * 2), gnd: 1, sw: y, swAbs: 1, swk: kf(lt, [[0.45, 0], [0.55, 1]]), tilt: 0.16 * tr, laugh: kf(lt, [[2.0, 0], [2.6, 0.6]])});
+  },
+  racewin(t) {
+    // the race won: up out of the water to the chest, a fist pumped in the air, laughing, then a slap of the water
+    const lt = pT('racewin', t), r = treadR(lt), pump = Math.max(0, Math.sin(lt * TAU / 0.8)), h = kf(lt, [[0, 0], [0.4, 1], [3.5, 1], [4.5, 0.4]]);
+    Object.assign(r, {upperArm_R: [-2.9 + 0.25 * pump, 0, -0.25], forearm_R: [-0.5 - 0.6 * pump, 0, 0], head: [-0.3, 0.15 * Math.sin(lt * 1.5), 0]});
+    return {br: 0.6 * Math.sin(lt * 9), gnd: 1, sw: -0.58 + 0.14 * h, tilt: 0.05, off: [0, 0, 0], r, laugh: 0.85};
+  },
+  sunback(t) {
+    // sunbathing on her back on a lounger: reclined on the raised back, hands behind her head, one knee up, now and
+    // then an arm over her eyes against the sun, or both by her sides
+    const lt = pT('sunback', t), c = (lt % 48) / 48, s = Math.sin(lt * 0.2), b = Math.sin(t * TAU / 5.5);
+    const hh = kf(c, [[0, 1], [0.38, 1], [0.44, 0], [0.92, 0], [1, 1]]), sh = kf(c, [[0.38, 0], [0.44, 1], [0.66, 1], [0.72, 0]]), sd = kf(c, [[0.66, 0], [0.72, 1], [0.92, 1], [1, 0]]);
+    const kn = kf(c, [[0, 1], [0.5, 1], [0.56, 0], [0.86, 0], [0.92, 1]]);
+    const p = mixPose(1.2 * b, [
+      [hh, {r: {upperArm_L: [-2.7, 0, 0.75], forearm_L: [-2.1, 0, 0], upperArm_R: [-2.7, 0, -0.75], forearm_R: [-2.1, 0, 0]}}],
+      [sh, {r: {upperArm_R: [-2.2, 0, 0.2], forearm_R: [-2.2, 0, 0], hand_R: [0.3, 0, 0], upperArm_L: [-0.15, 0, 0.18], forearm_L: [-0.2, 0, 0]}}],
+      [sd, {r: {upperArm_L: [-0.12, 0, 0.2], forearm_L: [-0.25, 0, 0], hand_L: [0.2, 0, 0], upperArm_R: [-0.12, 0, -0.2], forearm_R: [-0.25, 0, 0], hand_R: [0.2, 0, 0]}}]],
+      {neck: [0.12, 0, 0], head: [0.15, 0.3 * s, 0], thigh_L: [-0.19, 0, 0.05], shin_L: [0.06, 0, 0], foot_L: [0.55, 0, 0], thigh_R: [-0.19 - 0.75 * kn, 0, -0.04], shin_R: [0.06 + 1.2 * kn, 0, 0], foot_R: [0.55 - 0.3 * kn, 0, 0]});
+    return Object.assign(p, {gnd: 1, flr: 1, tilt: -1.38, laugh: 0.2});
+  },
+  sunfront(t) {
+    // sunbathing on her front: head resting on her folded arms, turned to one side, feet idly kicking up behind
+    const lt = pT('sunfront', t), b = Math.sin(t * TAU / 5.5), k = lt * TAU / 3.4, s = Math.sin(lt * 0.15);
+    return {br: b, gnd: 1, flr: 1, tilt: 1.38, off: [0, 0, 0], laugh: 0.15,
+      r: {neck: [-0.15, 0, 0], head: [-0.1, 0.65 + 0.1 * s, 0], upperArm_L: [-2.35, 0, 0.55], forearm_L: [-1.95, 0, 0], hand_L: [0.2, 0, 0], upperArm_R: [-2.35, 0, -0.55], forearm_R: [-1.95, 0, 0], hand_R: [0.2, 0, 0],
+        thigh_L: [0.19, 0, 0.06], shin_L: [0.5 + 0.5 * (1 + Math.sin(k)), 0, 0], foot_L: [0.8, 0, 0], thigh_R: [0.19, 0, -0.06], shin_R: [0.5 + 0.5 * (1 + Math.sin(k + 2.2)), 0, 0], foot_R: [0.8, 0, 0]}};
+  },
   pillowfight(t) {
     // a pillow fight, standing on the bed: the pillow swung up over her head with both hands and brought down hard
     // (feathers burst out), side swipes, laughing, bouncing on the mattress
@@ -3027,7 +3188,7 @@ function plantFeet(dt, air, yaw = 0) {
   }
 }
 // dances are danced on the floor, even with Float in air on
-const NOFLOAT = new Set(['mirrorball', 'neonpose', 'fanself', 'stagehype', 'twerk', 'bodyroll', 'hipsway', 'stepclap', 'singalong', 'shuffle', 'ravejump', 'shimmy', 'slowwine', 'salsa', 'droplow', 'vogue', 'toast', 'djdeck', 'barlean']);
+const NOFLOAT = new Set(['swimfree', 'swimbreast', 'swimback', 'tread', 'floatback', 'splashplay', 'wallhang', 'pooledge', 'ladderout', 'dive', 'boarddive', 'cannonball', 'pencil', 'racewin', 'sunback', 'sunfront', 'mirrorball', 'neonpose', 'fanself', 'stagehype', 'twerk', 'bodyroll', 'hipsway', 'stepclap', 'singalong', 'shuffle', 'ravejump', 'shimmy', 'slowwine', 'salsa', 'droplow', 'vogue', 'toast', 'djdeck', 'barlean']);
 const FLT = {k: G.float ? 1 : 0, h: 0.4, y: 0, p: [0, 0, 0], v: [0, 0, 0], a: [0, 0, 0], al: [0, 0, 0]};
 // energy effects for the superpowers: a glow in each palm and an aura round her, additive sprites and one light
 const SKN = {k: 0, key: null}, FXA = [0, 0, 0, 0], FXS = [0, 0, 0, 0], MSTART = {}, PWR = {sw: 0, skin: null, gold: 0, lift: 0, g: 0, l: 0, tw: {}, hair: new THREE.Color(0xffd04a), fx: new THREE.Color(0xffe070), aura: new THREE.Color(0xffc22e), glow: 1.1, body: new THREE.Color(), bk: 0, mark: new THREE.Color(), mk: 0, pat: 0, horns: 'none', hw: 0, hornCol: new THREE.Color()};
@@ -3144,7 +3305,8 @@ function computePose(dt) {
     if (want === 'walk' && (W.run ?? 0) > 0.01) LOCO.ph.run = Math.floor(LOCO.ph.run) + w2r(fr_(LOCO.ph.walk));
     if (want === 'run' && (W.walk ?? 0) > 0.01) LOCO.ph.walk = Math.floor(LOCO.ph.walk) + r2w(fr_(LOCO.ph.run));
   }
-  let br = 0, air = 0, rootYaw = 0, gnd = null, gndW = 0, tilt = 0, roll = 0, flrW = 0, lau = 0, pou = 0, ywn = 0, gpL = 0, gpR = 0, stL = 0, stR = 0, stW = 0, wSum = 0;
+  let br = 0, air = 0, rootYaw = 0, gnd = null, gndW = 0, tilt = 0, roll = 0, flrW = 0, lau = 0, pou = 0, ywn = 0, gpL = 0, gpR = 0, stL = 0, stR = 0, stW = 0, wSum = 0, swW = 0, swY = 0;
+  MREF.b = ACT.fy; MREF.h0 = RP.pelvis ? RP.pelvis.y / SK.pelvis.u : 0.95;
   for (const m in MOTIONS) {
     if (W[m] < 1e-3) continue;
     const p = sampleMotion(m, LOCO.ph[m] ?? time); if (!p) continue;
@@ -3156,6 +3318,7 @@ function computePose(dt) {
     if (p.gnd && w > gndW) { gnd = p.gnd; gndW = w; }
     if (p.grip) { gpL += p.grip[0] * w; gpR += p.grip[1] * w; }
     wSum += w; if (p.st) { stL += p.st[0] * w; stR += p.st[1] * w; stW += w; }
+    if (p.sw !== undefined) { const k = (p.swk ?? 1) * w; swW += k; swY += (p.sw - (p.swAbs ? ACT.fy / SK.pelvis.u : 0)) * k; }
     tilt += (p.tilt || 0) * w; roll += (p.roll || 0) * w; if (p.flr) flrW += w; lau += (p.laugh || 0) * w; pou += (p.pout || 0) * w; ywn += (p.yawn || 0) * w;
     PWR.gold += (p.gold || 0) * w; PWR.lift += (p.lift || 0) * w; if (p.trans) PWR.tw[p.trans] = (PWR.tw[p.trans] || 0) + (p.gold || 0) * w;
   }
@@ -3235,7 +3398,9 @@ function computePose(dt) {
   // which feet the gait has on the floor (moves that don't say leave both free to stand)
   // (once a walk or run is under way at all, only it decides, so a foot never flickers on and off while it blends in)
   LOCO.stg = stW > 0.05 ? [stL / stW, stR / stW] : wSum > 1e-3 ? [(stL + wSum - stW) / wSum, (stR + wSum - stW) / wSum] : null;
-  if (flrW > 0.02 && fl < 0.02) restOnFloor(air);
+  // in the water (or sitting on its edge) her hips are held where the move puts them, not on her feet
+  if (swW > 0.5) { for (const sd of FEET) { PLANT[sd].lock = null; PLANT[sd].k = 0; PLANT[sd].last = null; } }
+  else if (flrW > 0.02 && fl < 0.02) restOnFloor(air);
   else if (fl < 0.02) plantFeet(dt, air, rootYaw + ACT.yaw);
   else {
     // she hangs from her rest height: no feet on the floor, a slow breathing bob, never through the floor
@@ -3248,6 +3413,7 @@ function computePose(dt) {
     for (const n of A.MAIN_BONES) { TGT[n].p.y += shift; TGT[n].p.x += FLT.p[0] * fl; TGT[n].p.z += FLT.p[2] * fl; }
     for (const sd of FEET) { PLANT[sd].lock = null; PLANT[sd].k = 0; PLANT[sd].last = null; }
   }
+  if (swW > 1e-3) { const sh = (swY / swW * SK.pelvis.u - TGT.pelvis.p.y) * Math.min(1, swW * 2); for (const n of A.MAIN_BONES) TGT[n].p.y += sh; }
   FLT.y = fl * FLT.h * SK.pelvis.u;
   if (ACT.fy) for (const n of A.MAIN_BONES) TGT[n].p.y += ACT.fy;
   if (CLUB.on && SK) poleCollide(rootYaw + ACT.yaw, null);
@@ -3286,7 +3452,7 @@ const DYN = { // shapes that change over time (t), from a hand's height (lift, 0
   snap: t => { const k = Math.exp(-((t * 1.8) % 1) * 9); return [[0.45 + 0.25 * k, 0.3, 0.3, 0.12 - 0.1 * k], [0.4 + 0.5 * k, 0.5, 0.3, 0.05], [0.55 - 0.45 * k, 0.5 - 0.4 * k, 0.3, 0], [1.2, 1.3, 0.8, 0], [1.25, 1.35, 0.8, 0]]; }};
 HS.grip = [[0.5, 0.4, 0.5, 0.12], [1.15, 1.25, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.15, 1.25, 0.8, 0]];
 const mixHS = (a, b, k) => a.map((r, f) => r.map((v, i) => v + (b[f][i] - v) * k));
-const HANDS = {mirrorball: 'graceful', fanself: ['relaxed', 'flat'], boothsip: ['relaxed'], stagehype: 'fist', shuffle: 'fist', ravejump: 'fist', shimmy: 'relaxed', slowwine: 'graceful', salsa: 'graceful', droplow: 'relaxed', vogue: 'flat', barlean: ['relaxed', 'fist'], stoolsip: ['relaxed', 'fist'], toast: ['relaxed', 'fist'], djdeck: ['relaxed', 'relaxed'], ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
+const HANDS = {swimfree: 'flat', swimbreast: 'flat', swimback: 'flat', tread: 'flat', floatback: 'relaxed', splashplay: 'flat', wallhang: 'relaxed', pooledge: 'flat', ladderout: 'fist', dive: 'flat', boarddive: 'flat', cannonball: 'relaxed', pencil: 'flat', racewin: ['flat', 'fist'], sunback: 'relaxed', sunfront: 'relaxed', mirrorball: 'graceful', fanself: ['relaxed', 'flat'], boothsip: ['relaxed'], stagehype: 'fist', shuffle: 'fist', ravejump: 'fist', shimmy: 'relaxed', slowwine: 'graceful', salsa: 'graceful', droplow: 'relaxed', vogue: 'flat', barlean: ['relaxed', 'fist'], stoolsip: ['relaxed', 'fist'], toast: ['relaxed', 'fist'], djdeck: ['relaxed', 'relaxed'], ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
   vogue: 'flat', robot: 'flat', tutting: 'flat', flamenco: 'floreo', belly: 'graceful', hula: 'graceful', bollywood: 'graceful', waltz: 'graceful', tango: 'graceful', ballet: 'graceful',
   contemporary: 'dance', jazz: 'jazzy', charleston: 'jazzy', cancan: 'jazzy', hiphop: 'loose', toprock: 'loose', disco: ['relaxed', 'point'], sultry: 'graceful', bodyroll: 'graceful',
   pose: 'graceful', snap: 'snap', bhangra: 'open', tease: 'graceful', lookback: 'graceful', blowkiss: ['relaxed', 'kiss'], shy: 'relaxed', hippop: 'graceful', hairflip: 'graceful', hairtwirl: ['graceful', 'relaxed'], beckon: ['graceful', 'beckon'], shoulders: 'relaxed',
@@ -3592,8 +3758,10 @@ const SFX = (() => {
   const swing = () => { if (ctx()) noise(ac.currentTime, 0.18, 'bandpass', 700, 2200, 1.5, 0.18, 0.04); };
   const down = () => { if (!ctx()) return; stopHum(0.4); const t = ac.currentTime; tone(t, 1.2, 'sawtooth', 220, 55, 0.12, 0.02); noise(t + 0.4, 0.4, 'lowpass', 600, 80, 1, 0.6, 0.005); };
   const revive = () => { if (!ctx()) return; const t = ac.currentTime; for (const [i, f] of [392, 523, 659, 784].entries()) tone(t + i * 0.09, 0.9, 'sine', f, f, 0.1, 0.02); };
+  const splash = s => { if (!ctx()) return; const t = ac.currentTime, k = Math.min(1.5, s); noise(t, 0.25 + 0.5 * k, 'lowpass', 2800, 300, 0.7, 0.1 + 0.3 * k, 0.005); noise(t + 0.02, 0.15 + 0.3 * k, 'bandpass', 1400, 600, 1.2, 0.06 + 0.18 * k, 0.003); if (k > 0.6) tone(t, 0.25, 'sine', 120, 45, 0.25 * k, 0.004); };
+  const beep = (f, d) => { if (ctx()) tone(ac.currentTime, d, 'sine', f, f, 0.18, 0.005); };
   function motion(key) { if (TRANS[key]) transform(key); else if (POWER[key]) power(key); else stopHum(0.6); }
-  return {motion, transform, power, hit, swing, down, revive, stopHum,
+  return {motion, transform, power, hit, swing, down, revive, stopHum, splash, beep,
     setOn(v) { on = v; if (!v) stopHum(0.2); if (v) ctx(); }, setVol(v) { vol = v; if (out) out.gain.value = v; }, get on() { return on; }};
 })();
 function stepLife(dt) {
@@ -5734,6 +5902,7 @@ function buildWash() {
   g.visible = false; scene.add(g);
 }
 function setWash(on) {
+  if (on && poolOn()) setPool(false);
   if (on && clubOn()) setClub(false);
   if (on && !WASH.built) buildWash();
   if (!on && (ACT.cur || ACT.at)) { actCancel(); ROOT.x = 0; ROOT.z = 0; ACT.yaw = 0; }
@@ -6097,7 +6266,16 @@ function stepProps() {
 // (turning toward it first, at a walking pace), turn to face a direction, glide a short way while a motion plays
 // (stepping into the bath, sitting down), then play a motion for a while or until the next request.
 function actMotion(k) { if (G.motion !== k) { if ((W[k] ?? 0) < 0.05) MSTART[k] = time; G.motion = k; for (const x of $('motion').querySelectorAll('[data-mot]')) { x.classList.remove('on'); x.setAttribute('aria-pressed', false); } } }
-function actCancel() { ACT.seatK = 0; LOCO.turn = false; if (ACT.at === 'bath') { ROOT.x = WASH.spots.tub[0] + 0.1; ROOT.z = WASH.spots.tub[1] + 0.9; } ACT.q = []; ACT.cur = null; ACT.fy = 0; ACT.at = null; actFx(); }
+function actCancel() {
+  const pa = poolOn() ? ACT.at : null, from = ACT.from;
+  actCancel0();
+  if (!pa && !poolOn()) return;
+  if (pa === 'water' || (poolOn() && inPool(ROOT.x, ROOT.z))) { ACT.fy = POOL.wy; ACT.at = 'water'; const m = 0.42; ROOT.x = Math.max(POOL.X0 + m, Math.min(POOL.X1 - m, ROOT.x)); ROOT.z = Math.max(POOL.Z0 + m, Math.min(POOL.Z1 - m, ROOT.z)); }
+  else if (['lounger', 'seat', 'edge'].includes(pa) && from) { ROOT.x = from[0]; ROOT.z = from[1]; }
+  else if (pa === 'board') { ROOT.x = POOL.X1 + 0.65; ROOT.z = -7.75; }
+  else if (pa === 'block') ROOT.z = POOL.Z1 + 0.95;
+}
+function actCancel0() { ACT.seatK = 0; LOCO.turn = false; if (ACT.at === 'bath') { ROOT.x = WASH.spots.tub[0] + 0.1; ROOT.z = WASH.spots.tub[1] + 0.9; } ACT.q = []; ACT.cur = null; ACT.fy = 0; ACT.at = null; actFx(); }
 function actFx(fx = {}) { ACT.fx = fx; if (WASH.tap) WASH.tap.visible = !!fx.tap; if (WASH.handTowel) WASH.handTowel.visible = !!fx.towel; }
 // the shower and bath each have several things she can do there; asking for another while she is already in
 // them switches straight over, without climbing out and back in
@@ -6147,10 +6325,16 @@ function stepAct(dt) {
     }
   } else if (c.face !== undefined) { const left = turnTo(c.face, dt, 2.2); LOCO.turn = left > 0.02; if (!LOCO.turn) { done = true; if (G.motion === 'walk') actMotion('idle'); } else if (['idle', 'still', 'walk'].includes(G.motion)) actMotion(left > 0.12 ? 'walk' : 'idle'); }
   else if (c.move) {
-    actMotion(c.motion); const k = Math.min(1, (time - c.t0) / c.t), e = k * k * (3 - 2 * k);
+    actMotion(c.motion); const k = Math.min(1, (time - c.t0) / c.t), e = c.ease ? c.ease(k) : k * k * (3 - 2 * k);
     ROOT.x = c.x0 + (c.move[0] - c.x0) * e; ROOT.z = c.z0 + (c.move[1] - c.z0) * e; if (c.fy !== undefined) ACT.fy = c.fy0 + (c.fy - c.fy0) * e;
     if (c.seat !== undefined) { if (c.sk0 === undefined) { c.sk0 = ACT.seatK; if (c.seatY !== undefined) ACT.seatY = c.seatY; } ACT.seatK = c.sk0 + (c.seat - c.sk0) * e; }
     done = k >= 1;
+  } else if (c.swim) {
+    // swimming to a point: turning toward it while barely moving, then stroking on at the stroke's own speed
+    actMotion(c.m); const dx = c.swim[0] - ROOT.x, dz = c.swim[1] - ROOT.z, d = Math.hypot(dx, dz);
+    if (d < 0.04) done = true;
+    else { const left = turnTo(Math.atan2(dx, dz), dt, c.v > 1.2 ? 2.8 : 1.6), sp = c.v * u * (left > 0.5 ? 0.25 : 1 - 0.6 * left) * Math.min(1, 0.25 + d * 1.5); ROOT.x += dx / d * Math.min(d, sp * dt); ROOT.z += dz / d * Math.min(d, sp * dt); }
+  } else if (c.until) { if (c.until()) done = true;
   } else if (c.fn) { c.fn(); done = true;
   } else if (c.wait !== undefined) { if (time - c.t0 > c.wait) done = true;
   } else if (c.play) { actMotion(c.play); if (c.fx && ACT.fx !== c.fx) actFx(c.fx); if (c.t !== undefined && time - c.t0 > c.t) done = true; }
@@ -6201,6 +6385,7 @@ function stepPOV(dt) {
 }
 // the room's solid parts, as boxes and circles, so she walks round them
 function blockers() {
+  if (poolOn() && POOL.blk) return {lim: [-7.3, 7.3, -8.35, 7.8], box: POOL.blk};
   if (CLUB.on && CLUB.built) return {lim: [-4.6, 4.6, -3.6, 3.7], box: [[-1.5, 1.5, -3.25, -0.15], [3.1, 5, -2.75, 2.75], [-5, -3.05, -2.0, 3.0], [-3.35, -1.85, -3.1, -2.4], [1.65, 2.85, -3.6, -2.35], [-3.05, -1.85, -1.45, -0.25], [-3.6, -2.4, 2.6, 3.8]]};
   if (BED.on && BED.spots) return {lim: [-2.75, 2.75, -2.15, 2.4], box: [[-1.5, 0.3, -2.4, -0.2], [-2.0, -1.45, -2.4, -1.95], [0.25, 0.8, -2.4, -1.95], [2.0, 3, -0.15, 2.05], [1.15, 1.95, 0.55, 1.35], [-3, -2.38, -2.4, -1.18], [2.1, 3, -2.4, -1.6], [-3, -2.4, 2.0, 2.6]]};
   if (!WASH.on || !WASH.spots) return {box: [], lim: [-4, 4, -4, 4]};
@@ -6220,7 +6405,7 @@ let kWalking = false, kSpd = 0, kTurned = false;
 // Walk or Run picked from the menu: she walks round the room by herself, steering clear of the walls and furniture
 const AUTOW = {on: false, run: false, t: 0, goal: null};
 function freeAhead(x, z, a, r) {
-  const lim = WASH.on || BED.on || CLUB.on ? 99 : 1.9; // in the open studio she keeps to a circle in view
+  const lim = WASH.on || BED.on || CLUB.on || poolOn() ? 99 : 1.9; // in the open studio she keeps to a circle in view
   for (let d = 0.25; d <= 1.75; d += 0.25) { const px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, [qx, qz] = keyMove(px, pz, r); if (Math.hypot(qx - px, qz - pz) > 0.02 || Math.hypot(px, pz) > lim) return d - 0.25; }
   return 1.75;
 }
@@ -6233,6 +6418,7 @@ function useNearest() {
 function stepKeys(dt) {
   if (!SK || world) return;
   const f = (KEYS.w || KEYS.arrowup ? 1 : 0) - (KEYS.s || KEYS.arrowdown ? 1 : 0), t = (KEYS.a || KEYS.arrowleft ? 1 : 0) - (KEYS.d || KEYS.arrowright ? 1 : 0);
+  if (poolOn() && ACT.at === 'water') { swimKeys(dt, f, t); return; }
   const u = SK.pelvis.u, jumping = G.motion === 'jump' && time - (MSTART.jump ?? 0) < 1.8;
   if (f || t) { if (ACT.cur || ACT.at) actCancel(); ACT.q = []; AUTOW.on = false; }
   let fw = f, run = KEYS.shift && f > 0;
@@ -6265,6 +6451,7 @@ function keyDown(e) {
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { KEYS[k] = true; if (k.startsWith('arrow')) e.preventDefault(); return; }
   if (e.repeat) return;
   if (k === 'v') { setPOV(!POV.on); return; }
+  if (poolOn() && ACT.at === 'water' && (k === ' ' || k === 'e')) { e.preventDefault(); if (k === 'e') poolGo('climbout'); else { ACT.q = []; ACT.cur = null; actMotion('splashplay'); } return; }
   if (k === ' ') { e.preventDefault(); if (ACT.at === 'bath') return; if (ACT.cur || ACT.at) actCancel(); actMotion('jump'); MSTART.jump = time; return; }
   if (KMOT[k]) { if (ACT.cur || ACT.at) actCancel(); actMotion(KMOT[k]); return; }
   if (k === 'e') { useNearest(); return; }
@@ -6580,6 +6767,7 @@ function buildBed() {
   g.traverse(m => { if (m.isMesh && m.castShadow) m.receiveShadow = true; });
 }
 function setBed(on) {
+  if (on && poolOn()) setPool(false);
   if (on && WASH.on) setWash(false);
   if (on && clubOn()) setClub(false);
   if (on && !BED.built) buildBed();
@@ -6879,6 +7067,7 @@ function clubLights() {
   if (typeof STU !== 'undefined') STU.fillBase = fill.intensity;
 }
 function setClub(on) {
+  if (on && poolOn()) setPool(false);
   if (on && WASH.on) setWash(false);
   if (on && BED.on) setBed(false);
   if (on && !CLUB.built) buildClub();
@@ -7023,6 +7212,7 @@ const CREW_POLES = [{x: 2.25, z: -2.95, face: -0.6}, {x: -2.45, z: -0.85, face: 
 const CREW_BODY = {
   Hourglass: {mWeight: 0.46, mMuscle: 0.55, mProp: 1, cup: 0.74, firm: 0.78, waist: -0.35, belly: -0.4, hips: 0.25, glutes: 0.45, thighs: 0.1, shape: 'neat-hourglass', shapeAmt: 0.85, sagBust: 0.12, sagGlute: 0.1, sagBelly: 0.1, thighGap: 0.55},
   Curvy: {mWeight: 0.64, mMuscle: 0.45, cup: 0.85, firm: 0.55, waist: -0.25, belly: -0.1, hips: 0.55, glutes: 0.65, thighs: 0.35, shape: 'full-hourglass', shapeAmt: 0.8, sagBust: 0.2, sagGlute: 0.15, thighGap: 0.3},
+  Ideal: {mWeight: 0.5, mMuscle: 0.6, mProp: 1, cup: 0.7, firm: 0.8, waist: -0.4, belly: -0.45, hips: 0.22, glutes: 0.42, thighs: 0.0, shape: 'neat-hourglass', shapeAmt: 0.75, sagBust: 0.1, sagGlute: 0.08, thighGap: 0.6},
   'Plus size': {mWeight: 0.9, mMuscle: 0.38, cup: 0.95, firm: 0.42, waist: -0.1, belly: 0.15, hips: 0.6, glutes: 0.6, thighs: 0.5, shape: 'full-hourglass', shapeAmt: 0.6, sagBust: 0.35, sagBelly: 0.25, sagGlute: 0.2, thighGap: 0.1}};
 const CREW_FACE = ['Most beautiful', 'Classic beauty', 'Model', 'Sweet beauty'], CREW_MK = ['soft', 'glam', 'cat', 'bronze', 'rose'];
 function crewLook(body, face) {
@@ -7093,41 +7283,47 @@ function crewSnapshot() {
     const hm = crewHairMat(s.mat, sw, s.spec.len ?? 0.2), m = new THREE.Mesh(hg, hm); m.frustumCulled = false; bones[n].add(m); mats.push(hm); geos.push(hg);
   }
   const D = {}, Pp = {}, D0 = {}; for (const n of A.BONES) { D[n] = new THREE.Quaternion(); Pp[n] = new THREE.Vector3(); D0[n] = new THREE.Quaternion(); }
-  return {g, bones, mesh, mats, geos, RQ: RQc, RP: RPc, u: SK.pelvis.u, D, P: Pp, D0, hsw: Object.values(hsw)};
+  return {g, bones, mesh, mats, geos, RQ: RQc, RP: RPc, u: SK.pelvis.u, D, P: Pp, D0, hsw: Object.values(hsw), U: Uc};
 }
 function removeCrew() {
   for (const C of CREW.list) { C.g.parent?.remove(C.g); for (const m of C.mats) { if (m.map && m.map !== eyeMat.map) m.map.dispose?.(); m.dispose(); } for (const g of C.geos) g.dispose(); }
   CREW.list = [];
 }
 // build the dancers: the main figure briefly takes on each random look, then is put back as she was
-async function buildCrew() {
-  if (CREW.busy || !bodyMesh || !CLUB.built) return;
-  CREW.busy = true; CREW.tried = true; syncCrew();
-  const keep = JSON.stringify(S), ld = $('loading'), txt = ld.textContent, mot = G.motion;
-  ld.textContent = 'Bringing the dancers in…'; ld.hidden = false; rig.visible = false; if (typeof hairRoot !== 'undefined' && hairRoot) hairRoot.visible = false;
-  removeCrew();
+async function crewLooks(n, bodies, dress, msg) {
+  CREW.busy = true; syncCrew();
+  const keep = JSON.stringify(S), ld = $('loading'), txt = ld.textContent, mot = G.motion, out = [];
+  ld.textContent = msg; ld.hidden = false; rig.visible = false; if (typeof hairRoot !== 'undefined' && hairRoot) hairRoot.visible = false;
   try {
-    const bodies = Object.keys(CREW_BODY).sort(() => Math.random() - 0.5), faces = [...CREW_FACE].sort(() => Math.random() - 0.5);
-    for (let i = 0; i < CREW_POLES.length; i++) {
-      const s = JSON.parse(keep); S = s; randomizeS(); crewLook(bodies[i % bodies.length], faces[i % faces.length]);
-      S.p.base = 'none'; S.p.top = 'none'; S.p.bottom = 'none';
+    const faces = [...CREW_FACE].sort(() => Math.random() - 0.5);
+    for (let i = 0; i < n; i++) {
+      const s = JSON.parse(keep); S = s; randomizeS(); crewLook(bodies[i % bodies.length], faces[i % faces.length]); dress();
       const hs = choose(CREW_HAIR); S.att = S.att.filter(a => !A.LIB[a.type]?.scalp); S.att.push({id: S.nid++, type: hs, bone: 'head', p: [0, 0.2, 0], n: [0, 1, 0], size: 1, spin: 0, d: 0});
       eyeMat.map.dispose(); eyeMat.map = eyeTexture(S.p.eyes); eyeMat.needsUpdate = true;
       G.motion = 'still'; paint(); requestLive(); requestBuild();
       // let her hair fall and settle for a moment, however fast or slow the device draws
-      { const t0 = time; let n = 0; while ((time - t0 < 0.9 || n < 14) && n < 90) { await nFrames(1); n++; } }
-      const C = crewSnapshot(), P0 = CREW_POLES[i];
-      C.pole = P0; C.body = bodies[i % bodies.length]; C.s = 0.97 + Math.random() * 0.06; C.g.scale.setScalar(C.s);
-      C.order = [...POLEM].sort(() => Math.random() - 0.5); C.k = 0; C.m = C.order[0]; C.t0 = time - Math.random() * 3; C.prev = null; C.dur = 10 + Math.random() * 4;
-      C.ang = Math.random() * TAU; C.base = null; C.r = 0.2 * C.u; C.f = 0; C.ht = performance.now();
-      CLUB.grp.add(C.g); CREW.list.push(C);
+      { const t0 = time; let k = 0; while ((time - t0 < 0.9 || k < 14) && k < 90) { await nFrames(1); k++; } }
+      const C = crewSnapshot(); C.body = bodies[i % bodies.length]; C.s = 0.97 + Math.random() * 0.06; C.g.scale.setScalar(C.s); C.ht = performance.now(); out.push(C);
     }
-  } catch (e) { console.error(e); showHint?.('Could not bring the dancers in.', 2500); removeCrew(); }
+  } catch (e) { console.error(e); showHint?.('Could not bring them in.', 2500); for (const C of out) { for (const m of C.mats) m.dispose(); for (const g of C.geos) g.dispose(); } out.length = 0; }
   S = JSON.parse(keep); eyeMat.map.dispose(); eyeMat.map = eyeTexture(S.p.eyes); eyeMat.needsUpdate = true;
   G.motion = mot; paint(); syncBodyTab(); syncStyle(); requestLive(); requestBuild();
   await nFrames(3);
   rig.visible = true; if (typeof hairRoot !== 'undefined' && hairRoot) hairRoot.visible = true;
   ld.textContent = txt; ld.hidden = true; CREW.busy = false; syncCrew();
+  return out;
+}
+async function buildCrew() {
+  if (CREW.busy || (typeof PCREW !== 'undefined' && PCREW.busy) || !bodyMesh || !CLUB.built) return;
+  CREW.tried = true; removeCrew();
+  const bodies = ['Hourglass', 'Curvy', 'Plus size'].sort(() => Math.random() - 0.5);
+  const L = await crewLooks(CREW_POLES.length, bodies, () => { S.p.base = 'none'; S.p.top = 'none'; S.p.bottom = 'none'; }, 'Bringing the dancers in…');
+  L.forEach((C, i) => {
+    C.pole = CREW_POLES[i];
+    C.order = [...POLEM].sort(() => Math.random() - 0.5); C.k = 0; C.m = C.order[0]; C.t0 = time - Math.random() * 3; C.prev = null; C.dur = 10 + Math.random() * 4;
+    C.ang = Math.random() * TAU; C.base = null; C.r = 0.2 * C.u; C.f = 0;
+    CLUB.grp.add(C.g); CREW.list.push(C);
+  });
 }
 const _wq = new THREE.Quaternion(), _wq2 = new THREE.Quaternion(), _we = new THREE.Euler(), _wv = new THREE.Vector3(), _wl = new THREE.Quaternion();
 // one sample of a move on the dancer's own clock (moves time themselves from MSTART, so it is set for her and put back)
@@ -7141,6 +7337,24 @@ function crewRot(C, p, D) {
     if (!par) D[n].setFromAxisAngle(_Y, p?.yaw || 0).multiply(_wq); else D[n].copy(D[par]).multiply(_wq);
   }
 }
+// a dancer's (or swimmer's) body posed from a move, gliding from the last one: rotations down the chain, then
+// positions; for lying and inverted moves the whole body turns about the hips. Returns how high the move lifts her.
+function crewFK(C, p, q, bl) {
+  const D = C.D, P = C.P, u = C.u; crewRot(C, p, D);
+  let air = p.air || 0, tilt = p.tilt || 0, roll = p.roll || 0; const off = [...(p.off || [0, 0, 0])];
+  if (q && bl < 1) {
+    crewRot(C, q, C.D0); for (const n of A.BONES) D[n].copy(C.D0[n]).slerp(_wq.copy(D[n]), bl);
+    air = (q.air || 0) + (air - (q.air || 0)) * bl; tilt = (q.tilt || 0) + (tilt - (q.tilt || 0)) * bl; roll = (q.roll || 0) + (roll - (q.roll || 0)) * bl;
+    for (let k = 0; k < 3; k++) off[k] = (q.off?.[k] || 0) + (off[k] - (q.off?.[k] || 0)) * bl;
+  }
+  P.pelvis.copy(C.RP.pelvis).add(_wv.set(off[0] * u, off[1] * u, off[2] * u));
+  for (const n of A.BONES) { const par = A.PARENT[n]; if (par) P[n].copy(C.RP[n]).sub(C.RP[par]).applyQuaternion(D[par]).add(P[par]); }
+  if (Math.abs(tilt) + Math.abs(roll) > 1e-4) {
+    _wl.setFromAxisAngle(_Z, roll).multiply(_wq2.setFromAxisAngle(_X, tilt)); const pc = _wv.copy(P.pelvis);
+    for (const n of A.BONES) { P[n].sub(pc).applyQuaternion(_wl).add(pc); D[n].premultiply(_wl); }
+  }
+  return air;
+}
 function stepCrew(dt) {
   if (CLUB.on && CREW.on && !CREW.list.length && !CREW.busy && !CREW.tried && bodyMesh && !first && strands.length && performance.now() > (CREW.at ??= performance.now() + 2500) && !ACT.cur && !ACT.q.length) buildCrew();
   for (const C of CREW.list) C.g.visible = CLUB.on && CREW.on;
@@ -7149,22 +7363,8 @@ function stepCrew(dt) {
     if (time - C.t0 > C.dur) { C.prev = {m: C.m, t0: C.t0}; C.k = (C.k + 1) % C.order.length; C.m = C.order[C.k]; C.t0 = time; C.dur = 10 + Math.random() * 4; C.base = null; }
     const p = crewSample(C.m, C.t0); if (!p) continue;
     const D = C.D, P = C.P, u = C.u, bl = C.prev ? s3(Math.min(1, (time - C.t0) / 0.9)) : 1;
-    crewRot(C, p, D);
-    let air = p.air || 0, tilt = p.tilt || 0, roll = p.roll || 0;
-    const off = [...(p.off || [0, 0, 0])];
-    if (bl < 1) { // glide from the last move into this one
-      const q = crewSample(C.prev.m, C.prev.t0);
-      if (q) { crewRot(C, q, C.D0); for (const n of A.BONES) D[n].copy(C.D0[n]).slerp(_wq.copy(D[n]), bl);
-        air = (q.air || 0) + (air - (q.air || 0)) * bl; tilt = (q.tilt || 0) + (tilt - (q.tilt || 0)) * bl; roll = (q.roll || 0) + (roll - (q.roll || 0)) * bl;
-        for (let k = 0; k < 3; k++) off[k] = (q.off?.[k] || 0) + (off[k] - (q.off?.[k] || 0)) * bl; }
-    } else C.prev = null;
-    P.pelvis.copy(C.RP.pelvis).add(_wv.set(off[0] * u, off[1] * u, off[2] * u));
-    for (const n of A.BONES) { const par = A.PARENT[n]; if (par) P[n].copy(C.RP[n]).sub(C.RP[par]).applyQuaternion(D[par]).add(P[par]); }
-    // inverted moves: the whole body turns about the hips
-    if (Math.abs(tilt) + Math.abs(roll) > 1e-4) {
-      _wl.setFromAxisAngle(_Z, roll).multiply(_wq2.setFromAxisAngle(_X, tilt)); const pc = _wv.copy(P.pelvis);
-      for (const n of A.BONES) { P[n].sub(pc).applyQuaternion(_wl).add(pc); D[n].premultiply(_wl); }
-    }
+    const q = bl < 1 ? crewSample(C.prev.m, C.prev.t0) : null; if (bl >= 1) C.prev = null;
+    const air = crewFK(C, p, q, bl);
     // rest the lowest point on the podium (or hold it up off the floor while she climbs)
     let low = Infinity; for (const n of A.MAIN_BONES) low = Math.min(low, P[n].y - (n.startsWith('foot') ? 0.065 : n === 'head' ? 0.1 : 0.05) * u);
     const lift = air * u - low; for (const n of A.BONES) P[n].y += lift;
@@ -7206,11 +7406,515 @@ function initCrew() {
   syncCrew();
 }
 
+// ---------------- the swimming pool ----------------
+// An open-air pool on a sunny day: a tiled pool with lane ropes, starting blocks and a springboard, a stone deck
+// with loungers and umbrellas, palms, a pool house, a bright sky. She can dive, jump and swim in it (the strokes
+// carry her through the water), race, sunbathe, sit with her feet in the water, and other women are about too.
+const POOL = {on: false, built: false, grp: null, env: null, sky: null, envOld: null, wy: -0.15, X0: -2.4, X1: 2.4, Z0: -5.0, Z1: 3.0, D: 2.2,
+  water: null, caus: [], sp: null, rings: null, board: null, bend: 0, prev: {}, race: null, blk: null, follow: true};
+const MREF = {b: 0, h0: 0.95};
+const WATERM = new Set(['swimfree', 'swimbreast', 'swimback', 'tread', 'floatback', 'splashplay', 'wallhang', 'racewin', 'dive', 'boarddive', 'cannonball', 'pencil', 'ladderout']);
+function poolOn() { try { return POOL.on; } catch { return false; } }
+const inPool = (x, z, m = 0) => x > POOL.X0 + m && x < POOL.X1 - m && z > POOL.Z0 + m && z < POOL.Z1 - m;
+// one arm of the front crawl through its cycle: [raise, out to the side, elbow bend, wrist]
+function crawlArm(c) {
+  if (c < 0.5) { const s = c / 0.5; return [kf(s, [[0, -3.05], [0.25, -2.6], [0.6, -1.4], [1, 0.3]]), 0.05, kf(s, [[0, -0.1], [0.3, -0.75], [0.6, -1.1], [0.9, -0.35], [1, -0.15]])]; }
+  const s = (c - 0.5) / 0.5;
+  return [kf(s, [[0, 0.3], [0.3, -0.5], [0.6, -1.7], [1, -3.05]]), kf(s, [[0, 0.05], [0.3, 0.75], [0.6, 0.9], [1, 0.05]]), kf(s, [[0, -0.15], [0.3, -1.7], [0.6, -1.6], [0.88, -0.4], [1, -0.1]])];
+}
+// one arm of the backstroke: swung up straight over the water, then pulled through beside her under it
+function backArm(c) {
+  if (c < 0.5) { const s = c / 0.5; return [-3.05 * s3(s), 0.08, -0.05]; }
+  const s = (c - 0.5) / 0.5;
+  return [kf(s, [[0, -3.05], [0.35, -2.3], [0.7, -1.0], [1, 0]]), kf(s, [[0, 0.1], [0.3, 1.0], [0.65, 1.25], [1, 0.08]]), kf(s, [[0, 0], [0.4, -1.3], [0.75, -1.0], [1, 0]])];
+}
+// the flutter kick: straight-ish legs beating from the hip, knees softening on the up beat, toes pointed
+function kickR(k, a) {
+  const l = Math.sin(k), r = Math.sin(k + Math.PI);
+  return {thigh_L: [-0.06 + a * l, 0, 0.03], shin_L: [0.18 + 0.3 * Math.max(0, Math.sin(k + 0.9)), 0, 0], foot_L: [0.95, 0, 0],
+    thigh_R: [-0.06 + a * r, 0, -0.03], shin_R: [0.18 + 0.3 * Math.max(0, Math.sin(k + 0.9 + Math.PI)), 0, 0], foot_R: [0.95, 0, 0]};
+}
+// treading water: the eggbeater kick (each leg circling in turn) and the hands sculling
+function treadR(lt) {
+  const e = lt * TAU / 1.1, sc = Math.sin(lt * TAU / 1.3), s = Math.sin(lt * 0.25);
+  return {abdomen: [-0.04, 0, 0], chest: [-0.04, 0, 0], neck: [-0.08, 0, 0], head: [-0.06 + 0.05 * Math.sin(lt * 0.4), 0.45 * s, 0],
+    thigh_L: [-1.05 + 0.25 * Math.sin(e), 0.3, 0.55 + 0.1 * Math.cos(e)], shin_L: [1.5 + 0.35 * Math.cos(e), 0, 0], foot_L: [-0.3, 0, 0],
+    thigh_R: [-1.05 + 0.25 * Math.sin(e + Math.PI), -0.3, -0.55 - 0.1 * Math.cos(e + Math.PI)], shin_R: [1.5 + 0.35 * Math.cos(e + Math.PI), 0, 0], foot_R: [-0.3, 0, 0],
+    upperArm_L: [-0.55, 0.35 * sc, 1.15], forearm_L: [-0.75, 0, 0], hand_L: [0, 0, 0.3 * sc], upperArm_R: [-0.55, -0.35 * sc, -1.15], forearm_R: [-0.75, 0, 0], hand_R: [0, 0, -0.3 * sc]};
+}
+// tiny seeded noise for textures
+function pnoise(x, y, s = 1) { const n = Math.sin(x * 12.9898 * s + y * 78.233) * 43758.5453; return n - Math.floor(n); }
+function causticTex(n = 256, pts = 28, seed = 1) {
+  // bright lacing where the waves focus the sun: the edges between cells of a tiling Voronoi pattern
+  const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n);
+  const P = []; for (let i = 0; i < pts; i++) P.push([pnoise(i, seed, 1.3) * n, pnoise(seed, i, 2.7) * n]);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    let d1 = 1e9, d2 = 1e9;
+    for (const [px, py] of P) for (let ox = -n; ox <= n; ox += n) for (let oy = -n; oy <= n; oy += n) {
+      const dx = i - px - ox, dy = j - py - oy; if (Math.abs(dx) > n * 0.35 || Math.abs(dy) > n * 0.35) continue;
+      const d = dx * dx + dy * dy; if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+    }
+    const e = Math.sqrt(d2) - Math.sqrt(d1), v = Math.pow(Math.max(0, 1 - e / 5), 2.2) * 255, o = 4 * (j * n + i);
+    im.data[o] = im.data[o + 1] = im.data[o + 2] = v; im.data[o + 3] = 255;
+  }
+  x.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// the sky, as an equirectangular picture: blue overhead fading to a pale haze at the horizon, soft clouds, the
+// sun where the key light comes from, and a green-grey ground below the horizon
+function poolSkyTex(sun) {
+  const W = 2048, H = 1024, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, H / 2); g.addColorStop(0, '#2f6fca'); g.addColorStop(0.55, '#7fb2e6'); g.addColorStop(0.92, '#cfe4f4'); g.addColorStop(1, '#e8f1f6');
+  x.fillStyle = g; x.fillRect(0, 0, W, H / 2);
+  const gg = x.createLinearGradient(0, H / 2, 0, H); gg.addColorStop(0, '#b9c8b4'); gg.addColorStop(0.15, '#7d9474'); gg.addColorStop(1, '#4c5f45');
+  x.fillStyle = gg; x.fillRect(0, H / 2, W, H / 2);
+  for (let i = 0; i < 70; i++) { // clouds: clusters of soft white puffs, flatter and smaller toward the horizon
+    const cx = pnoise(i, 3) * W, cy = H * (0.18 + 0.27 * Math.pow(pnoise(i, 7), 0.7)), sc = 0.4 + 0.9 * (1 - (cy / H - 0.18) / 0.3);
+    for (let k = 0; k < 9; k++) { const px = cx + (pnoise(i, k + 11) - 0.5) * 150 * sc, py = cy + (pnoise(k, i + 5) - 0.5) * 24 * sc, r = (22 + 40 * pnoise(i + k, 9)) * sc;
+      const rg = x.createRadialGradient(px, py, 0, px, py, r); rg.addColorStop(0, 'rgba(255,255,255,0.55)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = rg; x.fillRect(px - r, py - r * 0.6, 2 * r, 1.2 * r); }
+  }
+  const u = Math.atan2(sun[2], sun[0]) / TAU + 0.5, v = Math.asin(sun[1]) / Math.PI + 0.5, sx = u * W, sy = (1 - v) * H;
+  const sg = x.createRadialGradient(sx, sy, 0, sx, sy, 220); sg.addColorStop(0, 'rgba(255,255,250,1)'); sg.addColorStop(0.06, 'rgba(255,250,235,0.95)'); sg.addColorStop(0.2, 'rgba(255,240,210,0.35)'); sg.addColorStop(1, 'rgba(255,240,210,0)');
+  x.fillStyle = sg; x.fillRect(sx - 220, sy - 220, 440, 440);
+  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const SUN = {k: dirOf(32, 54), r: dirOf(205, 28)};
+function buildPool() {
+  const g = new THREE.Group(); POOL.grp = g; POOL.built = true; scene.add(g); g.visible = false;
+  const {X0, X1, Z0, Z1, D, wy} = POOL, PW = X1 - X0, PL = Z1 - Z0;
+  const M = (geo, mat, x, y, z, sh = true, p = g) => wMesh(geo, mat, x, y, z, p, sh);
+  const RB = (w, h, d, r, mat, x, y, z, p = g) => M(new RoundedBoxGeometry(w, h, d, 3, r), mat, x, y, z, true, p);
+  const chrome = new THREE.MeshStandardMaterial({color: '#f2f3f5', metalness: 1, roughness: 0.1, envMapIntensity: 1.4});
+  const alu = new THREE.MeshStandardMaterial({color: '#e9ecee', metalness: 0.6, roughness: 0.35});
+  // the deck: big pale limestone pavers with fine joints and a little speckle, round a hole for the pool
+  const stone = cvTex(1024, 1024, (x, w, h) => {
+    x.fillStyle = '#cbbfa8'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const t = 0.94 + pnoise(i, j, 3) * 0.1; x.fillStyle = `rgb(${223 * t | 0},${213 * t | 0},${194 * t | 0})`; x.fillRect(i * 256 + 2, j * 256 + 2, 252, 252); }
+    for (let k = 0; k < 26000; k++) { const px = pnoise(k, 1, 1.7) * w, py = pnoise(k, 2, 2.3) * h, v = pnoise(k, 3); x.fillStyle = v > 0.5 ? 'rgba(255,255,250,0.25)' : 'rgba(120,105,85,0.18)'; x.fillRect(px, py, 1 + v * 2, 1 + v * 2); }
+  });
+  stone.repeat.set(1 / 2.4, 1 / 2.4);
+  const deckM = new THREE.MeshStandardMaterial({map: stone, roughness: 0.82});
+  { const S = new THREE.Shape(); S.moveTo(-7.6, -8.6); S.lineTo(7.6, -8.6); S.lineTo(7.6, 8.6); S.lineTo(-7.6, 8.6); S.closePath();
+    const h = new THREE.Path(); h.moveTo(X0 - 0.3, Z0 - 0.3); h.lineTo(X0 - 0.3, Z1 + 0.3); h.lineTo(X1 + 0.3, Z1 + 0.3); h.lineTo(X1 + 0.3, Z0 - 0.3); h.closePath(); S.holes.push(h);
+    const geo = new THREE.ShapeGeometry(S); geo.rotateX(Math.PI / 2); const P = geo.attributes.position.array, UV = geo.attributes.uv.array;
+    for (let i = 0; i < UV.length / 2; i++) { UV[2 * i] = P[3 * i]; UV[2 * i + 1] = P[3 * i + 2]; }
+    const m = M(geo, deckM, 0, 0, 0, false); m.material.side = THREE.DoubleSide; }
+  // the coping: a rounded stone lip round the pool, a little proud of the deck and overhanging the water
+  const copeM = new THREE.MeshStandardMaterial({color: '#efe8dc', roughness: 0.6});
+  RB(PW + 0.6, 0.06, 0.32, 0.025, copeM, 0, -0.025, Z1 + 0.13); RB(PW + 0.6, 0.06, 0.32, 0.025, copeM, 0, -0.025, Z0 - 0.13);
+  RB(0.32, 0.06, PL + 0.04, 0.025, copeM, X1 + 0.13, -0.025, (Z0 + Z1) / 2); RB(0.32, 0.06, PL + 0.04, 0.025, copeM, X0 - 0.13, -0.025, (Z0 + Z1) / 2);
+  // the shell: small glass mosaic tiles in mixed aquas, a band of deep blue at the waterline, lane lines on the floor
+  const mosaic = cvTex(512, 512, (x, w, h) => { x.fillStyle = '#e4f3f6'; x.fillRect(0, 0, w, h); const n = 16, s = w / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const v = pnoise(i, j, 5.1); x.fillStyle = v < 0.3 ? '#8fd0e4' : v < 0.65 ? '#a8dcec' : v < 0.9 ? '#c4e8f2' : '#6fbfd9'; x.fillRect(i * s + 1.5, j * s + 1.5, s - 3, s - 3); } });
+  const band = cvTex(512, 64, (x, w, h) => { x.fillStyle = '#d8eef2'; x.fillRect(0, 0, w, h); const s = 32; for (let i = 0; i < w / s; i++) for (let j = 0; j < 2; j++) { x.fillStyle = pnoise(i, j, 2) < 0.5 ? '#1f5e8e' : '#2a74a6'; x.fillRect(i * s + 1.5, j * s + 1.5, s - 3, s - 3); } });
+  const caus = [causticTex(256, 26, 1), causticTex(256, 22, 7)];
+  const shellM = (rx, ry) => { const t = mosaic.clone(); t.needsUpdate = true; t.repeat.set(rx, ry); const c = caus[0].clone(); c.needsUpdate = true; c.repeat.set(rx / 3, ry / 3); POOL.caus.push(c);
+    return new THREE.MeshStandardMaterial({map: t, roughness: 0.25, emissive: '#bff3ff', emissiveMap: c, emissiveIntensity: 0.55}); };
+  const wall = (w, mat, x, z, ry) => { const m = M(new THREE.PlaneGeometry(w, D), mat, x, -D / 2, z, false); m.rotation.y = ry; return m; };
+  wall(PW, shellM(PW / 0.4, D / 0.4), 0, Z0, 0); wall(PW, shellM(PW / 0.4, D / 0.4), 0, Z1, Math.PI); wall(PL, shellM(PL / 0.4, D / 0.4), X0, (Z0 + Z1) / 2, Math.PI / 2); wall(PL, shellM(PL / 0.4, D / 0.4), X1, (Z0 + Z1) / 2, -Math.PI / 2);
+  { const bm = (w) => { const t = band.clone(); t.needsUpdate = true; t.repeat.set(w / 0.5, 1); return new THREE.MeshStandardMaterial({map: t, roughness: 0.2}); };
+    const B = (w, x, z, ry) => { const m = M(new THREE.PlaneGeometry(w, 0.0625 * 2), bm(w), x, -0.09, z, false); m.rotation.y = ry; };
+    B(PW, 0, Z0 + 0.002, 0); B(PW, 0, Z1 - 0.002, Math.PI); B(PL, X0 + 0.002, (Z0 + Z1) / 2, Math.PI / 2); B(PL, X1 - 0.002, (Z0 + Z1) / 2, -Math.PI / 2); }
+  const flo = M(new THREE.PlaneGeometry(PW, PL), shellM(PW / 0.4, PL / 0.4), 0, -D, (Z0 + Z1) / 2, false); flo.rotation.x = -Math.PI / 2;
+  const laneM = new THREE.MeshStandardMaterial({color: '#173f73', roughness: 0.3});
+  for (const lx of [-1.8, -0.6, 0.6, 1.8]) { const l = M(new THREE.PlaneGeometry(0.22, PL - 2.0), laneM, lx, -D + 0.004, (Z0 + Z1) / 2, false); l.rotation.x = -Math.PI / 2;
+    for (const ez of [Z0 + 1.0, Z1 - 1.0]) { const tb = M(new THREE.PlaneGeometry(0.9, 0.22), laneM, lx, -D + 0.004, ez, false); tb.rotation.x = -Math.PI / 2; } }
+  // a second sheet of caustics drifting the other way over the floor: where the two cross, the light dances
+  { const c = caus[1]; c.repeat.set(PW / 1.3, PL / 1.3); POOL.caus.push(c);
+    const m = M(new THREE.PlaneGeometry(PW, PL), new THREE.MeshBasicMaterial({map: c, color: '#9fe6ff', transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false}), 0, -D + 0.01, (Z0 + Z1) / 2, false); m.rotation.x = -Math.PI / 2; }
+  // underwater lights in the side walls
+  for (const z of [-3.2, -0.6, 2.0]) for (const [x, ry] of [[X0 + 0.003, Math.PI / 2], [X1 - 0.003, -Math.PI / 2]]) { const l = M(new THREE.CircleGeometry(0.11, 24), new THREE.MeshBasicMaterial({color: '#e8fbff'}), x, -0.75, z, false); l.rotation.y = ry; }
+  // the water: a clear tinted surface with moving ripples that catch the sky and the sun
+  { const rp = rippleTex(); rp.repeat.set(PW / 1.6, PL / 1.6);
+    const mat = new THREE.MeshPhysicalMaterial({color: '#3fb3d2', roughness: 0.04, metalness: 0, transparent: true, opacity: 0.52, normalMap: rp, normalScale: new THREE.Vector2(0.45, 0.45), envMapIntensity: 1.1, depthWrite: false, clearcoat: 0.6, clearcoatRoughness: 0.05});
+    const w = M(new THREE.PlaneGeometry(PW, PL, 1, 1), mat, 0, wy, (Z0 + Z1) / 2, false); w.rotation.x = -Math.PI / 2; w.receiveShadow = false; w.renderOrder = 2; POOL.water = w; POOL.rip = rp;
+    // the deep: a faint blue haze below the surface, so the floor reads as metres down
+    const hz = M(new THREE.PlaneGeometry(PW, PL), new THREE.MeshBasicMaterial({color: '#1d7fa6', transparent: true, opacity: 0.22, depthWrite: false}), 0, -D * 0.55, (Z0 + Z1) / 2, false); hz.rotation.x = -Math.PI / 2; hz.renderOrder = 1; }
+  // lane ropes: strings of floats, red at the ends, blue and white along the middle
+  { const N = 2 * Math.floor(PL / 0.11), R = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({color: '#ffffff', roughness: 0.4}), N);
+    let i = 0; const c = new THREE.Color();
+    for (const lx of [-1.2, 0]) for (let k = 0; k < N / 2; k++) { const z = Z0 + 0.06 + k * 0.11, end = z < Z0 + 1.5 || z > Z1 - 1.5; _fm.compose(_fv.set(lx, wy + 0.012, z), _fq2.identity(), _fs.set(1, 1, 1)); R.setMatrixAt(i, _fm);
+      R.setColorAt(i, c.set(end ? (k % 2 ? '#d42a2a' : '#ffffff') : (k % 3 === 0 ? '#ffffff' : '#1f63c4'))); i++; }
+    g.add(R); POOL.ropes = R; }
+  // starting blocks for lanes 1 to 3 at the near end: a pedestal, a sloping non-slip top, the lane number
+  { const top = new THREE.MeshStandardMaterial({color: '#2f8fd6', roughness: 0.85}), body = new THREE.MeshStandardMaterial({color: '#f4f6f8', roughness: 0.4});
+    POOL.blocks = [];
+    for (const [i, lx] of [-1.8, -0.6, 0.6].entries()) {
+      RB(0.46, 0.3, 0.36, 0.03, body, lx, 0.15, Z1 + 0.34);
+      const t = RB(0.52, 0.05, 0.56, 0.015, top, lx, 0.36, Z1 + 0.28); t.rotation.x = -0.12;
+      const num = cvTex(128, 128, (x, w, h) => { x.fillStyle = '#f4f6f8'; x.fillRect(0, 0, w, h); x.fillStyle = '#1b3f73'; x.font = 'bold 96px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(i + 1), w / 2, h / 2 + 6); });
+      const n = M(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshStandardMaterial({map: num, roughness: 0.4}), lx, 0.17, Z1 + 0.162, false); n.rotation.y = Math.PI;
+      M(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), chrome, lx - 0.2, 0.5, Z1 + 0.5); M(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), chrome, lx + 0.2, 0.5, Z1 + 0.5);
+      POOL.blocks.push([lx, Z1 + 0.3]);
+    } }
+  // the springboard at the far end over the deep: a concrete stand, steps up to it, a fulcrum, a long white board
+  { const bx = 1.8, conc = new THREE.MeshStandardMaterial({color: '#e2ddd4', roughness: 0.75});
+    RB(0.7, 0.42, 1.0, 0.03, conc, bx, 0.21, -6.45); RB(0.7, 0.17, 0.3, 0.02, conc, bx, 0.085, -7.4); RB(0.7, 0.34, 0.3, 0.02, conc, bx, 0.17, -7.1);
+    for (const sx of [-0.38, 0.38]) { const crv = new THREE.CatmullRomCurve3([new THREE.Vector3(bx + sx, 0, -7.45), new THREE.Vector3(bx + sx, 0.9, -7.35), new THREE.Vector3(bx + sx, 1.25, -6.8), new THREE.Vector3(bx + sx, 1.05, -6.1), new THREE.Vector3(bx + sx, 0.42, -5.95)]);
+      M(new THREE.TubeGeometry(crv, 40, 0.022, 10), chrome, 0, 0, 0); }
+    M(new THREE.CylinderGeometry(0.06, 0.06, 0.62, 16).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({color: '#c9a64a', metalness: 0.7, roughness: 0.3}), bx, 0.46, -5.65);
+    const pv = new THREE.Group(); pv.position.set(bx, 0.48, -6.75); g.add(pv);
+    const bm = new THREE.MeshStandardMaterial({color: '#f7f7f4', roughness: 0.45}), grit = cvTex(256, 1024, (x, w, h) => { x.fillStyle = '#c7b48a'; x.fillRect(0, 0, w, h); for (let k = 0; k < 9000; k++) { x.fillStyle = pnoise(k, 4) > 0.5 ? '#a8956c' : '#dacaa3'; x.fillRect(pnoise(k, 5) * w, pnoise(k, 6) * h, 2, 2); } });
+    RB(0.5, 0.05, 2.75, 0.02, bm, 0, 0, 1.375, pv);
+    const t = M(new THREE.PlaneGeometry(0.44, 2.6), new THREE.MeshStandardMaterial({map: grit, roughness: 0.95}), 0, 0.026, 1.375, false, pv); t.rotation.x = -Math.PI / 2;
+    POOL.board = pv; POOL.boardTip = [bx, -4.25]; }
+  // the ladder down the right-hand side: two chrome rails bent over the coping, treads down into the water
+  { const lz = -1.0, lx = X1;
+    for (const dz of [-0.24, 0.24]) { const crv = new THREE.CatmullRomCurve3([new THREE.Vector3(lx + 0.42, 0, lz + dz), new THREE.Vector3(lx + 0.4, 0.62, lz + dz), new THREE.Vector3(lx + 0.22, 0.86, lz + dz), new THREE.Vector3(lx - 0.02, 0.6, lz + dz), new THREE.Vector3(lx - 0.07, 0.0, lz + dz), new THREE.Vector3(lx - 0.08, -1.3, lz + dz)]);
+      M(new THREE.TubeGeometry(crv, 50, 0.021, 10), chrome, 0, 0, 0); }
+    for (const y of [-0.35, -0.65, -0.95]) RB(0.12, 0.025, 0.46, 0.008, chrome, lx - 0.08, y, lz);
+    POOL.ladder = [lx, lz]; }
+  // loungers: a white aluminium frame, a thick cushion with the back raised a little, a rolled towel on some
+  const cush = cvTex(256, 256, (x, w, h) => { x.fillStyle = '#f5f2ea'; x.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#f5f2ea' : '#e5efee'; x.fillRect(i * 32, 0, 32, h); } });
+  const cushM = new THREE.MeshStandardMaterial({map: cush, roughness: 0.92}), towelM = c => new THREE.MeshStandardMaterial({color: c, roughness: 1});
+  POOL.loungers = [];
+  const lounger = (x, z, dir, towel) => {
+    // dir: which way the head end points along x. The cushion's flat top is at 0.36; the back hinges up 11 degrees.
+    const L = new THREE.Group(); L.position.set(x, 0, z); if (dir < 0) L.rotation.y = Math.PI; g.add(L);
+    for (const sz of [-0.31, 0.31]) { RB(1.9, 0.045, 0.04, 0.012, alu, 0, 0.27, sz, L); for (const sx of [-0.85, 0.85]) M(new THREE.CylinderGeometry(0.018, 0.018, 0.27, 8), alu, sx, 0.135, sz, true, L); }
+    for (let k = 0; k < 9; k++) RB(0.1, 0.02, 0.62, 0.006, alu, -0.85 + k * 0.13, 0.29, 0, L);
+    RB(1.15, 0.07, 0.64, 0.03, cushM, -0.37, 0.325, 0, L);
+    const bk = new THREE.Group(); bk.position.set(0.2, 0.29, 0); bk.rotation.z = 0.19; L.add(bk);
+    RB(0.78, 0.07, 0.64, 0.03, cushM, 0.39, 0.035, 0, bk); RB(0.75, 0.02, 0.6, 0.006, alu, 0.38, -0.012, 0, bk);
+    RB(0.34, 0.09, 0.5, 0.04, cushM, 0.66, 0.11, 0, bk);
+    if (towel) { const tw = M(new THREE.CylinderGeometry(0.075, 0.075, 0.55, 16).rotateX(Math.PI / 2), towelM(towel), -0.82, 0.43, 0, true, L); tw.rotation.y = 0; }
+    POOL.loungers.push({x, z, dir, hinge: x + dir * 0.2});
+    return L;
+  };
+  lounger(4.3, -2.6, 1, '#e98a6a'); lounger(4.3, -0.4, 1, null); lounger(4.3, 1.8, 1, '#5fb4c9'); lounger(-4.3, -1.2, -1, '#f0c65a'); lounger(-4.3, 1.0, -1, null);
+  // umbrellas: a wooden pole in a weighted base, a striped canvas canopy with a scalloped valance
+  const canopy = cvTex(1024, 128, (x, w, h) => { for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#f6f3ea' : '#2c8fa3'; x.fillRect(i * w / 16, 0, w / 16 + 1, h); } }, 1, 1);
+  const umbrella = (x, z) => {
+    M(new THREE.CylinderGeometry(0.22, 0.25, 0.08, 24), new THREE.MeshStandardMaterial({color: '#6c6f72', roughness: 0.7}), x, 0.04, z);
+    M(new THREE.CylinderGeometry(0.025, 0.028, 2.45, 10), new THREE.MeshStandardMaterial({color: '#a57a4c', roughness: 0.6}), x, 1.22, z);
+    const c = M(new THREE.ConeGeometry(1.45, 0.48, 16, 1, true), new THREE.MeshStandardMaterial({map: canopy, roughness: 0.95, side: THREE.DoubleSide}), x, 2.28, z); c.castShadow = true;
+    const v = M(new THREE.CylinderGeometry(1.45, 1.45, 0.14, 16, 1, true), new THREE.MeshStandardMaterial({map: canopy, roughness: 0.95, side: THREE.DoubleSide}), x, 1.98, z); v.castShadow = true;
+    M(new THREE.SphereGeometry(0.04, 12, 8), new THREE.MeshStandardMaterial({color: '#a57a4c'}), x, 2.55, z);
+  };
+  umbrella(5.75, 0.7); umbrella(5.75, -1.5); umbrella(-5.75, -0.1);
+  // side tables with a drink, a pile of rolled towels
+  const glass = new THREE.MeshPhysicalMaterial({color: '#ffffff', roughness: 0.05, transmission: 0.0, transparent: true, opacity: 0.35}), juice = new THREE.MeshStandardMaterial({color: '#ff9a3c', roughness: 0.3});
+  for (const [x, z] of [[4.95, 0.7], [4.95, -1.5], [-4.95, -0.1]]) {
+    M(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 28), new THREE.MeshStandardMaterial({color: '#f4f4f1', roughness: 0.4}), x, 0.5, z); M(new THREE.CylinderGeometry(0.03, 0.05, 0.5, 10), alu, x, 0.25, z);
+    M(new THREE.CylinderGeometry(0.035, 0.03, 0.14, 16), glass, x + 0.06, 0.585, z, false); M(new THREE.CylinderGeometry(0.03, 0.026, 0.1, 16), juice, x + 0.06, 0.565, z, false);
+  }
+  for (let k = 0; k < 6; k++) M(new THREE.CylinderGeometry(0.08, 0.08, 0.5, 16).rotateZ(Math.PI / 2), towelM(['#f6f3ea', '#2c8fa3', '#f6f3ea', '#e98a6a', '#f6f3ea', '#2c8fa3'][k]), -6.4, 0.08 + 0.16 * Math.floor(k / 3), -6.9 + (k % 3) * 0.17);
+  // palms: a curved ringed trunk, a crown of drooping fronds, a few coconuts
+  const bark = cvTex(128, 512, (x, w, h) => { x.fillStyle = '#8b7356'; x.fillRect(0, 0, w, h); for (let i = 0; i < 40; i++) { x.fillStyle = 'rgba(60,45,30,0.55)'; x.fillRect(0, i * 13, w, 3); x.fillStyle = 'rgba(190,170,140,0.35)'; x.fillRect(0, i * 13 + 4, w, 4); } }, 1, 3);
+  const leaf = cvTex(128, 512, (x, w, h) => { x.clearRect(0, 0, w, h); x.strokeStyle = '#2f5a24'; x.lineWidth = 4; x.beginPath(); x.moveTo(w / 2, 0); x.lineTo(w / 2, h); x.stroke();
+    for (let i = 4; i < 64; i++) { const y = i * 8, L = (w / 2 - 4) * Math.sin(Math.PI * i / 66); x.strokeStyle = i % 2 ? '#3f7a2c' : '#4c8a33'; x.lineWidth = 5; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(w / 2, y); x.quadraticCurveTo(w / 2 + s * L * 0.6, y + 6, w / 2 + s * L, y + 22); x.stroke(); } } });
+  const leafM = new THREE.MeshStandardMaterial({map: leaf, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75}), barkM = new THREE.MeshStandardMaterial({map: bark, roughness: 0.95});
+  const palm = (x, z, h, lean) => {
+    const pts = [new THREE.Vector3(x, 0, z), new THREE.Vector3(x + lean[0] * 0.3, h * 0.4, z + lean[1] * 0.3), new THREE.Vector3(x + lean[0] * 0.8, h * 0.8, z + lean[1] * 0.8), new THREE.Vector3(x + lean[0], h, z + lean[1])];
+    const crv = new THREE.CatmullRomCurve3(pts), tr = M(new THREE.TubeGeometry(crv, 24, 0.13, 10), barkM, 0, 0, 0); tr.castShadow = true;
+    const top = pts[3]; M(new THREE.SphereGeometry(0.2, 12, 10), barkM, top.x, top.y, top.z);
+    for (let k = 0; k < 3; k++) M(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshStandardMaterial({color: '#5a4a2a', roughness: 0.8}), top.x + Math.cos(k * 2.1) * 0.14, top.y - 0.15, top.z + Math.sin(k * 2.1) * 0.14);
+    for (let k = 0; k < 11; k++) {
+      const geo = new THREE.PlaneGeometry(0.62, 2.5, 1, 10); geo.translate(0, 1.25, 0); const P = geo.attributes.position.array;
+      for (let i = 0; i < P.length; i += 3) { const s = P[i + 1] / 2.5; P[i + 2] = -Math.pow(s, 1.8) * 1.15 * (0.85 + 0.3 * pnoise(k, 1)); P[i] *= 1 - 0.2 * s; }
+      geo.computeVertexNormals(); const f = new THREE.Mesh(geo, leafM); f.castShadow = true; f.position.copy(top);
+      f.rotation.set(0, k * TAU / 11 + pnoise(k, 2) * 0.3, 0, 'YXZ'); f.rotateX(-1.0 - 0.35 * pnoise(k, 3)); g.add(f);
+    }
+  };
+  palm(-6.4, -7.6, 5.2, [0.5, 0.3]); palm(6.6, -7.2, 4.6, [-0.6, 0.4]); palm(6.7, 6.2, 5.0, [-0.4, -0.5]); palm(-6.6, 5.4, 4.4, [0.6, -0.2]);
+  // hedges along the sides, in planters
+  const hedge = cvTex(512, 256, (x, w, h) => { x.fillStyle = '#3b5f2c'; x.fillRect(0, 0, w, h); for (let k = 0; k < 9000; k++) { const v = pnoise(k, 8); x.fillStyle = v > 0.66 ? '#5b8a3c' : v > 0.33 ? '#2c4a20' : '#47723a'; const r = 2 + pnoise(k, 9) * 5; x.beginPath(); x.arc(pnoise(k, 10) * w, pnoise(k, 11) * h, r, 0, TAU); x.fill(); } }, 4, 1);
+  const hedgeM = new THREE.MeshStandardMaterial({map: hedge, roughness: 1}), planter = new THREE.MeshStandardMaterial({color: '#d8d1c4', roughness: 0.8});
+  for (const sx of [-1, 1]) { RB(0.7, 0.45, 15.5, 0.05, planter, sx * 7.95, 0.225, 0); RB(0.62, 0.9, 15.3, 0.25, hedgeM, sx * 7.95, 0.85, 0); }
+  // the pool house at the back: white rendered walls, tall glass doors, a slatted timber pergola, wall lamps
+  { const wallM = new THREE.MeshStandardMaterial({color: '#f3efe7', roughness: 0.9}), glassM = new THREE.MeshPhysicalMaterial({color: '#2b3e48', roughness: 0.04, metalness: 0.3, envMapIntensity: 1.6, clearcoat: 1}), wood = new THREE.MeshStandardMaterial({color: '#8a5e3b', roughness: 0.6}), frameM = new THREE.MeshStandardMaterial({color: '#2a2a2c', metalness: 0.5, roughness: 0.4});
+    RB(15.4, 3.2, 0.5, 0.04, wallM, 0, 1.6, -9.0);
+    for (const dx of [-3.0, -1.0, 1.0, 3.0]) { M(new THREE.PlaneGeometry(1.9, 2.45), glassM, dx, 1.25, -8.74, false); RB(1.98, 0.05, 0.04, 0.01, frameM, dx, 2.5, -8.73); RB(0.05, 2.5, 0.04, 0.01, frameM, dx - 0.97, 1.25, -8.73); }
+    RB(0.05, 2.5, 0.04, 0.01, frameM, 3.97, 1.25, -8.73);
+    for (let k = 0; k < 22; k++) RB(0.07, 0.14, 1.9, 0.01, wood, -5.25 + k * 0.5, 3.0, -8.0); RB(11, 0.18, 0.12, 0.01, wood, 0, 2.86, -7.08);
+    for (const px of [-5.3, 5.3]) RB(0.14, 2.9, 0.14, 0.01, wood, px, 1.45, -7.1);
+    for (const lx of [-4.8, 4.8]) { RB(0.14, 0.22, 0.1, 0.02, frameM, lx, 2.1, -8.7); M(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({color: '#fff2d6'}), lx, 2.05, -8.62, false); }
+    for (const [px, pz] of [[-5.9, -8.3], [5.9, -8.3], [-4.0, -8.3], [4.0, -8.3]]) { M(new THREE.CylinderGeometry(0.28, 0.22, 0.55, 20), planter, px, 0.275, pz); RB(0.62, 0.75, 0.62, 0.28, hedgeM, px, 0.85, pz); } }
+  // the grass round the deck, distant trees on the horizon (hazed by the fog), the sky
+  { const grass = cvTex(512, 512, (x, w, h) => { x.fillStyle = '#5f8a3e'; x.fillRect(0, 0, w, h); for (let k = 0; k < 20000; k++) { x.fillStyle = pnoise(k, 12) > 0.5 ? 'rgba(120,160,80,0.5)' : 'rgba(50,80,30,0.5)'; x.fillRect(pnoise(k, 13) * w, pnoise(k, 14) * h, 1, 3); } }, 40, 40);
+    const GS = new THREE.Shape(); GS.absarc(0, 0, 80, 0, TAU, false); const gh = new THREE.Path(); gh.moveTo(-7.6, -8.6); gh.lineTo(-7.6, 8.6); gh.lineTo(7.6, 8.6); gh.lineTo(7.6, -8.6); gh.closePath(); GS.holes.push(gh);
+    const gg = new THREE.ShapeGeometry(GS, 48); gg.rotateX(Math.PI / 2); { const P = gg.attributes.position.array, UV = gg.attributes.uv.array; for (let i = 0; i < UV.length / 2; i++) { UV[2 * i] = P[3 * i] / 2; UV[2 * i + 1] = P[3 * i + 2] / 2; } }
+    grass.repeat.set(1, 1); const gr = M(gg, new THREE.MeshStandardMaterial({map: grass, roughness: 1, side: THREE.DoubleSide}), 0, -0.02, 0, false);
+    const tr = cvTex(2048, 256, (x, w, h) => { x.clearRect(0, 0, w, h); for (let k = 0; k < 260; k++) { const px = pnoise(k, 15) * w, r = 14 + pnoise(k, 16) * 34, py = h - r * (0.6 + pnoise(k, 17)); x.fillStyle = pnoise(k, 18) > 0.5 ? '#46663a' : '#365630'; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill(); x.fillRect(px - r, py, 2 * r, h - py); } }, 3, 1);
+    const ring = M(new THREE.CylinderGeometry(42, 42, 9, 64, 1, true), new THREE.MeshBasicMaterial({map: tr, transparent: true, alphaTest: 0.3, side: THREE.BackSide}), 0, 4.0, 0, false); ring.castShadow = false; }
+  // splashes: drops thrown up wherever something breaks the surface, falling back under gravity; rings spreading
+  { const N = PERF.on ? 260 : 520, pos = new Float32Array(N * 3).fill(-50), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const dot = cvTex(64, 64, (x, w) => { const rg = x.createRadialGradient(32, 32, 0, 32, 32, 32); rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.5, 'rgba(240,250,255,0.6)'); rg.addColorStop(1, 'rgba(240,250,255,0)'); x.fillStyle = rg; x.fillRect(0, 0, 64, 64); });
+    const P = new THREE.Points(geo, new THREE.PointsMaterial({map: dot, size: 0.045, transparent: true, opacity: 0.9, depthWrite: false, color: '#f4fbff'})); P.frustumCulled = false; P.renderOrder = 3; g.add(P);
+    POOL.sp = {P, pos, vel: new Float32Array(N * 3), life: new Float32Array(N), n: N, i: 0};
+    const ringT = cvTex(128, 128, (x, w) => { const rg = x.createRadialGradient(64, 64, 30, 64, 64, 64); rg.addColorStop(0, 'rgba(255,255,255,0)'); rg.addColorStop(0.7, 'rgba(255,255,255,0.7)'); rg.addColorStop(0.85, 'rgba(255,255,255,0.25)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = rg; x.fillRect(0, 0, 128, 128); });
+    const RN = 28, RI = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({map: ringT, transparent: true, depthWrite: false, opacity: 0.55}), RN);
+    RI.frustumCulled = false; RI.renderOrder = 3; g.add(RI); POOL.rings = {I: RI, d: Array.from({length: RN}, () => ({x: 0, z: 0, t: 99, s: 1})), i: 0};
+    for (let k = 0; k < RN; k++) { _fm.compose(_fv.set(0, -50, 0), _fq2.identity(), _fs.set(0.001, 0.001, 0.001)); RI.setMatrixAt(k, _fm); } }
+  POOL.sky = poolSkyTex(SUN.k); POOL.env = pm.fromEquirectangular(POOL.sky).texture;
+  // the solid parts she walks round: the pool itself, the blocks, loungers, tables, umbrellas, the board stand, palms
+  POOL.blk = [[X0, X1, Z0, Z1], [-2.1, 0.9, Z1, Z1 + 0.6], [1.45, 2.15, -7.6, -5.95], ...POOL.loungers.map(l => [l.x - 0.95, l.x + 0.95, l.z - 0.34, l.z + 0.34]),
+    [4.7, 5.2, 0.45, 0.95], [4.7, 5.2, -1.75, -1.25], [-5.2, -4.7, -0.35, 0.15], [5.65, 5.85, 0.6, 0.8], [5.65, 5.85, -1.6, -1.4], [-5.85, -5.65, -0.2, 0], [-6.7, -6.1, -7.1, -6.4]];
+}
+function poolLights() {
+  // the sun as the key light (high, warm, sharp shadows), blue skylight from above, a bright bounce off the deck
+  LDIR.k = SUN.k; LDIR.r = SUN.r; hairU.uL.value.set(...LDIR.k); hairU.uL2.value.set(...LDIR.r);
+  key.color.set('#fff3e0'); key.intensity = 3.3; key.castShadow = true; rim.color.set('#cfe2ff'); rim.intensity = 0.7;
+  fill.color.set('#cfe6ff'); fill.groundColor?.set('#d8c8a8'); fill.intensity = 1.05; renderer.toneMappingExposure = 1.0;
+  hairU.uKc.value.copy(key.color).multiplyScalar(3.3 / 2.6); hairU.uRc.value.copy(rim.color).multiplyScalar(0.7 / 1.5); hairU.uAmb.value = 1.9;
+  if (typeof STU !== 'undefined') STU.fillBase = fill.intensity;
+}
+function setPool(on) {
+  if (on && WASH.on) setWash(false);
+  if (on && BED.on) setBed(false);
+  if (on && clubOn()) setClub(false);
+  if (on && !POOL.built) buildPool();
+  if (!on && (ACT.cur || ACT.at || ACT.q.length)) { POOL.on = false; actCancel(); }
+  ROOT.x = on ? 1.0 : 0; ROOT.z = on ? 4.6 : 0; ACT.yaw = 0; ACT.fy = 0; ACT.at = null; AUTOW.on = false;
+  fol.x = ROOT.x; fol.z = ROOT.z; fol.vx = fol.vz = 0;
+  POOL.on = on; if (POOL.grp) POOL.grp.visible = on; localStorage.setItem('bc_pool', on ? '1' : '0');
+  document.querySelectorAll('.poolonly').forEach(e => e.hidden = !on);
+  Object.assign(key.shadow.camera, on ? {left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 0.3, far: 18} : {left: -2, right: 2, top: 2.6, bottom: -1, near: 0.5, far: 12}); key.shadow.camera.updateProjectionMatrix();
+  key.shadow.radius = on ? 2 : 1; key.shadow.normalBias = on ? 0.025 : 0.015;
+  if (on) { POOL.envOld ??= scene.environment; scene.environment = POOL.env; poolLights(); applyTheme(); controls.target.set(1.0, 0.9, 3.4); camera.position.set(3.6, 2.2, 8.6); controls.update(); }
+  else { if (POOL.envOld) scene.environment = POOL.envOld; POOL.race = null; WET.k = 0; fill.groundColor.set('#6a5a50'); applyLight(false); }
+  if ($('pooltog')) $('pooltog').checked = on;
+}
+// splashes: a burst of drops at (x, z) on the surface, s from a flick of the fingers (0.2) to a cannonball (2)
+function splashAt(x, z, s, n) {
+  const S = POOL.sp; if (!S) return; n = Math.min(S.n / 2, n ?? Math.round(10 + 70 * s));
+  for (let k = 0; k < n; k++) { const i = S.i = (S.i + 1) % S.n, a = Math.random() * TAU, r = Math.random() * 0.12 * (0.5 + s), up = (0.9 + Math.random() * 2.2) * Math.sqrt(s + 0.1), out = (0.2 + Math.random() * 0.9) * (0.4 + 0.6 * s);
+    S.pos[3 * i] = x + Math.cos(a) * r; S.pos[3 * i + 1] = POOL.wy + 0.01; S.pos[3 * i + 2] = z + Math.sin(a) * r;
+    S.vel[3 * i] = Math.cos(a) * out; S.vel[3 * i + 1] = up; S.vel[3 * i + 2] = Math.sin(a) * out; S.life[i] = 1.6; }
+  const R = POOL.rings, d = R.d[R.i = (R.i + 1) % R.d.length]; d.x = x; d.z = z; d.t = 0; d.s = 0.5 + 0.8 * s;
+  if (s > 0.35) SFX.splash?.(s);
+}
+const _pw = new THREE.Vector3(), PSPL = ['hand_L', 'hand_R', 'foot_L', 'foot_R', 'head', 'pelvis'];
+// whatever crosses the surface fast enough throws up a splash: hands slapping or stroking, kicking feet, a body
+// going in; a foot or hand moving fast right at the surface sprays a little too
+function surfaceHits(key, get, dt) {
+  const prev = POOL.prev[key] ??= {};
+  for (const n of PSPL) {
+    const p = get(n); if (!p) continue; const q = prev[n]; prev[n] = [p.x, p.y, p.z];
+    if (!q || dt <= 0 || !inPool(p.x, p.z, 0.05)) continue;
+    const vy = (p.y - q[1]) / dt, sp = Math.hypot(p.x - q[0], p.z - q[2]) / dt, wy = POOL.wy;
+    if (q[1] > wy && p.y <= wy && vy < -0.6) splashAt(p.x, p.z, Math.min(2, (n === 'pelvis' ? 0.35 : 0.08) * -vy + (n === 'pelvis' ? 0.3 : 0)));
+    else if (q[1] < wy && p.y >= wy && vy > 0.8 && n.startsWith('hand')) splashAt(p.x, p.z, 0.12, 6);
+    else if (Math.abs(p.y - wy) < 0.07 && (Math.abs(vy) > 1.1 || (n.startsWith('foot') && sp > 2.2)) && Math.random() < dt * 10) splashAt(p.x, p.z, 0.1, 4);
+  }
+}
+function stepPool(dt) {
+  if (!POOL.on || !POOL.built) return;
+  // the water moving: ripples drifting, the two layers of caustics sliding across each other
+  POOL.rip.offset.set(time * 0.018, time * 0.011);
+  POOL.caus.forEach((c, i) => c.offset.set(time * (i % 2 ? -0.021 : 0.017), time * (i % 2 ? 0.013 : -0.019)));
+  // the springboard flexes under her as she bounces and springs off it
+  { let b = 0; if (G.motion === 'boarddive') { const lt = time - (MSTART.boarddive ?? 0); b = kf(lt, [[0.25, 0], [0.4, 0.5], [0.55, -0.15], [0.75, 0], [1.0, 1], [1.2, -0.4], [1.4, 0.2], [1.7, -0.08], [2.0, 0]]) * (W.boarddive ?? 0); }
+    else if (ACT.at === 'board' && Math.hypot(ROOT.x - POOL.boardTip[0], ROOT.z - POOL.boardTip[1]) < 0.6) b = 0.12;
+    POOL.bend += (b - POOL.bend) * Math.min(1, dt * 20); POOL.board.rotation.x = POOL.bend * 0.085; }
+  // in the water her skin is wet through; out of it, it dries slowly in the sun
+  if (bonesObj.pelvis) { bonesObj.pelvis.getWorldPosition(_pw); if (inPool(_pw.x, _pw.z) && _pw.y < POOL.wy + 0.25) WET.k = 1; }
+  // in the water, a move that can't be done in it turns to treading water
+  if (ACT.at === 'water' && !ACT.cur && !ACT.q.length && !WATERM.has(G.motion) && !kSwim && !CREW.busy && !PCREW.busy) actMotion('tread');
+  // splashes: from her, and from the other swimmers
+  if (bonesObj.pelvis && dt > 0) surfaceHits('me', n => bonesObj[n] ? bonesObj[n].getWorldPosition(_pw) : null, dt);
+  for (const C of PCREW.list) if (C.role.k === 'swim' && C.g.visible) surfaceHits(C, n => { C.bones[n].getWorldPosition(_pw); return _pw; }, dt);
+  const S = POOL.sp; let any = false; const h = Math.min(dt, 0.05);
+  for (let i = 0; i < S.n; i++) { if (S.life[i] <= 0) continue; any = true; S.life[i] -= h; S.vel[3 * i + 1] -= 9.8 * h;
+    S.pos[3 * i] += S.vel[3 * i] * h; S.pos[3 * i + 1] += S.vel[3 * i + 1] * h; S.pos[3 * i + 2] += S.vel[3 * i + 2] * h;
+    if ((S.pos[3 * i + 1] < POOL.wy && S.vel[3 * i + 1] < 0) || S.life[i] <= 0) { S.life[i] = 0; S.pos[3 * i + 1] = -50; } }
+  if (any || S.was) S.P.geometry.attributes.position.needsUpdate = true; S.was = any;
+  const R = POOL.rings;
+  R.d.forEach((d, k) => { if (d.t > 2.2) return; d.t += h; const s = (0.25 + d.t * 0.9) * d.s, f = Math.max(0, 1 - d.t / 2.2);
+    _fm.compose(_fv.set(d.x, POOL.wy + 0.004, d.z), _fq2.identity(), _fs.set(s * (0.3 + f), 1, s * (0.3 + f))); R.I.setMatrixAt(k, _fm); });
+  R.I.instanceMatrix.needsUpdate = true; R.I.material.opacity = 0.5;
+  stepRace(dt);
+}
+// ---- routes round the deck: she walks round the pool, never across it
+function deckPath(ax, az, bx, bz) {
+  const R = [POOL.X0 - 0.65, POOL.X1 + 0.65, POOL.Z0 - 0.55, POOL.Z1 + 0.95], O = [[POOL.X0 - 0.32, POOL.X1 + 0.32, POOL.Z0 - 0.32, POOL.Z1 + 0.32], [-2.15, 0.95, POOL.Z1, POOL.Z1 + 0.65], [1.4, 2.2, -7.6, -5.9]];
+  const hits = (x0, z0, x1, z1) => { for (let k = 0; k <= 24; k++) { const f = k / 24, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f; for (const o of O) if (x > o[0] && x < o[1] && z > o[2] && z < o[3]) return true; } return false; };
+  if (!hits(ax, az, bx, bz)) return [[bx, bz]];
+  const C = [[R[0], R[2]], [R[1], R[2]], [R[1], R[3]], [R[0], R[3]]], d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let best = null, bl = 1e9;
+  for (const c of C) if (!hits(ax, az, c[0], c[1]) && !hits(c[0], c[1], bx, bz)) { const l = d([ax, az], c) + d(c, [bx, bz]); if (l < bl) { bl = l; best = [c]; } }
+  if (!best) for (const c of C) for (const e of C) if (c !== e && !hits(ax, az, c[0], c[1]) && !hits(c[0], c[1], e[0], e[1]) && !hits(e[0], e[1], bx, bz)) { const l = d([ax, az], c) + d(c, e) + d(e, [bx, bz]); if (l < bl) { bl = l; best = [c, e]; } }
+  return [...(best || []), [bx, bz]].map(p => p);
+}
+// walk steps to a spot on the deck, planned from wherever she will be when they start
+const walkTo = (x, z) => ({fn: () => { ACT.q.unshift(...deckPath(ROOT.x, ROOT.z, x, z).map(p => ({walk: p}))); }});
+const LANE4 = 1.8, LADDER_IN = () => [POOL.X1 - 0.42, POOL.ladder[1]];
+// getting out of whatever she's in, back to standing on the deck (or still in the water when the next thing is in it)
+function poolLeave(water) {
+  const q = [], from = ACT.from;
+  if (ACT.at === 'water' && !water) q.push({swim: LADDER_IN(), m: 'swimbreast', v: 0.75}, {face: Math.PI / 2}, {move: [POOL.X1 + 0.48, POOL.ladder[1]], t: 3.6, motion: 'ladderout', fy: 0, at: null, ease: k => kf(k, [[0, 0], [0.55, 0.08], [0.85, 0.7], [1, 1]])}, {play: 'idle', t: 0.2});
+  if (ACT.at === 'lounger') q.push({play: 'still', t: 0.3}, {move: from, t: 1.4, motion: 'idle', fy: 0, at: null});
+  if (ACT.at === 'seat') q.push({move: from, t: 1.0, motion: 'idle', seat: 0, at: null});
+  if (ACT.at === 'edge' && !water) q.push({move: from, t: 1.1, motion: 'idle', at: null});
+  if (ACT.at === 'block') q.push({move: [ROOT.x, POOL.Z1 + 0.95], t: 0.9, motion: 'walk', fy: 0, at: null});
+  if (ACT.at === 'board') q.push({walk: [POOL.boardTip[0], -6.55]}, {face: Math.PI}, {move: [POOL.boardTip[0], -7.75], t: 1.2, motion: 'walk', fy: 0, at: null});
+  if (['deck'].includes(ACT.at)) ACT.at = null;
+  return q;
+}
+// into the water: sit down on the edge and slide in (from the edge, just slide in)
+function enterWater(z = 2.0) {
+  if (ACT.at === 'water') return [];
+  const x = POOL.X1, inS = [{move: [x - 0.45, ACT.at === 'edge' ? ROOT.z : z], t: 1.3, motion: 'tread', fy: POOL.wy, at: 'water'}];
+  if (ACT.at === 'edge') return inS;
+  return [walkTo(x + 0.45, z), {face: -Math.PI / 2}, {fn: () => { ACT.from = [x + 0.45, z]; }}, {move: [x + 0.12, z], t: 1.0, motion: 'pooledge', at: 'edge'}, {play: 'pooledge', t: 0.8}, ...inS];
+}
+// a jump or dive from the edge of lane 4 at the near end, out toward the deep
+function edgeJump(m, dist, T, ease) {
+  const x = LANE4, z0 = POOL.Z1 + 0.14;
+  return [walkTo(x, POOL.Z1 + 0.75), {face: Math.PI}, {move: [x, z0], t: 0.6, motion: 'idle'}, {play: 'idle', t: 0.25},
+    {move: [x, z0 - dist], t: T, motion: m, ease, at: 'air'}, {fn: () => { ACT.fy = POOL.wy; ACT.at = 'water'; }}];
+}
+const DIVE_E = k => kf(k * 3.3, [[0, 0], [0.8, 0], [0.9, 0.12], [1.5, 1.7], [1.9, 2.3], [2.4, 2.75], [3.3, 3.1]]) / 3.1;
+const JUMP_E = T => k => kf(k * T, [[0, 0], [0.5, 0], [0.7, 0.25], [1.15, 0.85], [1.5, 1], [T, 1]]);
+function poolGo(name) {
+  if (!POOL.on || !SK) return;
+  if (world) exitPhysics();
+  if (POOL.race && name !== 'race') POOL.race = null;
+  const W_ = new Set(['freestyle', 'breast', 'back', 'tread', 'float', 'splash', 'wallhang', 'climbout', 'getin']);
+  const water = W_.has(name), q = poolLeave(water);
+  const laps = (m, v, n = 2) => { const r = [{swim: [LANE4, POOL.Z1 - 0.7], m, v}]; for (let k = 0; k < n; k++) r.push({swim: [LANE4, POOL.Z0 + 0.7], m, v}, {swim: [LANE4, POOL.Z1 - 0.7], m, v}); return [...r, {play: 'tread'}]; };
+  const L = POOL.loungers[1], lz = L.z, side = [L.x + 0.1, lz + 0.74];
+  const P = {
+    getin: [...enterWater(), {play: 'tread'}],
+    freestyle: [...enterWater(), ...laps('swimfree', 1.1)],
+    breast: [...enterWater(), ...laps('swimbreast', 0.8)],
+    back: [...enterWater(), ...laps('swimback', 0.9)],
+    tread: [...enterWater(), {play: 'tread'}],
+    float: [...enterWater(), {play: 'floatback'}],
+    splash: [...enterWater(), {play: 'splashplay'}],
+    wallhang: [...enterWater(), {swim: [POOL.X1 - 0.36, 1.2], m: 'swimbreast', v: 0.7}, {face: Math.PI / 2}, {play: 'wallhang'}],
+    climbout: ACT.at === 'water' ? [] : [{fn: () => showHint('She is not in the pool', 1500)}],
+    dive: [...edgeJump('dive', 3.1, 3.3, DIVE_E), {swim: [LANE4, -1.4], m: 'swimfree', v: 1.0}, {play: 'tread'}],
+    cannonball: [...edgeJump('cannonball', 1.0, 3.0, JUMP_E(3.0)), {play: 'tread'}],
+    pencil: [...edgeJump('pencil', 0.8, 3.0, JUMP_E(3.0)), {play: 'tread'}],
+    board: [walkTo(POOL.X1 + 0.65, -7.75), {walk: [POOL.boardTip[0], -7.75]}, {face: 0}, {move: [POOL.boardTip[0], -6.55], t: 1.4, motion: 'walk', fy: 0.5, at: 'board'}, {walk: POOL.boardTip}, {face: 0}, {play: 'idle', t: 0.6},
+      {move: [POOL.boardTip[0], POOL.boardTip[1] + 3.4], t: 3.8, motion: 'boarddive', at: 'air', ease: k => kf(k * 3.8, [[0, 0], [1.0, 0], [1.45, 0.5], [2.05, 1.3], [3.0, 2.6], [3.8, 3.4]]) / 3.4},
+      {fn: () => { ACT.fy = POOL.wy; ACT.at = 'water'; }}, {swim: [LANE4, 0.6], m: 'swimbreast', v: 0.8}, {play: 'tread'}],
+    sunback: [walkTo(side[0], side[1]), {face: -Math.PI / 2}, {fn: () => { ACT.from = side.slice(); }}, {move: [L.hinge - 0.12, lz], t: 1.6, motion: 'sunback', fy: 0.36, at: 'lounger'}, {play: 'sunback'}],
+    sunfront: [walkTo(side[0], side[1]), {face: Math.PI / 2}, {fn: () => { ACT.from = side.slice(); }}, {move: [L.hinge - 0.1, lz], t: 1.6, motion: 'sunfront', fy: 0.36, at: 'lounger'}, {play: 'sunfront'}],
+    sip: [walkTo(L.x - 0.35, lz + 0.8), {face: 0}, {fn: () => { ACT.from = [L.x - 0.35, lz + 0.8]; }}, {move: [L.x - 0.35, lz + 0.12], t: 1.1, motion: 'sit', seat: 1, seatY: 0.36, at: 'seat'}, {play: 'boothsip'}],
+    edge: [walkTo(POOL.X1 + 0.45, 1.2), {face: -Math.PI / 2}, {fn: () => { ACT.from = [POOL.X1 + 0.45, 1.2]; }}, {move: [POOL.X1 + 0.12, 1.2], t: 1.1, motion: 'pooledge', at: 'edge'}, {play: 'pooledge'}],
+    sunscreen: [walkTo(POOL.X1 + 0.5, 0.35), {face: 0}, {play: 'lotion'}],
+    selfie: [walkTo(0.2, 4.9), {face: 0}, {play: 'selfie'}],
+    beachball: [walkTo(-1.2, 5.1), {face: 0}, {play: 'beachball'}],
+    race: raceSteps(),
+    centre: [walkTo(1.0, 4.6), {face: 0}, {play: 'idle', t: 0.1}]}[name];
+  if (name === 'climbout' && ACT.at === 'water') { ACT.q = q.concat(poolLeave(false)); ACT.cur = null; return; }
+  if (!P) return;
+  ACT.q = q.concat(P); ACT.cur = null; AUTOW.on = false;
+}
+// ---- the race: two lengths, against the women swimming laps, from the blocks
+function raceSteps() {
+  const lx = -0.6, bz = POOL.Z1 + 0.3, V = 1.4;
+  return [walkTo(lx, POOL.Z1 + 0.95), {face: Math.PI}, {move: [lx, bz], t: 0.9, motion: 'walk', fy: 0.38, at: 'block'}, {play: 'idle', t: 0.3},
+    {fn: () => { POOL.race = {st: 'call', t0: time, fin: [], me: null}; showHint('Swimmers to the start…', 1800); }},
+    {until: () => !POOL.race || POOL.race.st !== 'call' || PCREW.list.filter(C => C.role.k === 'swim').every(C => C.rs === 'wait') || time - POOL.race.t0 > 14},
+    {fn: () => { if (!POOL.race) return; POOL.race.st = 'marks'; POOL.race.go = time + 2.2; showHint('Take your marks…', 1800); SFX.beep?.(660, 0.15); }},
+    {wait: 2.2}, {fn: () => { if (POOL.race) { POOL.race.st = 'go'; POOL.race.go = time; } showHint('GO!', 900); SFX.beep?.(990, 0.35); }},
+    {move: [lx, bz - 3.1], t: 3.3, motion: 'dive', ease: DIVE_E, at: 'air'}, {fn: () => { ACT.fy = POOL.wy; ACT.at = 'water'; }},
+    {swim: [lx, POOL.Z0 + 0.55], m: 'swimfree', v: V}, {swim: [lx, POOL.Z1 - 0.5], m: 'swimfree', v: V},
+    {fn: () => raceFinish('me')}, {fn: () => { const r = POOL.race; ACT.q.unshift({play: r && r.fin[0] === 'me' ? 'racewin' : 'tread', t: 5}, {play: 'tread'}); }}];
+}
+function raceFinish(who) {
+  const r = POOL.race; if (!r || r.fin.includes(who)) return; r.fin.push(who);
+  if (who === 'me') { const p = r.fin.length, n = 1 + PCREW.list.filter(C => C.role.k === 'swim').length; r.me = p;
+    showHint(p === 1 ? 'She won the race!' : `She came ${['', 'first', 'second', 'third', 'fourth'][p]} of ${n}`, 3000); if (p === 1) SFX.revive?.(); }
+}
+function stepRace(dt) {
+  const r = POOL.race; if (!r) return;
+  if (r.st === 'go' && r.fin.length > PCREW.list.filter(C => C.role.k === 'swim').length && time - r.go > 4) { r.st = 'done'; r.end = time; }
+  if (r.st === 'done' && time - r.end > 6) { POOL.race = null; for (const C of PCREW.list) if (C.role.k === 'swim') C.rs = null; }
+}
+// ---- swimming with the keys: in the water W swims forward (breaststroke, crawl with Shift), A and D turn,
+// letting go treads water; Space splashes; E swims over to the ladder and climbs out
+let kSwim = false;
+function swimKeys(dt, f, t) {
+  const u = SK.pelvis.u;
+  if (f || t) { ACT.q = []; ACT.cur = null; AUTOW.on = false; }
+  if (t) ACT.yaw += t * 1.3 * dt;
+  const want = f > 0 ? (KEYS.shift ? 1.2 : 0.8) * u : 0;
+  kSpd += Math.max(-1.5 * u * dt, Math.min(1.2 * u * dt, want - kSpd)); if (kSpd < 0) kSpd = 0;
+  if (kSpd > 0.02 * u) { const m = 0.42; ROOT.x = Math.max(POOL.X0 + m, Math.min(POOL.X1 - m, ROOT.x + Math.sin(ACT.yaw) * kSpd * dt)); ROOT.z = Math.max(POOL.Z0 + m, Math.min(POOL.Z1 - m, ROOT.z + Math.cos(ACT.yaw) * kSpd * dt));
+    actMotion(KEYS.shift ? 'swimfree' : 'swimbreast'); kSwim = true; }
+  else if (kSwim) { kSwim = false; kSpd = 0; actMotion('tread'); }
+  else if (t && !ACT.cur && !['tread', 'floatback', 'splashplay'].includes(G.motion)) actMotion('tread');
+}
+function initPool() {
+  $('pooltog')?.addEventListener('change', e => setPool(e.target.checked));
+  $('poolacts')?.addEventListener('click', e => { const b = e.target.closest('[data-pool]'); if (b) poolGo(b.dataset.pool); });
+  $('poolcrew')?.addEventListener('change', e => { PCREW.on = e.target.checked; localStorage.setItem('bc_pcrew', PCREW.on ? '1' : '0'); if (PCREW.on && !PCREW.list.length) PCREW.tried = false; });
+  $('poolcrewnew')?.addEventListener('click', () => { if (!POOL.on) return; PCREW.on = true; if ($('poolcrew')) $('poolcrew').checked = true; localStorage.setItem('bc_pcrew', '1'); buildPoolCrew(); });
+  if ($('poolcrew')) $('poolcrew').checked = PCREW.on;
+  for (const id of ['washtog', 'bedtog', 'clubtog']) $(id)?.addEventListener('change', e => { if (e.target.checked && POOL.on) setPool(false); });
+  if (localStorage.getItem('bc_pool') === '1' && !['bc_wash', 'bc_bed', 'bc_club'].some(k => localStorage.getItem(k) === '1')) setPool(true);
+}
+
+// ---- the other women at the pool: one sunbathing, one sitting on the edge with her feet in, two swimming laps
+// (and racing her when she asks). Built the same way as the dancers, in swimwear, curvy and hourglass figures.
+const PCREW = {list: [], busy: false, on: localStorage.getItem('bc_pcrew') !== '0', tried: false};
+const PCREW_BODY = ['Curvy', 'Hourglass', 'Ideal', 'Curvy'];
+function poolRoles() {
+  const L = POOL.loungers, A = [
+    {k: 'lounge', m: 'sunback', x: L[3].hinge + 0.12, z: L[3].z, yaw: Math.PI / 2, b: 0.36},
+    {k: 'swim', lane: -1.8, m: 'swimbreast', v: 0.72},
+    {k: 'edge', m: 'pooledge', x: POOL.X0 - 0.12, z: -2.6, yaw: Math.PI / 2, b: 0},
+    {k: 'swim', lane: 0.6, m: 'swimfree', v: 1.0}];
+  return PERF.on ? A.slice(0, 2) : A;
+}
+async function buildPoolCrew() {
+  if (CREW.busy || PCREW.busy || !bodyMesh || !POOL.built) return;
+  PCREW.busy = true; PCREW.tried = true;
+  for (const C of PCREW.list) { C.g.parent?.remove(C.g); for (const m of C.mats) m.dispose(); for (const g of C.geos) g.dispose(); } PCREW.list = [];
+  const roles = poolRoles(), looks = await crewLooks(roles.length, [...PCREW_BODY].sort(() => Math.random() - 0.5), () => { S.p.base = choose(['bikini', 'swim', 'sport', 'bikini']); S.p.top = 'none'; S.p.bottom = 'none'; }, 'The others are coming to the pool…');
+  looks.forEach((C, i) => {
+    const R = roles[i]; C.role = R; C.m = R.m; C.t0 = time - Math.random() * 20; C.prev = null;
+    if (R.k === 'swim') { C.x = R.lane; C.z = POOL.Z0 + 1 + Math.random() * (POOL.Z1 - POOL.Z0 - 2); C.dir = Math.random() < 0.5 ? 1 : -1; C.yaw = C.dir > 0 ? 0 : Math.PI; C.v = R.v * (0.92 + Math.random() * 0.16); C.turn = 0; if (C.U?.uWet) C.U.uWet.value = 1; }
+    else { C.x = R.x; C.z = R.z; C.yaw = R.yaw; }
+    POOL.grp.add(C.g); PCREW.list.push(C);
+  });
+  PCREW.busy = false;
+}
+const _pq = new THREE.Quaternion();
+function stepPoolCrew(dt) {
+  if (POOL.on && PCREW.on && !PCREW.list.length && !PCREW.busy && !CREW.busy && !PCREW.tried && bodyMesh && !first && strands.length && performance.now() > (PCREW.at ??= performance.now() + 2500) && !ACT.cur && !ACT.q.length && !ACT.at) buildPoolCrew();
+  for (const C of PCREW.list) C.g.visible = POOL.on && PCREW.on;
+  if (!POOL.on || !PCREW.on) return;
+  const r = POOL.race;
+  for (const C of PCREW.list) {
+    const u = C.u;
+    if (C.role.k === 'swim') {
+      // laps up and down the lane, turning at each wall; called to the start for a race, then racing
+      let v = C.v, want = C.role.m, goal = C.dir > 0 ? POOL.Z1 - 0.75 : POOL.Z0 + 0.75;
+      if (r && (r.st === 'call' || r.st === 'marks') && C.rs !== 'wait') { C.rs = 'go2'; if (C.dir < 0) { C.dir = 1; C.turn = 1; } goal = POOL.Z1 - 0.6; if (C.z > goal - 0.05 && !C.turn) { C.rs = 'wait'; C.turn = C.dir > 0 ? 1 : 0; C.dir = -1; } }
+      if (C.rs === 'wait') { want = 'tread'; v = 0; if (r && r.st === 'go' && time - r.go > 0.35 + Math.random() * 0.1) { C.rs = 'race'; C.v = 1.02 + Math.random() * 0.23; C.leg = 0; C.t0 = time; } }
+      if (C.rs === 'race') { want = 'swimfree'; v = C.v * 1.1; goal = C.dir > 0 ? POOL.Z1 - 0.5 : POOL.Z0 + 0.55;
+        if (C.leg === 1 && C.dir > 0 && C.z >= goal - 0.02) { raceFinish(C); C.rs = 'fin'; } }
+      if (C.rs === 'fin') { want = 'tread'; v = 0; if (!r) C.rs = null; }
+      if (want !== C.m) { C.prev = {m: C.m, t0: C.t0}; C.m = want; C.t0 = time; }
+      if (C.turn > 0) { C.turn = Math.max(0, C.turn - dt / 1.2); v *= 0.25; }
+      else if (v > 0 && (C.dir > 0 ? C.z >= goal : C.z <= goal)) { C.dir = -C.dir; C.turn = 1; if (C.rs === 'race') C.leg = (C.leg || 0) + 1; }
+      C.z += C.dir * v * dt; C.z = Math.max(POOL.Z0 + 0.5, Math.min(POOL.Z1 - 0.45, C.z));
+      const want_y = C.dir > 0 ? 0 : Math.PI; C.yaw += wrapA(want_y - C.yaw) * Math.min(1, dt * (C.turn > 0 ? 2.6 : 4));
+      C.b = POOL.wy;
+    } else C.b = C.role.b;
+    const p = crewSample(C.m, C.t0, C); if (!p) continue;
+    const bl = C.prev ? s3(Math.min(1, (time - C.t0) / 0.8)) : 1, q = bl < 1 ? crewSample(C.prev.m, C.prev.t0, C) : null; if (bl >= 1) C.prev = null;
+    crewFK(C, p, q, bl);
+    // where she sits: hips held in the water (or on the edge) for a move that says so, otherwise resting on the lounger
+    const P = C.P;
+    if (p.sw !== undefined) { const sw = q && q.sw !== undefined ? q.sw + (p.sw - q.sw) * bl : p.sw, d = sw * u - P.pelvis.y; for (const n of A.BONES) P[n].y += d; }
+    else { let low = Infinity; for (const n of A.MAIN_BONES) low = Math.min(low, P[n].y - (n.startsWith('foot') ? 0.065 : n === 'head' ? 0.1 : 0.05) * u); for (const n of A.BONES) P[n].y -= low; }
+    C.g.position.set(C.x, C.b, C.z); C.g.rotation.set(0, C.yaw, 0);
+    for (const n of A.BONES) { const b = C.bones[n]; b.position.copy(P[n]); b.quaternion.copy(C.D[n]).multiply(C.RQ[n]); }
+    crewHair(C);
+  }
+}
+
 // ---------------- each frame, and setup ----------------
 function stepStudio(dt) {
   stepBed(dt);
   stepClub(dt);
   stepCrew(dt);
+  stepPoolCrew(dt);
   stepPole(dt);
   stepKeys(dt);
   if (!WASH.on && (ACT.cur || ACT.q.length)) stepAct(dt);
@@ -7218,11 +7922,12 @@ function stepStudio(dt) {
   stepProps();
   stepToys(dt);
   stepWash(dt);
+  stepPool(dt);
   const ey = MR?.eye?.L; if (ey) U.uEye.value.set(Math.abs(ey.c[0]), ey.c[1], ey.c[2], ey.r);
 }
 function initStudio() {
   for (const k in {...MKD, ...SKD}) if (S.p[k] === undefined) S.p[k] = {...MKD, ...SKD}[k];
-  buildPoseTab(); buildStyleTab(); buildCastTab(); initWash(); initBed(); initClub(); initCrew(); initPOV();
+  buildPoseTab(); buildStyleTab(); buildCastTab(); initWash(); initBed(); initClub(); initCrew(); initPool(); initPOV();
   STU.ready = true;
 }
 
