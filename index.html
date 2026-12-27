@@ -129,7 +129,7 @@ body.fsmode{overflow:hidden}
 .libbtns{display:flex;flex-wrap:wrap;gap:4px}.libbtns .chip{font-size:12px;padding:4px 8px}.chip.warn{background:#c0392b;color:#fff;border-color:#c0392b}
 label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}label.sel select{flex:1;min-width:0}
 .libgrid>.note{grid-column:1/-1}
-.acts{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}.acts[hidden]{display:none}.acts .pill{flex:1 1 45%}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}.acts[hidden]{display:none}.acts .pill{flex:1 1 45%}.acth{flex:1 1 100%;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);margin-top:4px}
 #keys{position:absolute;left:116px;top:12px;max-width:340px;background:rgba(0,0,0,.66);color:#fff;font:500 12px/1.5 system-ui,sans-serif;padding:10px 12px;border-radius:10px;z-index:3;pointer-events:none}#keys[hidden]{display:none}
 #viewbar .pill.on{background:var(--accent,#6b7cff);color:#fff}
 </style>
@@ -151,6 +151,7 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <div class="seg" id="motcat" role="group" aria-label="Motion set">
           <button data-cat="every" aria-pressed="true" class="on">Everyday</button>
           <button data-cat="pose" aria-pressed="false">Poses</button>
+          <button data-cat="self" aria-pressed="false">Self-care</button>
           <button data-cat="power" aria-pressed="false">Powers</button>
           <button data-cat="trans" aria-pressed="false">Transform</button>
         </div>
@@ -164,6 +165,14 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
           <button data-mot="floorsit" data-cat="every" aria-pressed="false">Sit</button>
           <button data-mot="lie" data-cat="every" aria-pressed="false">Lie down</button>
           <button data-mot="roll" data-cat="every" aria-pressed="false">Roll over</button>
+          <button data-mot="scrub" data-cat="self" aria-pressed="false" hidden>Scrub</button>
+          <button data-mot="shave" data-cat="self" aria-pressed="false" hidden>Shave legs</button>
+          <button data-mot="fixhair" data-cat="self" aria-pressed="false" hidden>Fix hair</button>
+          <button data-mot="itch" data-cat="self" aria-pressed="false" hidden>Scratch an itch</button>
+          <button data-mot="blowkiss" data-cat="self" aria-pressed="false" hidden>Blow a kiss</button>
+          <button data-mot="adjust" data-cat="self" aria-pressed="false" hidden>Adjust straps</button>
+          <button data-mot="fitcheck" data-cat="self" aria-pressed="false" hidden>Fit check</button>
+          <button data-mot="mirror" data-cat="self" aria-pressed="false" hidden>Look herself over</button>
           <button data-mot="pose" data-cat="pose" aria-pressed="false" hidden>Model poses</button>
           <button data-mot="sway" data-cat="pose" aria-pressed="false" hidden>Hip sway</button>
           <button data-mot="hula" data-cat="pose" aria-pressed="false" hidden>Hip circles</button>
@@ -245,10 +254,17 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <label class="ctl" title="A tiled washroom round her: bathtub, walk-in shower and vanity"><input type="checkbox" id="washtog"> Washroom</label>
       <label class="ctl washonly" hidden><input type="checkbox" id="raintog"> Shower running</label>
       <div class="washonly acts" id="washacts" hidden>
-        <button class="pill" data-act="shower">Take a shower</button><button class="pill" data-act="bath">Take a bath</button>
+        <span class="acth">Shower</span>
+        <button class="pill" data-act="shower" data-how="shower">Rinse hair</button><button class="pill" data-act="shower" data-how="showerface">Face the water</button>
+        <button class="pill" data-act="shower" data-how="showerback">Back to the water</button><button class="pill" data-act="shower" data-how="scrub">Scrub with sponge</button>
+        <span class="acth">Bath</span>
+        <button class="pill" data-act="bath" data-how="bathe">Relax</button><button class="pill" data-act="bath" data-how="bathsoak">Soak low</button>
+        <button class="pill" data-act="bath" data-how="bathpour">Pour water</button><button class="pill" data-act="bath" data-how="bathleg">Leg up</button>
+        <span class="acth">Around the room</span>
         <button class="pill" data-act="sink">Wash face</button><button class="pill" data-act="mirror">Mirror</button>
-        <button class="pill" data-act="towel">Dry off</button><button class="pill" data-act="edge">Sit on bath edge</button>
-        <button class="pill" data-act="centre">Back to centre</button>
+        <button class="pill" data-act="mirror" data-how="fitcheck">Fit check in mirror</button><button class="pill" data-act="mirror" data-how="fixhair">Fix hair in mirror</button>
+        <button class="pill" data-act="shave">Shave legs</button><button class="pill" data-act="towel">Dry off</button>
+        <button class="pill" data-act="edge">Sit on bath edge</button><button class="pill" data-act="centre">Back to centre</button>
       </div>
       <label class="ctl" title="She hovers in the air, so her feet never need to meet the floor"><input type="checkbox" id="floattog"> Float in air</label>
       <label class="ctl" title="Lighter hair, shadows and resolution for phones and slower devices"><input type="checkbox" id="perftog"> Performance mode</label>
