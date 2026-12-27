@@ -1352,8 +1352,12 @@ const MOTIONS = {
       ph -= Math.floor(ph);
       const g = (c, w) => { let d = ph - c; d -= Math.round(d); return Math.exp(-d * d / (2 * w * w)); };
       let z;
+      // the swing ends a little early, the foot already travelling back at ground speed as it comes down, so it
+      // touches the floor at rest instead of being caught still moving
+      const E = 0.045, S1 = 1 - E;
       if (ph < TS) z = A + m * ph;
-      else { const s = (ph - TS) / (1 - TS), s2 = s * s, s3_ = s2 * s; z = -A * (2 * s3_ - 3 * s2 + 1) + A * (-2 * s3_ + 3 * s2) + (1 - TS) * m * (s3_ - 2 * s2 + s + s3_ - s2); }
+      else if (ph > S1) z = A + m * (ph - 1);
+      else { const D = S1 - TS, s = (ph - TS) / D, s2 = s * s, s3_ = s2 * s; z = -A * (2 * s3_ - 3 * s2 + 1) + (A - m * E) * (-2 * s3_ + 3 * s2) + D * m * (s3_ - 2 * s2 + s + s3_ - s2); }
       const knee = 0.2 + 0.42 * big * g(0.14, 0.07) + (0.9 + 0.8 * big) * g(0.62, 0.12) + 0.6 * big * g(0.86, 0.05); // and the last, the leading foot coming down onto the floor from above
       let a = Math.asin(Math.max(-0.95, Math.min(0.95, z))) + knee / 2;
       for (let k = 0; k < 4; k++) { const f = 0.5 * (Math.sin(a) + Math.sin(a - knee)) - z, fp = 0.5 * (Math.cos(a) + Math.cos(a - knee)); a -= f / fp; }
@@ -2943,13 +2947,12 @@ function plantFeet(dt, air, yaw = 0) {
   let both = on.length === 2 ? 1 - s3(((hi - lo) - 0.025 * u) / (0.045 * u)) : 0;
   if (both > 0) { const up = h[on[0]] > h[on[1]] ? on[0] : on[1]; both *= 1 - s3(((PLANT[up].fv ?? 0) - 0.3 * u) / (0.5 * u)); }
   let shift = lo + both * (hi - lo) - air * u;
-  // between footfalls in a run both feet are off the floor: she carries on at the height she left it (the run's arc
-  // on top), rather than dropping onto the foot still swinging through; only a foot that would go through the
-  // floor holds her up
-  { const g = LOCO.stg, lw = (W.walk ?? 0) + (W.run ?? 0);
-    const fly = g && lw > 0.3 && on.length === 2 && ACT.seatK < 0.05 && g[0] < 0.5 && g[1] < 0.5;
-    if (fly && PLANT.sh0 !== undefined) { PLANT.ft = (PLANT.ft ?? 0) + dt; shift = Math.min(PLANT.sh0 + 4.9 * G.grav * PLANT.ft * PLANT.ft * u, lo); }
-    else { PLANT.sh0 = shift; PLANT.ft = 0; } }
+  // in a run she can't come down faster than she falls: between footfalls (both feet off the floor) and on landing
+  // the body drops under gravity rather than snapping onto whichever foot is lowest
+  { const g = LOCO.stg, running = g && (W.run ?? 0) > 0.2 && on.length === 2 && ACT.seatK < 0.05;
+    if (running && PLANT.shP !== undefined && shift > PLANT.shP) { PLANT.vf = (PLANT.vf ?? 0) + 9.8 * G.grav * dt * u; shift = Math.min(shift, PLANT.shP + PLANT.vf * dt); }
+    else PLANT.vf = 0;
+    PLANT.shP = shift; }
   const seat = ACT.seatK > 0.001 ? ACT.seatK : 0;
   if (seat) shift += ((TGT.pelvis.p.y - 0.12 * u - ACT.seatY) - shift) * seat;
   for (const n of A.MAIN_BONES) TGT[n].p.y -= shift;
@@ -3118,21 +3121,28 @@ function computePose(dt) {
     LOCO.vg = (LOCO.vg ?? 0) + (LOCO.v - (LOCO.vg ?? 0)) * Math.min(1, dt * 3);
     // while the walk is still blending in it only moves the feet part of the way, so its stride is worked out for the
     // speed it alone would need: blended, the standing foot then travels back at exactly her speed and never skates
-    const L = LOCO.L || 0.76 * u, vv = LOCO.vg / u, gw = Math.min(LOCO.v / Math.max(0.55, W.walk ?? 0), 2.4 * u);
+    const L = LOCO.L || 0.76 * u, vv = LOCO.vg / u, Wl = Math.max(0.55, (W.walk ?? 0) + (W.run ?? 0)), gw = Math.min(LOCO.v / Wl, 2.4 * u);
     let rate = LOCO.turn ? 0.8 : 1, A = LOCO.turn ? 0.1 : 0.06;
     if (gw / u > 0.05) { rate = Math.max(0.5, Math.min(1.4, 0.55 + 0.5 * vv)); A = 0.3 * gw / (rate * L); if (A > 0.46) { A = 0.46; rate = 0.3 * gw / (A * L); } if (A < 0.06) { A = 0.06; rate = 0.3 * gw / (A * L); } }
     // a walk from standing starts with one foot under her and the other stepping off (not mid-stride, which would
     // drag a foot along the floor); a run taken up from the walk carries on with the same foot forward
-    if (want === 'walk' && !LOCO.wOn) { LOCO.wOn = true; if ((W.walk ?? 0) < 0.2) LOCO.ph.walk = Math.floor(LOCO.ph.walk) + 0.3; }
+    // the walk and the run share one stride clock: each foot's time on the floor in one maps onto its time on the
+    // floor in the other, so blending between them (speeding up, or slowing from a run to a stop) never has one gait
+    // standing on a foot the other is swinging
+    const fr_ = x => x - Math.floor(x), w2r = f => f < 0.6 ? f / 0.6 * 0.36 : 0.36 + (f - 0.6) / 0.4 * 0.64, r2w = f => f < 0.36 ? f / 0.36 * 0.6 : 0.6 + (f - 0.36) / 0.64 * 0.4;
+    if (want === 'walk' && !LOCO.wOn) { LOCO.wOn = true; if ((W.walk ?? 0) < 0.2) LOCO.ph.walk = Math.floor(LOCO.ph.walk) + ((W.run ?? 0) > 0.1 ? r2w(fr_(LOCO.ph.run)) : 0.3); }
     if (want !== 'walk' && (W.walk ?? 0) < 0.02) LOCO.wOn = false;
-    if (want === 'run' && !LOCO.rOn) { LOCO.rOn = true; if ((W.run ?? 0) < 0.2) { const f = LOCO.ph.walk - Math.floor(LOCO.ph.walk); LOCO.ph.run = Math.floor(LOCO.ph.run) + ((W.walk ?? 0) > 0.3 ? (f < 0.6 ? f / 0.6 * 0.36 : 0.36 + (f - 0.6) / 0.4 * 0.64) : 0.18); } }
+    if (want === 'run' && !LOCO.rOn) { LOCO.rOn = true; if ((W.run ?? 0) < 0.2) LOCO.ph.run = Math.floor(LOCO.ph.run) + ((W.walk ?? 0) > 0.1 ? w2r(fr_(LOCO.ph.walk)) : 0.18); }
     if (want !== 'run' && (W.run ?? 0) < 0.02) LOCO.rOn = false;
     LOCO.A = A; LOCO.ph.walk += dt * rate;
     // running: about 165 steps a minute, a little quicker the faster she goes; the stride matches the speed exactly
     let rr = 1.25, Ar = 0.2;
-    const gr = Math.min(LOCO.v / Math.max(0.55, W.run ?? 0), 6 * u);
+    const gr = Math.min(LOCO.v / Wl, 6 * u);
     if (gr / u > 0.3) { rr = Math.max(1.2, Math.min(1.6, 1.2 + 0.08 * vv)); Ar = 0.18 * gr / (rr * L); if (Ar > 0.55) { Ar = 0.55; rr = 0.18 * gr / (Ar * L); } }
     LOCO.Ar = Ar; LOCO.rr = rr; LOCO.ph.run += dt * rr;
+    // while one gait fades out it follows the clock of the one taking over
+    if (want === 'walk' && (W.run ?? 0) > 0.01) LOCO.ph.run = Math.floor(LOCO.ph.run) + w2r(fr_(LOCO.ph.walk));
+    if (want === 'run' && (W.walk ?? 0) > 0.01) LOCO.ph.walk = Math.floor(LOCO.ph.walk) + r2w(fr_(LOCO.ph.run));
   }
   let br = 0, air = 0, rootYaw = 0, gnd = null, gndW = 0, tilt = 0, roll = 0, flrW = 0, lau = 0, pou = 0, ywn = 0, gpL = 0, gpR = 0, stL = 0, stR = 0, stW = 0, wSum = 0;
   for (const m in MOTIONS) {
@@ -6238,7 +6248,7 @@ function stepKeys(dt) {
   }
   if (t) ACT.yaw += t * (run ? 1.5 : Math.abs(kSpd) > 0.2 * u ? 1.6 : 2.4) * dt;
   const want = fw > 0 ? (run ? 3.0 : 1.0) * u * fw : fw < 0 ? -0.6 * u : 0;
-  kSpd += Math.max(-4 * u * dt, Math.min((run ? 3.5 : 2.5) * u * dt, want - kSpd));
+  kSpd += Math.max(-(kSpd > 1.2 * u ? 3 : 4) * u * dt, Math.min((run ? 3.5 : 2.5) * u * dt, want - kSpd));
   if (Math.abs(kSpd) > 0.01 * u) {
     const nx = ROOT.x + Math.sin(ACT.yaw) * kSpd * dt, nz = ROOT.z + Math.cos(ACT.yaw) * kSpd * dt; [ROOT.x, ROOT.z] = keyMove(nx, nz, 0.28 * u);
     if (!jumping) actMotion(Math.abs(kSpd) > 1.9 * u ? 'run' : 'walk'); kWalking = true;
