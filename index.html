@@ -265,6 +265,16 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <h2>Scene</h2>
       <div class="stack">
       <label class="ctl" title="A tiled washroom round her: bathtub, walk-in shower and vanity"><input type="checkbox" id="washtog"> Washroom</label>
+      <label class="ctl" title="A bedroom round her: bed, sofa, carpet, full-length mirror and a window"><input type="checkbox" id="bedtog"> Bedroom</label>
+      <div class="bedonly acts" id="bedacts" hidden>
+        <span class="acth">Bed</span>
+        <button class="pill" data-bed="lie">Lie on the bed</button><button class="pill" data-bed="wake">Wake up in bed</button>
+        <button class="pill" data-bed="phone">Phone on the bed</button><button class="pill" data-bed="edge">Sit on the bed</button>
+        <span class="acth">Around the room</span>
+        <button class="pill" data-bed="sofa">Sit on the sofa</button><button class="pill" data-bed="mirror">Mirror fit check</button>
+        <button class="pill" data-bed="window">Look out the window</button><button class="pill" data-bed="rug">Lie on the carpet</button>
+        <button class="pill" data-bed="rugphone">Phone on the carpet</button><button class="pill" data-bed="centre">Back to centre</button>
+      </div>
       <label class="ctl washonly" hidden><input type="checkbox" id="raintog"> Shower running</label>
       <div class="washonly acts" id="washacts" hidden>
         <span class="acth">Shower</span>
