@@ -137,6 +137,8 @@ const U = {uSel: {value: -1}, uBump: {value: 0.00007}, uSss: {value: 1}, uChT: {
   uC1: {value: new THREE.Color('#ece7df')}, uC2: {value: new THREE.Color('#3b5a86')}, uWear: {value: new THREE.Vector3()}, uKeep: {value: 0}, uSim: {value: new THREE.Vector2()},
   uSh: {value: new THREE.Vector4(0.15, 1.3, 0, 0.5)}, uAd: {value: new THREE.Vector3(0.27, -0.96, 0)}, uLegY: {value: new THREE.Vector2(-0.42, -0.82)},
   uJigL: {value: new THREE.Vector3()}, uJigR: {value: new THREE.Vector3()}, uLaugh: {value: 0},
+  uWrap: {value: new THREE.Vector4()}, uCos: {value: 0}, uCosK: {value: 0}, uCosA: {value: new THREE.Color()}, uCosB: {value: new THREE.Color()}, uCosC: {value: new THREE.Color()},
+  uMaskK: {value: 0}, uMaskC: {value: new THREE.Color('#9fcfae')}, uToe: {value: new THREE.Vector4(0, 0, -9, -9)}, uNailK: {value: new THREE.Vector2()}, uNailC: {value: new THREE.Color('#c41a3b')}, uLotion: {value: 0}, uHeadI: {value: -9},
   uBodyC: {value: new THREE.Color()}, uBodyK: {value: 0}, uMarkC: {value: new THREE.Color()}, uMarkK: {value: 0}, uPat: {value: 0}, uTime: {value: 0}, uHitP: {value: new THREE.Vector3()}, uHitC: {value: new THREE.Color()}, uHitK: {value: 0}, uHitR: {value: 0.06}, uHitL: {value: 4},
   uPaint: {value: null}, uPMin: {value: new THREE.Vector3(-0.46, -0.02, -0.26)}, uPSize: {value: new THREE.Vector3(0.918, 2.04, 0.618)},
   uLm0: {value: new THREE.Vector4(0, 1.4, 0, 0.3)}, uLm1: {value: new THREE.Vector4(0.16, 1.42, 0, 1)}, uLm2: {value: new THREE.Vector4(0.12, 0.92, 0, 9)},
@@ -164,6 +166,30 @@ float vn(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
             mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float skinH(vec3 p){ return vn(p*650.0)*0.55 + vn(p*190.0)*0.3 + vn(p*48.0)*0.15; }
+`;
+const PAMPER = `
+uniform float uMaskK; uniform vec3 uMaskC; uniform vec4 uToe; uniform vec2 uNailK; uniform vec3 uNailC; uniform float uLotion; uniform float uHeadI;
+float gMask = 0.0, gNail = 0.0;
+// a peel-off clay mask over her face (eyes, brows and lips left clear), spread from the forehead down and peeled from
+// the chin up; polish on the tips of her toes; and lotion, which only changes how the skin takes the light
+void pamper(inout vec3 col){
+  if (uMaskK > 0.001 && abs(vBid - uHeadI) < 0.5) {
+    float s = uEye.w / 0.012, ax = abs(vOP.x), y = vOP.y - uEye.y;
+    float face = smoothstep(uEye.z - 0.06 * s, uEye.z - 0.045 * s, vOP.z) * (1.0 - smoothstep(uEye.x + 0.03 * s, uEye.x + 0.045 * s, ax)) * smoothstep(-0.11 * s, -0.095 * s, y) * (1.0 - smoothstep(0.045 * s, 0.06 * s, y));
+    float eye = 1.0 - smoothstep(uEye.w * 1.45, uEye.w * 1.85, length(vec2((ax - uEye.x) * 0.8, y)));
+    float brow = bnd(y, 0.018 * s, 0.03 * s, 0.003) * (1.0 - smoothstep(uEye.x + 0.02 * s, uEye.x + 0.03 * s, ax)) * smoothstep(uEye.x - 0.025 * s, uEye.x - 0.015 * s, ax);
+    float mouth = 1.0 - smoothstep(0.85, 1.1, length(vec2(vOP.x / (0.03 * s), (y + 0.071 * s) / (0.014 * s))));
+    float wipe = smoothstep(-0.004, 0.004, y - (0.06 * s - uMaskK * 0.175 * s));
+    gMask = face * (1.0 - eye) * (1.0 - brow) * (1.0 - mouth) * wipe;
+    col = mix(col, uMaskC * (0.93 + 0.07 * skinH(vOP * 0.5)), gMask * 0.96);
+  }
+  float fl = 1.0 - step(0.5, abs(vBid - uToe.z)), fr = 1.0 - step(0.5, abs(vBid - uToe.w));
+  if (fl + fr > 0.5) {
+    float zt = fl > 0.5 ? uToe.x : uToe.y, k = fl > 0.5 ? uNailK.x : uNailK.y;
+    gNail = smoothstep(zt - 0.032, zt - 0.024, vOP.z) * smoothstep(0.011, 0.016, vOP.y) * k;
+    col = mix(col, uNailC, gNail);
+  }
+}
 `;
 // Clothing is drawn per pixel from the rest-pose position, so edges stay crisp and the fabric rides on the skin.
 // q is chest space, r pelvis space (both in body units). Layers: base (always on), bottom, then top over it.
@@ -219,6 +245,78 @@ float upper(vec3 q, float e, float neckF, float neckB, float sIn, float sOut, fl
   return below(q.y, top, e);
 }
 float pants(vec3 r, float e, float rise, float hem){ return below(r.y, rise, e) * above(r.y, hem, e); }
+uniform vec4 uWrap; uniform float uCos; uniform float uCosK; uniform vec3 uCosA; uniform vec3 uCosB; uniform vec3 uCosC;
+float gGlow = 0.0;
+float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Costumes (all original designs) and the towel and robe she can put on and take off. Each costume is three paint
+// layers: a main colour, a second colour and a trim (gold, steel or glowing lines). A costume appears with a sweep
+// up from her feet (uCosK) as she twirls into it. The towel wraps from her back round to the front and the robe
+// goes on sleeve by sleeve and then closes round her; both use the angle round her body for the sweep.
+void extras(inout vec3 col, vec3 q, vec3 r, float e, float bodyW, float armW, float sl, float yb){
+  int ci = int(uCos + 0.5);
+  float a = 0.0, b = 0.0, c = 0.0, ra = 0.7, rb = 0.85, rc = 0.25;
+  if (ci > 0) {
+    float knee = uLegY.x, ank = uLegY.y;
+    if (ci == 1) { // warrior: laced leather corset with gold trim, crimson cloth tassets, belt, steel pauldrons, bracers, tall boots
+      float cor = below(q.y, uBr.y + 0.045 * uBs, e) * above(r.y, 0.02, e);
+      float trim = bnd(q.y, uBr.y + 0.028 * uBs, uBr.y + 0.048 * uBs, e) * cor + bnd(r.y, 0.02, 0.034, e);
+      float lace = bnd(abs(q.x), 0.0, 0.005, e) * step(0.0, q.z) * cor * step(0.5, fract(q.y * 70.0));
+      float belt = bnd(r.y, -0.012, 0.022, e), buckle = step(0.0, q.z) * (1.0 - smoothstep(0.016, 0.02, length(vec2(r.x, r.y - 0.005))));
+      float tas = bnd(abs(r.x), -1.0, 0.065, e) * below(r.y, 0.0, e) * above(r.y, knee * 0.5, e);
+      float paul = armW * below(sl, 0.11, e), brac = armW * bnd(sl, uSh.w - 0.2, uSh.w - 0.015, e);
+      float boot = below(r.y, knee + 0.04, e), bootT = bnd(r.y, knee + 0.028, knee + 0.046, e);
+      a = max(max(cor, belt) * bodyW, max(brac, boot * bodyW)); b = tas * bodyW; c = max(max(trim, lace) * bodyW, max(paul, max(bootT * bodyW, buckle * bodyW)));
+      col = mix(col, col, 0.0); ra = 0.6; rb = 0.85; rc = 0.22;
+      a *= 1.0 - 0.0; float stitch = step(0.92, fract(sl * 50.0)) * brac; a = max(a, 0.0); c = max(c, stitch);
+    } else if (ci == 2) { // magical idol: frilled crop top with a big bow, puffed sleeves, pleated mini skirt, thigh-high stockings, gloves
+      float top = upper(q, e, 0.205, 0.22, 0.045, 0.6, 0.28) * above(q.y, yb - 0.07, e);
+      float hem = bnd(q.y, yb - 0.075, yb - 0.06, e) * top + bnd(q.y, uBr.y + 0.155, uBr.y + 0.175, e) * top;
+      float bow = step(0.0, q.z) * (1.0 - smoothstep(0.019, 0.023, length(vec2(abs(q.x) - 0.022, (q.y - 0.165) * 1.7)))) + step(0.0, q.z) * (1.0 - smoothstep(0.008, 0.011, length(vec2(q.x, q.y - 0.165))));
+      float slv = armW * below(sl, 0.11, e), glove = armW * above(sl, uSh.w - 0.07, e);
+      float skirt = above(r.y, knee * 0.32, e) * below(r.y, 0.06, e);
+      float st = below(r.y, knee * 0.6, e), band = bnd(r.y, knee * 0.6 - 0.022, knee * 0.6, e);
+      a = max(top * bodyW, max(max(slv, glove), st * bodyW)); b = skirt * bodyW; c = max(min(1.0, bow) * bodyW, max(hem, band) * bodyW);
+      if (b > 0.01) col *= 1.0; // pleats are shaded below
+      ra = 0.75; rb = 0.7; rc = 0.5;
+    } else if (ci == 3) { // kunoichi: dark sleeveless high-neck suit, crimson sash, wrapped forearms, net stockings, shin guards, one shoulder plate
+      float suit = max(upper(q, e, 0.3, 0.3, 0.06, 0.6, 0.29) * above(r.y, 0.02, e), briefs(r, e, 0.06, 0.085));
+      float sash = bnd(r.y, 0.02, 0.075, e), wrap = armW * above(sl, uSh.w * 0.5, e);
+      float net = below(r.y, -0.03, e) * above(r.y, knee + 0.04, e) * max(bnd(fract((vOP.y + vOP.x + vOP.z) * 80.0), 0.0, 0.14, 0.03), bnd(fract((vOP.y - vOP.x - vOP.z) * 80.0), 0.0, 0.14, 0.03));
+      float guard = below(r.y, knee + 0.035, e), gt = bnd(r.y, knee + 0.02, knee + 0.04, e), plate = armW * below(sl, 0.1, e) * step(0.0, vOP.x);
+      float wl = wrap * step(0.6, fract(sl * 45.0 + vOP.y * 20.0));
+      a = max(max(suit, guard) * bodyW, max(wrap, net * bodyW)); b = sash * bodyW; c = max(max(gt * bodyW, plate), wl);
+      ra = 0.55; rb = 0.8; rc = 0.3;
+    } else if (ci == 4) { // star ranger: a white flight suit with glowing panel lines, dark boots and gloves
+      float suit = max(upper(q, e, 0.3, 0.3, 0.06, 0.6, 0.29) * above(r.y, 0.02, e), pants(r, e, 0.1, ank + 0.01));
+      float slv = armW * below(sl, uSh.w - 0.03, e), glove = armW * above(sl, uSh.w - 0.035, e);
+      float boot = below(r.y, knee - 0.12, e);
+      float ln = bnd(abs(q.x), 0.05, 0.058, e) * above(r.y, 0.02, e) * step(0.0, q.z) + bnd(r.y, knee * 0.5 - 0.004, knee * 0.5 + 0.004, e) + bnd(r.y, 0.03, 0.038, e) + armW * bnd(sl, uSh.w * 0.5 - 0.004, uSh.w * 0.5 + 0.004, e) + bnd(q.y, 0.12, 0.128, e) * suit;
+      a = max(suit * bodyW, slv); b = max(glove, boot * bodyW); c = min(1.0, ln) * max(suit * bodyW, slv);
+      ra = 0.35; rb = 0.5; rc = 0.2; gGlow = c;
+    }
+    // the sweep: up from the feet as it appears, down from the top as it goes
+    float sw = smoothstep(-0.02, 0.02, uCosK * 2.6 - 0.1 - vOP.y);
+    a *= sw; b *= sw; c *= sw; gGlow *= sw;
+    vec3 A = uCosA, B = uCosB;
+    if (ci == 2 && b > 0.01) B *= 0.86 + 0.14 * step(0.5, fract(atan(r.x, r.z) * 7.64));
+    if (ci == 1 && a > 0.01) A *= 0.88 + 0.12 * h21(floor(vOP.xy * 300.0));
+    col = mix(col, A, a); col = mix(col, B, b); col = mix(col, uCosC, c);
+    gCw = max(gCw, max(a, max(b, c))); gRough = mix(mix(mix(gRough, ra, a), rb, b), rc, c);
+  }
+  // the towel wrap and the robe
+  if (uWrap.x + uWrap.y + uWrap.z + uWrap.w > 0.001) {
+    float ang = abs(atan(vOP.x - uPvT.x, -(vOP.z - uPvT.z))), grain = 0.9 + 0.1 * h21(floor(vOP.xy * 900.0) + floor(vOP.z * 900.0));
+    float tw = below(q.y, uBr.y + 0.055 * uBs, e) * above(r.y, uLegY.x * 0.5, e) * bodyW * (1.0 - smoothstep(uWrap.x * 3.3 - 0.12, uWrap.x * 3.3, ang)) * step(0.001, uWrap.x);
+    float rbdy = upper(q, e, 0.085, 0.2, 0.045, 0.6, 0.28) * above(r.y, uLegY.x + 0.03, e) * bodyW * (1.0 - smoothstep(uWrap.y * 3.3 - 0.12, uWrap.y * 3.3, ang)) * step(0.001, uWrap.y);
+    float sk = vOP.x > 0.0 ? uWrap.w : uWrap.z, L = uSh.w - 0.04;
+    float rsl = armW * below(sl, L, e) * above(sl, L * (1.0 - sk), e) * step(0.001, sk);
+    float robe = max(rbdy, rsl), belt = bnd(r.y, 0.1, 0.125, e) * rbdy;
+    float tb = bnd(q.y, uBr.y + 0.02 * uBs, uBr.y + 0.035 * uBs, e) + bnd(r.y, uLegY.x * 0.5 + 0.015, uLegY.x * 0.5 + 0.03, e);
+    col = mix(col, vec3(0.94, 0.85, 0.88) * grain * (1.0 - 0.13 * min(1.0, tb)), tw);
+    col = mix(col, vec3(0.97, 0.96, 0.94) * grain * (1.0 - 0.12 * belt), robe);
+    gCw = max(gCw, max(tw, robe)); gRough = mix(gRough, 1.0, max(tw, robe));
+  }
+}
 void wearClothes(inout vec3 col){
   if (uClothOn < 0.5) return;
   vec3 q = (vOP - uChT.xyz) / uChT.w, r = (vOP - uPvT.xyz) / uPvT.w;
@@ -280,6 +378,7 @@ void wearClothes(inout vec3 col){
   col = mix(col, uC1, c1) * (1.0 - 0.4 * c1 * (1.0 - c1));
   gCw = max(c0, max(c1, c2));
   gRough = mix(mix(0.42, rb, c2), 0.84, c1);
+  extras(col, q, r, e, bodyW, armW, sl, yb);
 }
 `;
 // Anatomy that shows through the skin, placed from her own joints so it follows every body shape: collarbones with
@@ -401,11 +500,13 @@ function skinMat(clothOn, Uo = U) {
     sh.vertexShader = 'attribute vec3 lau;\nuniform float uLaugh;\nattribute vec2 jig;\nuniform vec3 uJigL;\nuniform vec3 uJigR;\nattribute float bid;\nattribute float hw;\nattribute float zone;\nattribute float cut;\nvarying float vBid;\nvarying float vHw;\nvarying float vArm;\nvarying float vCut;\nvarying vec3 vOP;\n' +
       sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += jig.x * uJigL + jig.y * uJigR + lau * uLaugh;\nvBid = bid; vHw = hw; vArm = zone; vCut = cut; vOP = position;');
     // cut: the hidden end of a head, hand or foot mesh, under the body's skin past the band it shares with it
-    sh.fragmentShader = 'uniform vec3 uHitP;\nuniform vec3 uHitC;\nuniform float uHitK;\nuniform float uHitR;\nuniform vec3 uBodyC;\nuniform float uBodyK;\nuniform vec3 uMarkC;\nuniform float uMarkK;\nuniform float uPat;\nuniform float uTime;\nuniform float uSel;\nuniform float uBump;\nuniform float uSss;\nvarying float vBid;\nvarying float vHw;\nvarying float vCut;\nvarying vec3 vOP;\nuniform highp sampler3D uPaint;\nuniform vec3 uPMin;\nuniform vec3 uPSize;\n' + NOISE + MARKS + CLOTH + SKH + LAND +
+    sh.fragmentShader = 'uniform vec3 uHitP;\nuniform vec3 uHitC;\nuniform float uHitK;\nuniform float uHitR;\nuniform vec3 uBodyC;\nuniform float uBodyK;\nuniform vec3 uMarkC;\nuniform float uMarkK;\nuniform float uPat;\nuniform float uTime;\nuniform float uSel;\nuniform float uBump;\nuniform float uSss;\nvarying float vBid;\nvarying float vHw;\nvarying float vCut;\nvarying vec3 vOP;\nuniform highp sampler3D uPaint;\nuniform vec3 uPMin;\nuniform vec3 uPSize;\n' + NOISE + MARKS + CLOTH + SKH + LAND + PAMPER +
       sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vCut > 0.5) discard;').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + BUMP).replace('#include <dithering_fragment>', SEL + '\n#include <dithering_fragment>')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n' + MOTTLE + '\nskinDetail(diffuseColor.rgb);\nwearClothes(diffuseColor.rgb);\n' + BODYT + '\n{ vec4 pc = texture(uPaint, (vOP - uPMin) / uPSize); diffuseColor.rgb = diffuseColor.rgb * (1.0 - pc.a) + pc.rgb; gCw = max(gCw, pc.a * 0.5); }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + MOTTLE + '\nskinDetail(diffuseColor.rgb);\nwearClothes(diffuseColor.rgb);\npamper(diffuseColor.rgb);\n' + BODYT + '\n{ vec4 pc = texture(uPaint, (vOP - uPMin) / uPSize); diffuseColor.rgb = diffuseColor.rgb * (1.0 - pc.a) + pc.rgb; gCw = max(gCw, pc.a * 0.5); }')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uMarkC * (0.6 * uMarkK * (1.0 - gCw) * markPat(vOP)) + uHitC * (uHitK * (1.0 - smoothstep(0.0, uHitR, distance(vOP, uHitP))));')
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SSS)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uCosC * gGlow * 1.2;')
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 0.3, uLotion * (1.0 - gCw)); material.clearcoat += 0.35 * uLotion * (1.0 - gCw);')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 1.0, vHw); material.clearcoat *= 1.0 - vHw; material.specularColor *= 1.0 - 0.85 * vHw; material.specularF90 *= 1.0 - 0.85 * vHw; material.sheenColor *= (1.0 - vHw) * (1.0 - 0.8 * uBodyK);\n' +
           'material.roughness = mix(material.roughness, gRough, gCw); material.roughness = clamp(material.roughness + (skinH(vOP) - 0.5) * 0.14 * (1.0 - gCw), 0.05, 1.0); material.roughness = mix(material.roughness, 0.06, gDrop * (1.0 - gCw)); material.clearcoat = mix(material.clearcoat, 1.0, gDrop * (1.0 - gCw)); material.clearcoat *= 1.0 - gCw; material.specularColor *= 1.0 - 0.45 * gCw; material.sheenColor = mix(material.sheenColor, vec3(0.25), gCw);');
   };
@@ -702,7 +803,7 @@ function mhUpdate(full) {
     const hk = [JSON.stringify(S.att), r.height.toFixed(3), HV.u.toFixed(3), S.p.mWeight, S.p.neckLen, S.p.neckW,
       ...['browY', 'browAngle', 'browStyle', 'browThick', 'browLen', 'browArch', 'browDens', 'eyeY', 'eyeGap', 'eyeSize', 'headW', 'headL', 'foreH', 'face', 'faceAmt'].map(k => S.p[k])].join('|');
     if (hk !== hairKey) { hairKey = hk; buildStrands(); paint(); }
-    measureLimbs(r.pos); for (const st of strands) st.mask = null; HW.w?.postMessage({t: 'mask'});
+    toeTips(); measureLimbs(r.pos); for (const st of strands) st.mask = null; HW.w?.postMessage({t: 'mask'});
   }
   for (const s of strands) s.bone = bonesObj[s.a.bone];
 }
@@ -1149,6 +1250,42 @@ function mixPose(br, parts, base = {}) {
   for (const [w, P] of parts) { if (w < 1e-4) continue; for (const n in P.r) { const a = r[n] ??= [0, 0, 0], v = P.r[n]; a[0] += v[0] * w; a[1] += v[1] * w; a[2] += v[2] * w; } }
   return {br, off: [0, 0, 0], r};
 }
+// ---- dressing, the bath seat and their poses
+const NAILY = 0.0;
+const DRESS_T = {dtowelon: 4.2, dtoweloff: 3.8, drobeon: 6, drobeoff: 5, dturbanon: 5, dturbanoff: 4.2, dmaskon: 6, dmaskoff: 4, twirl: 1.8};
+const dressP = m => Math.min(1, Math.max(0, (time - (MSTART[m] ?? 0)) / DRESS_T[m]));
+// a pose from a standing motion moved into the bath: sitting up in the water, legs bent, the arms kept
+const BSEAT = {chest: [0.22, 0, 0], neck: [0.05, 0, 0], thigh_L: [-1.65, 0, 0.06], shin_L: [1.4, 0, 0], foot_L: [0.8, 0, 0], thigh_R: [-1.55, 0, -0.04], shin_R: [1.22, 0, 0], foot_R: [0.88, 0, 0]};
+function bathSeat(p) {
+  for (const n of ['pelvis', 'abdomen', 'thigh_L', 'thigh_R', 'shin_L', 'shin_R', 'foot_L', 'foot_R']) delete p.r[n];
+  for (const n in BSEAT) { const a = p.r[n] ??= [0, 0, 0]; if (n === 'chest' || n === 'neck') { a[0] += BSEAT[n][0]; } else p.r[n] = BSEAT[n].slice(); }
+  p.gnd = 1; p.flr = 1; p.tilt = -0.5; p.air = 0; p.yaw = 0; p.off = [0, 0, 0]; return p;
+}
+function towelPose(p) {
+  // the towel held open behind her, wrapped round to the front, then tucked in at her chest
+  const out = kf(p, [[0, 0], [0.1, 1], [0.3, 1], [0.6, 0]]), front = kf(p, [[0.3, 0], [0.6, 1], [0.72, 1], [0.86, 0]]), tuck = kf(p, [[0.7, 0], [0.82, 1], [0.95, 1], [1, 0.4]]);
+  return mixPose(Math.sin(time * TAU / 4), [
+    [out, {r: {head: [0.12, 0, 0], upperArm_L: [0.4, 0, 1.15], forearm_L: [-0.3, 0, 0], upperArm_R: [0.4, 0, -1.15], forearm_R: [-0.3, 0, 0]}}],
+    [front, {r: {chest: [0.05, 0, 0], head: [0.3, 0, 0], upperArm_L: [-0.85, 0, -0.3], forearm_L: [-0.95, 0, 0], upperArm_R: [-0.85, 0, 0.3], forearm_R: [-0.95, 0, 0]}}],
+    [tuck, {r: {head: [0.35, 0, 0], upperArm_R: [-0.7, 0, 0.32], forearm_R: [-2.0, 0, 0], hand_R: [0.3, 0, 0], upperArm_L: [-0.2, 0, 0.15], forearm_L: [-0.9, 0, 0]}}]]);
+}
+function robePose(p) {
+  // right arm back into its sleeve, then the left, the robe drawn closed at her chest, the belt tied at her waist
+  const a1 = kf(p, [[0, 0], [0.08, 1], [0.3, 1], [0.38, 0]]), a2 = kf(p, [[0.3, 0], [0.38, 1], [0.6, 1], [0.68, 0]]), a3 = kf(p, [[0.6, 0], [0.68, 1], [0.78, 1], [0.84, 0]]), a4 = kf(p, [[0.8, 0], [0.88, 1], [0.97, 1], [1, 0.3]]), ti = Math.sin(time * 10);
+  return mixPose(Math.sin(time * TAU / 4), [
+    [a1, {r: {chest: [0, 0.25, 0], head: [0.2, 0.35, 0], upperArm_R: [0.6, 0, -0.45], forearm_R: [-0.15, 0, 0], upperArm_L: [-0.75, 0, -0.2], forearm_L: [-1.7, 0, 0]}}],
+    [a2, {r: {chest: [0, -0.25, 0], head: [0.2, -0.35, 0], upperArm_L: [0.6, 0, 0.45], forearm_L: [-0.15, 0, 0], upperArm_R: [-0.75, 0, 0.2], forearm_R: [-1.7, 0, 0]}}],
+    [a3, {r: {head: [0.3, 0, 0], upperArm_L: [-0.45, 0, -0.12], forearm_L: [-2.1, 0, 0], upperArm_R: [-0.45, 0, 0.12], forearm_R: [-2.1, 0, 0]}}],
+    [a4, {r: {head: [0.4, 0, 0], upperArm_L: [-0.35, 0, -0.08], forearm_L: [-1.35 + 0.12 * ti, 0, 0], upperArm_R: [-0.35, 0, 0.08], forearm_R: [-1.35 - 0.12 * ti, 0, 0]}}]]);
+}
+function turbanPose(p, t) {
+  // bent forward with her hair hanging, the towel twisted round it, then up with the twist tucked in at the back
+  const b = kf(p, [[0, 0], [0.15, 1], [0.55, 1], [0.7, 0]]), u = kf(p, [[0.55, 0], [0.7, 1], [0.86, 1], [1, 0]]), tw = 0.15 * Math.sin(t * 8);
+  return mixPose(Math.sin(t * TAU / 4), [
+    [b, {r: {pelvis: [0.65, 0, 0], abdomen: [0.25, 0, 0], chest: [0.25, 0, 0], neck: [0.3, 0, 0], head: [0.35, 0, 0], thigh_L: [-0.1, 0, 0.05], thigh_R: [-0.1, 0, -0.05], shin_L: [0.2, 0, 0], shin_R: [0.2, 0, 0],
+      upperArm_L: [-2.0, 0, 0.45], forearm_L: [-1.6 + tw, 0, 0], upperArm_R: [-2.0, 0, -0.45], forearm_R: [-1.6 - tw, 0, 0]}}],
+    [u, {r: {head: [-0.1, 0, 0], upperArm_L: [-2.35, 0, 0.6], forearm_L: [-1.9, 0, 0], upperArm_R: [-2.35, 0, -0.6], forearm_R: [-1.9, 0, 0]}}]]);
+}
 // a value through keyframes [[time, value], ...], eased between keys
 function kf(x, K) {
   if (x <= K[0][0]) return K[0][1];
@@ -1525,6 +1662,129 @@ const MOTIONS = {
     return {br: 0.4 * bo, yaw: 0.35 * aw, off: [0, 0, 0], r: {pelvis: [0, 0, 0.05], chest: [0.05 + 0.05 * bo, 0.1 * aw, 0], neck: [0.06, 0, 0], head: [0.15 + 0.06 * bo, -0.45 * aw, -0.15 * aw],
       thigh_R: [-0.2 * aw, 0, -0.05], shin_R: [0.4 * aw, 0, 0], foot_R: [0.25 * aw, 0, 0], thigh_L: [0, 0, 0.04],
       upperArm_R: [-1.25, 0, 0.45], forearm_R: [-2.3 + 0.06 * bo, 0, 0], hand_R: [0.25, 0, 0], upperArm_L: [0.1, 0, 0.18], forearm_L: [-1.5, 0, 0], hand_L: [0.4, 0, 0]}, laugh: 0.45 + 0.4 * k};
+  },
+  // ---- pampering, play and dressing
+  lotion(t) {
+    // body lotion: a pump into her palm, then smoothed slowly over her arms, down her legs and over her shoulders
+    const lt = t - (MSTART.lotion ?? 0), c = (lt % 10) / 10, r = Math.sin(lt * TAU * 0.9), q = Math.cos(lt * TAU * 0.9), br = Math.sin(t * TAU / 4);
+    const w = [kf(c, [[0, 1], [0.14, 1], [0.2, 0], [0.97, 0], [1, 1]]), kf(c, [[0.14, 0], [0.2, 1], [0.42, 1], [0.48, 0]]), kf(c, [[0.42, 0], [0.5, 1], [0.76, 1], [0.82, 0]]), kf(c, [[0.76, 0], [0.82, 1], [0.95, 1], [1, 0]])];
+    const pump = Math.max(0, Math.sin(lt * TAU * 1.6)) * w[0];
+    return mixPose(br, [
+      [w[0], {r: {head: [0.35, 0, 0], upperArm_L: [-0.55, 0, -0.05], forearm_L: [-1.5, 0, 0], hand_L: [0.2, 0, 0], upperArm_R: [-0.62, 0, 0.05], forearm_R: [-1.25 - 0.25 * pump, 0, 0]}}],
+      [w[1], {r: {chest: [0.05, -0.1, 0], head: [0.2, -0.25, 0], upperArm_L: [-0.9, 0, 0.55], forearm_L: [-0.35, 0, 0], upperArm_R: [-1.05 + 0.12 * q, 0, 0.5 + 0.2 * r], forearm_R: [-1.25 - 0.35 * r, 0, 0]}}],
+      [w[2], {r: {pelvis: [0.55, 0, 0], abdomen: [0.2, 0, 0], chest: [0.3, 0, 0], head: [0.2, 0, 0], thigh_L: [-0.25, 0, 0.05], shin_L: [0.3, 0, 0], foot_L: [-0.05, 0, 0], thigh_R: [-0.1, 0, -0.04], shin_R: [0.15, 0, 0],
+        upperArm_R: [-0.55 + 0.25 * r, 0, 0.3], forearm_R: [-0.3 - 0.15 * q, 0, 0], upperArm_L: [-0.55 + 0.25 * r, 0, -0.1], forearm_L: [-0.3, 0, 0]}}],
+      [w[3], {r: {head: [0.15, 0.3, 0], upperArm_R: [-1.3, 0, 0.65], forearm_R: [-2.0 + 0.2 * r, 0, 0], upperArm_L: [-1.3, 0, -0.65], forearm_L: [-2.0 - 0.2 * r, 0, 0]}}]]);
+  },
+  beachball(t) {
+    // tossing a beach ball up and catching it, then bouncing it off the floor and catching it again
+    const lt = t - (MSTART.beachball ?? 0), c = (lt % 3.4) / 3.4, br = Math.sin(t * TAU / 3);
+    const hold = kf(c, [[0, 1], [0.1, 1], [0.16, 0], [0.4, 0], [0.47, 1], [0.58, 1], [0.64, 0], [0.84, 0], [0.9, 1], [1, 1]]);
+    const up = kf(c, [[0.1, 0], [0.18, 1], [0.24, 0.3], [0.38, 0.6], [0.47, 0]]), dn = kf(c, [[0.58, 0], [0.64, 1], [0.7, 0], [0.82, 0.5], [0.9, 0]]), look = kf(c, [[0.12, 0], [0.22, 1], [0.42, 0.6], [0.5, 0]]);
+    return mixPose(br, [
+      [hold, {r: {upperArm_L: [-0.95, 0, -0.08], forearm_L: [-0.95, 0, 0], hand_L: [0, 0, -0.3], upperArm_R: [-0.95, 0, 0.08], forearm_R: [-0.95, 0, 0], hand_R: [0, 0, 0.3]}}],
+      [up, {r: {upperArm_L: [-2.45, 0, 0.12], forearm_L: [-0.35, 0, 0], upperArm_R: [-2.45, 0, -0.12], forearm_R: [-0.35, 0, 0], thigh_L: [-0.05, 0, 0], shin_L: [0.1, 0, 0], foot_L: [-0.25, 0, 0], foot_R: [-0.25, 0, 0]}}],
+      [dn, {r: {pelvis: [0.18, 0, 0], chest: [0.1, 0, 0], upperArm_L: [-0.45, 0, 0], forearm_L: [-0.35, 0, 0], upperArm_R: [-0.45, 0, 0], forearm_R: [-0.35, 0, 0], thigh_L: [-0.2, 0, 0.04], shin_L: [0.35, 0, 0], thigh_R: [-0.2, 0, -0.04], shin_R: [0.35, 0, 0]}}],
+      [look, {r: {neck: [-0.15, 0, 0], head: [-0.45, 0, 0]}}]], {head: [0.25 * (1 - look), 0, 0]});
+  },
+  skip(t) {
+    // skipping rope: small springy hops, the rope swung by the wrists in little circles and passing under her feet
+    const th = TAU * t / 0.6, hop = Math.max(0, -Math.cos(th)) ** 2, land = Math.max(0, Math.cos(th)) ** 2;
+    return {br: 0.3 * Math.sin(th), air: 0.07 * hop, off: [0, 0, 0], r: {pelvis: [0.04 + 0.05 * land, 0, 0], chest: [0.02, 0, 0], head: [0.05, 0, 0],
+      thigh_L: [-0.1 - 0.15 * land - 0.1 * hop, 0, 0.03], shin_L: [0.15 + 0.3 * land + 0.25 * hop, 0, 0], foot_L: [0.35 * hop, 0, 0], thigh_R: [-0.1 - 0.15 * land - 0.1 * hop, 0, -0.03], shin_R: [0.15 + 0.3 * land + 0.25 * hop, 0, 0], foot_R: [0.35 * hop, 0, 0],
+      upperArm_L: [-0.3 + 0.08 * Math.sin(th), 0, 0.38], forearm_L: [-0.75, 0, 0], hand_L: [0.3 * Math.sin(th), 0, 0.3 * Math.cos(th)],
+      upperArm_R: [-0.3 + 0.08 * Math.sin(th), 0, -0.38], forearm_R: [-0.75, 0, 0], hand_R: [0.3 * Math.sin(th), 0, -0.3 * Math.cos(th)]}, laugh: 0.25};
+  },
+  hoop(t) {
+    // hula hoop: her hips drive the hoop round in quick circles, knees soft and alternating, arms held out of its way
+    const w = TAU * t / 0.8, c = Math.cos(w), sn = Math.sin(w);
+    return {br: 0.4 * Math.sin(t * 2), off: [0.035 * c, 0, 0.035 * sn], r: {pelvis: [0.07 * sn, 0, -0.08 * c], abdomen: [-0.03 * sn, 0, 0.04 * c], chest: [-0.04 * sn, 0, 0.04 * c], head: [0.02 * sn, 0, -0.03 * c],
+      thigh_L: [-0.1 - 0.07 * c, 0, 0.05], shin_L: [0.16 + 0.1 * c, 0, 0], thigh_R: [-0.1 + 0.07 * c, 0, -0.05], shin_R: [0.16 - 0.1 * c, 0, 0],
+      upperArm_L: [-0.25, 0, 1.35 + 0.05 * sn], forearm_L: [-0.35, 0, 0], hand_L: [0.2, 0, 0], upperArm_R: [-0.25, 0, -1.35 - 0.05 * sn], forearm_R: [-0.35, 0, 0], hand_R: [0.2, 0, 0]}, laugh: 0.3};
+  },
+  bubbles(t) {
+    // blowing bubbles: dipping the wand in the bottle, raising it to her lips and blowing a stream, then waving it
+    // through the air so more bubbles stream off it
+    const lt = t - (MSTART.bubbles ?? 0), c = (lt % 6) / 6, br = Math.sin(t * TAU / 4), sw = Math.sin(lt * TAU * 0.8);
+    const dip = kf(c, [[0, 1], [0.16, 1], [0.22, 0], [0.97, 0], [1, 1]]), blow = kf(c, [[0.16, 0], [0.26, 1], [0.6, 1], [0.66, 0]]), wave = kf(c, [[0.6, 0], [0.68, 1], [0.95, 1], [1, 0]]);
+    return mixPose(blow > 0.5 ? 0.4 * br - 0.6 : br, [
+      [dip, {r: {head: [0.35, 0, 0], upperArm_R: [-0.62, 0, 0.12], forearm_R: [-1.55 + 0.1 * Math.sin(lt * 9), 0, 0]}}],
+      [blow, {r: {head: [0.05, 0, 0], upperArm_R: [-1.35, 0, 0.38], forearm_R: [-2.1, 0, 0], hand_R: [0.25, 0, 0]}}],
+      [wave, {r: {head: [-0.1, -0.3 * sw, 0], chest: [0, -0.1 * sw, 0], upperArm_R: [-1.6 + 0.25 * sw, 0, -0.4 - 0.45 * sw], forearm_R: [-0.5, 0, 0]}}]],
+      {upperArm_L: [-0.55, 0, -0.05], forearm_L: [-1.5, 0, 0], hand_L: [0.2, 0, 0]});
+  },
+  selfie(t) {
+    // a mirror selfie: the phone up in front of her, three poses in turn: a hand on her hip, a peace sign by her
+    // face, then a turn to look back over her shoulder with a hand in her hair
+    const lt = t - (MSTART.selfie ?? 0), c = (lt % 9) / 9, br = Math.sin(t * TAU / 4);
+    const a = kf(c, [[0, 1], [0.28, 1], [0.36, 0], [0.97, 0], [1, 1]]), b = kf(c, [[0.28, 0], [0.36, 1], [0.62, 1], [0.7, 0]]), d = kf(c, [[0.62, 0], [0.7, 1], [0.95, 1], [1, 0]]);
+    const p = mixPose(br, [
+      [a, {r: {pelvis: [0, 0, 0.07], chest: [0, 0, -0.04], head: [0.1, 0, 0.12], upperArm_L: [0.2, 0, 0.5], forearm_L: [-1.65, 0, 0], hand_L: [0.35, 0, 0], thigh_R: [-0.15, 0, -0.06], shin_R: [0.35, 0, 0]}}],
+      [b, {r: {pelvis: [0, 0, -0.06], head: [0.05, 0.1, -0.14], upperArm_L: [-1.25, 0, -0.28], forearm_L: [-2.2, 0, 0], hand_L: [0.1, 0, 0], thigh_L: [-0.15, 0, 0.05], shin_L: [0.35, 0, 0]}}],
+      [d, {r: {chest: [0, 0.25, 0], neck: [0, 0.3, 0], head: [0.05, 0.45, 0], upperArm_L: [-2.3, 0, 0.45], forearm_L: [-2.0, 0, 0], thigh_R: [-0.12, 0, -0.04], shin_R: [0.3, 0, 0], foot_R: [0.3, 0, 0]}}]],
+      {upperArm_R: [-1.2, 0, -0.08], forearm_R: [-1.3, 0, 0], hand_R: [0.3, 0, 0]});
+    p.yaw = -0.4 * d; p.laugh = 0.35; return p;
+  },
+  nails(t) {
+    // painting her toenails, sitting on the edge of the bath: one foot drawn up across the other knee, leaning over
+    // it with the brush, then the other foot, then both legs out in front to admire them, toes wiggling
+    const lt = t - (MSTART.nails ?? 0), br = Math.sin(t * TAU / 4.4), st = Math.sin(lt * TAU * 1.3);
+    const R1 = kf(lt, [[0, 0], [0.8, 1], [6.4, 1], [7.0, 0]]), L1 = kf(lt, [[6.6, 0], [7.4, 1], [13.2, 1], [13.8, 0]]), ad = kf(lt, [[13.4, 0], [14.2, 1]]);
+    const sit = {abdomen: [0.04, 0, 0], thigh_L: [-1.5, 0, 0.1], thigh_R: [-1.5, 0, -0.1], shin_L: [1.45, 0, 0], shin_R: [1.45, 0, 0]};
+    const paint = (sd, m) => ({r: {abdomen: [0.25, 0, 0], chest: [0.3, 0.12 * m, 0], neck: [0.2, 0, 0], head: [0.45, 0.15 * m, 0],
+      ['thigh_' + sd]: [-0.55, NAILY * m, -0.3 * m], ['shin_' + sd]: [0.75, 0, 0], ['foot_' + sd]: [0.15, 0, 0], ['thigh_' + (sd === 'R' ? 'L' : 'R')]: [0.1, 0, 0.12 * m],
+      upperArm_R: [-0.95 + 0.04 * st, 0, 0.2 * m], forearm_R: [-0.75, 0, 0], hand_R: [0.25, 0, 0], upperArm_L: [-0.9, 0, -0.2 * m], forearm_L: [-0.8, 0, 0], hand_L: [0.2, 0, 0]}});
+    return mixPose(br, [[R1, paint('R', 1)], [L1, paint('L', -1)],
+      [ad, {r: {chest: [-0.1, 0, 0], head: [0.35, 0, 0], thigh_L: [0.25, 0, -0.05], thigh_R: [0.25, 0, 0.05], shin_L: [-1.25, 0, 0], shin_R: [-1.25, 0, 0], foot_L: [-0.4 + 0.25 * st, 0, 0], foot_R: [-0.4 - 0.25 * st, 0, 0],
+        upperArm_L: [0.55, 0, 0.2], forearm_L: [-0.1, 0, 0], upperArm_R: [0.55, 0, -0.2], forearm_R: [-0.1, 0, 0]}}]], sit);
+  },
+  bathbubbles(t) { const p = MOTIONS.bubbles(t - (MSTART.bathbubbles ?? 0) + (MSTART.bubbles ?? 0)); return bathSeat(p); },
+  bathbomb(t) {
+    // a bath bomb: held up to look at, then dropped into the water; she watches it fizz and swirls the colour
+    // through the water with her fingers, laughing
+    const lt = t - (MSTART.bathbomb ?? 0), c = (lt % 11) / 11, sw = Math.sin(lt * 3.5);
+    const show = kf(c, [[0, 1], [0.24, 1], [0.3, 0]]), drop = kf(c, [[0.24, 0], [0.3, 1], [0.42, 1], [0.48, 0]]), swirl = kf(c, [[0.44, 0], [0.52, 1], [0.95, 1], [1, 0]]);
+    const p = mixPose(Math.sin(t * TAU / 4.5), [
+      [show, {r: {head: [0.2, -0.1, 0], upperArm_R: [-1.15, 0, 0.25], forearm_R: [-1.5, 0, 0], hand_R: [0.1, 0, 0]}}],
+      [drop, {r: {head: [0.45, 0, 0], upperArm_R: [-1.0, 0, -0.08], forearm_R: [-0.45, 0, 0], hand_R: [0.3, 0, 0]}}],
+      [swirl, {r: {head: [0.45, 0.15 * sw, 0], upperArm_R: [-0.55 + 0.12 * sw, 0, -0.05 + 0.15 * Math.cos(lt * 3.5)], forearm_R: [-0.6, 0, 0], hand_R: [0.3, 0, 0]}}]],
+      {upperArm_L: [-0.5, 0, 0.22], forearm_L: [-1.0, 0, 0]});
+    p.laugh = 0.45 * swirl; return bathSeat(p);
+  },
+  bathboat(t) {
+    // a wind-up boat: winding its key, setting it on the water at her feet, then watching it paddle about
+    const lt = t - (MSTART.bathboat ?? 0), c = (lt % 14) / 14, wd = Math.sin(lt * 14);
+    const wind = kf(c, [[0, 1], [0.4, 1], [0.46, 0]]), place = kf(c, [[0.4, 0], [0.46, 1], [0.58, 1], [0.64, 0]]), watch = kf(c, [[0.6, 0], [0.68, 1], [0.96, 1], [1, 0]]);
+    const p = mixPose(Math.sin(t * TAU / 4.5), [
+      [wind, {r: {head: [0.35, 0, 0], upperArm_L: [-0.9, 0, -0.12], forearm_L: [-1.45, 0, 0], hand_L: [0.1, 0, 0], upperArm_R: [-0.95, 0, 0.18], forearm_R: [-1.6 + 0.12 * wd, 0, 0], hand_R: [0.15 * wd, 0, 0]}}],
+      [place, {r: {chest: [0.15, 0, 0], head: [0.4, 0, 0], upperArm_L: [-0.85, 0, 0.0], forearm_L: [-0.3, 0, 0], hand_L: [0.3, 0, 0], upperArm_R: [-0.5, 0, -0.22], forearm_R: [-1.0, 0, 0]}}],
+      [watch, {r: {head: [0.3, 0.2 * Math.sin(lt * 0.8), 0], upperArm_L: [-0.5, 0, 0.22], forearm_L: [-1.0, 0, 0], upperArm_R: [-0.5, 0, -0.22], forearm_R: [-1.0, 0, 0]}}]]);
+    p.laugh = 0.5 * watch; return bathSeat(p);
+  },
+  // dressing: each plays once, start to finish, as she puts the thing on or takes it off
+  dtowelon(t) { return towelPose(dressP('dtowelon')); }, dtoweloff(t) { return towelPose(1 - dressP('dtoweloff')); },
+  drobeon(t) { return robePose(dressP('drobeon')); }, drobeoff(t) { return robePose(1 - dressP('drobeoff')); },
+  dturbanon(t) { return turbanPose(dressP('dturbanon'), t); }, dturbanoff(t) { return turbanPose(1 - dressP('dturbanoff'), t); },
+  dmaskon(t) {
+    const p = dressP('dmaskon'), sw = Math.sin(t * 9);
+    return mixPose(Math.sin(t * TAU / 4), [
+      [kf(p, [[0, 1], [0.5, 1], [0.6, 0]]), {r: {upperArm_L: [-0.6, 0, 0.15], forearm_L: [-1.5, 0, 0], hand_L: [0.2, 0, 0]}}],
+      [kf(p, [[0, 0], [0.06, 1], [0.15, 1], [0.21, 0]]), {r: {head: [0.35, 0, 0], upperArm_R: [-0.62, 0, 0.0], forearm_R: [-1.6, 0, 0]}}],
+      [kf(p, [[0.17, 0], [0.25, 1], [0.86, 1], [0.94, 0]]), {r: {head: [0.03, 0, 0], upperArm_R: [-1.38, 0, 0.42 + 0.07 * sw], forearm_R: [-2.3, 0, 0], hand_R: [0.15, 0, 0]}}],
+      [kf(p, [[0.52, 0], [0.6, 1], [0.86, 1], [0.94, 0]]), {r: {upperArm_L: [-1.38, 0, -0.42 - 0.07 * sw], forearm_L: [-2.3, 0, 0], hand_L: [0.15, 0, 0]}}]]);
+  },
+  dmaskoff(t) {
+    const p = dressP('dmaskoff'), up = s3((p - 0.18) / 0.55), lift = kf(p, [[0, 0], [0.15, 1], [0.76, 1], [0.86, 0]]), toss = kf(p, [[0.76, 0], [0.86, 1], [1, 0]]);
+    return mixPose(Math.sin(t * TAU / 4), [
+      [lift, {r: {head: [-0.05, 0, 0], upperArm_L: [-1.2 - 0.95 * up, 0, -0.38], forearm_L: [-2.45 + 0.5 * up, 0, 0], hand_L: [0.2, 0, 0], upperArm_R: [-1.2 - 0.95 * up, 0, 0.38], forearm_R: [-2.45 + 0.5 * up, 0, 0], hand_R: [0.2, 0, 0]}}],
+      [toss, {r: {upperArm_R: [-1.0, 0, -0.6], forearm_R: [-0.4, 0, 0], head: [0.1, -0.3, 0]}}]]);
+  },
+  twirl(t) {
+    // a quick spin on the spot as a costume appears, arms rising and opening, landing in a pose
+    const p = dressP('twirl'), sp = s3(p / 0.75), up = kf(p, [[0, 0], [0.25, 1], [0.7, 1], [0.9, 0.3], [1, 0]]);
+    return {br: 0.5, yaw: Math.atan2(Math.sin(TAU * sp), Math.cos(TAU * sp)), air: 0.03 * Math.sin(Math.PI * Math.min(1, p / 0.75)), off: [0, 0, 0], r: {chest: [-0.05 * up, 0, 0], head: [-0.15 * up, 0, 0],
+      thigh_R: [-0.2 * up, 0, -0.05], shin_R: [0.45 * up, 0, 0], foot_R: [0.4 * up, 0, 0],
+      upperArm_L: [-1.6 * up, 0, 0.3 + 0.9 * up], forearm_L: [-0.3, 0, 0], upperArm_R: [-1.6 * up, 0, -0.3 - 0.9 * up], forearm_R: [-0.3, 0, 0]}, laugh: 0.6};
   },
   cheer(t) {
     // cheer: a small jump with arms flung up in a V, landing soft
@@ -1952,7 +2212,7 @@ function plantFeet(dt, air) {
   const k = Math.min(1, dt * 10), want = {};
   for (const sd of on) {
     const F = TGT['foot_' + sd], st = PLANT[sd], ht = h[sd] - shift;
-    const contact = air > 0.01 ? 0 : seat > 0.5 ? 1 : 1 - s3((ht - 0.006 * u) / (0.05 * u));
+    const contact = air > 0.01 ? 0 : seat > 0.5 ? 1 - s3((ht - 0.03 * u) / (0.09 * u)) : 1 - s3((ht - 0.006 * u) / (0.05 * u));
     // pinned while standing; let go when the move lifts the foot or carries it well away
     const ax = F.p.x, az = F.p.z;
     if (contact > 0.85 && !st.lock) st.lock = [ax, az];
@@ -2109,7 +2369,7 @@ function computePose(dt) {
   }
   if (dt > 0 && !placing) followThrough(Math.min(dt, 0.05));
   // float: ease in and out over about a second; legs hang relaxed with the toes pointed
-  FLT.k += ((G.float && !placing && gndW < 0.3 ? 1 : 0) - FLT.k) * Math.min(1, dt * (gndW > 0.3 ? 4 : 2.2));
+  FLT.k += ((G.float && !placing && gndW < 0.3 && !ACT.at && ACT.seatK < 0.05 && !ACT.q.length && !ACT.cur ? 1 : 0) - FLT.k) * Math.min(1, dt * (gndW > 0.3 ? 4 : 2.2));
   const fl = FLT.k < 1e-3 ? 0 : s3(FLT.k);
   if (fl > 0) {
     // Buoyant drift: she is carried by a slowly wandering current (layered slow waves, never repeating) through a
@@ -2206,7 +2466,7 @@ const HANDS = {ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist'
   contemporary: 'dance', jazz: 'jazzy', charleston: 'jazzy', cancan: 'jazzy', hiphop: 'loose', toprock: 'loose', disco: ['relaxed', 'point'], sultry: 'graceful', bodyroll: 'graceful',
   pose: 'graceful', snap: 'snap', bhangra: 'open', tease: 'graceful', lookback: 'graceful', blowkiss: ['relaxed', 'kiss'], shy: 'relaxed', hippop: 'graceful', hairflip: 'graceful', hairtwirl: ['graceful', 'relaxed'], beckon: ['graceful', 'beckon'], shoulders: 'relaxed',
   lazystretch: 'open', heart: 'heart', giggle: ['relaxed', 'kiss'], fingerwave: ['graceful', 'ripple'], leanin: 'relaxed', catwalk: 'relaxed', walk: 'relaxed', idle: 'relaxed', still: 'relaxed', turn: 'relaxed',
-  floorsit: 'flat', lie: 'relaxed', roll: 'flat', shower: 'open', showerface: 'open', showerback: 'open', stepin: 'relaxed', bathe: 'relaxed', bathboth: 'relaxed', bathshave: 'loose', bathwash: 'loose', bathsoap: 'loose', bathsubmerge: 'flat', bathplay: 'flat', laugh: 'relaxed', giggle: 'graceful', bathsoak: 'relaxed', bathpour: 'loose', bathleg: 'graceful', washface: 'loose', mirror: 'graceful', towel: 'loose',
+  floorsit: 'flat', lie: 'relaxed', roll: 'flat', shower: 'open', showerface: 'open', showerback: 'open', stepin: 'relaxed', bathe: 'relaxed', bathboth: 'relaxed', bathshave: 'loose', bathwash: 'loose', bathsoap: 'loose', bathsubmerge: 'flat', bathplay: 'flat', laugh: 'relaxed', giggle: 'graceful', lotion: 'flat', beachball: 'open', skip: 'loose', hoop: 'graceful', bubbles: 'loose', bathbubbles: 'loose', selfie: 'loose', nails: 'loose', bathbomb: 'loose', bathboat: 'loose', dtowelon: 'loose', dtoweloff: 'loose', drobeon: 'loose', drobeoff: 'loose', dturbanon: 'loose', dturbanoff: 'loose', dmaskon: 'relaxed', dmaskoff: 'relaxed', twirl: 'graceful', bathsoak: 'relaxed', bathpour: 'loose', bathleg: 'graceful', washface: 'loose', mirror: 'graceful', towel: 'loose',
   scrub: ['open', 'loose'], shave: ['flat', 'loose'], fixhair: 'graceful', itch: 'loose', adjust: 'loose', fitcheck: 'flat', sit: 'relaxed'};
 const FING = {L: {c: HS.relaxed.map(r => r.slice()), th: 0, tv: 0, pp: null, p: null}, R: {c: HS.relaxed.map(r => r.slice()), th: 0, tv: 0, pp: null, p: null}};
 const _fq = new THREE.Quaternion(), _fd = new THREE.Quaternion(), _fn = new THREE.Vector3(), _fa = new THREE.Vector3();
@@ -4475,7 +4735,7 @@ function buildWash() {
   for (const [k, c] of [[0, '#d9cfc2'], [1, '#f1ece4'], [2, '#9fb3b8']]) wMesh(new THREE.BoxGeometry(0.3, 0.07, 0.3), terry(c), vx, 0.06 + 0.072 * k + 0.0, vz - 0.95 + 0.0, g);
   const mat = wMesh(new THREE.BoxGeometry(0.85, 0.018, 0.5), terry('#c9c2b8'), tubX, 0.009, tubZ + 0.85, g, false);
   // a rubber duck floating in the bath
-  wModel('wash/rubber_duck_toy/rubber_duck_toy.gltf', 0.12, o => { o.position.set(tubX + 0.3, 0.43, tubZ + 0.05); o.rotation.y = -0.6; WASH.duck = o; });
+  wModel('wash/rubber_duck_toy/rubber_duck_toy.gltf', 0.12, o => { o.position.set(tubX + 0.3, 0.43, tubZ + 0.05); o.rotation.y = -0.6; WASH.duck = o; WASH.ducks = [0.82, 0.68, 0.92].map(sc => { const c = o.clone(); c.scale.multiplyScalar(sc); WASH.grp.add(c); return c; }); });
   // ---- more of the room
   // a teak stool by the bath (she rests a foot on it to shave her legs)
   const teak = new THREE.MeshPhysicalMaterial({color: '#8a5a34', roughness: 0.55, clearcoat: 0.3});
@@ -4533,7 +4793,7 @@ function buildWash() {
   // a white bathrobe on a hook by the towels
   wMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.06, 12), ch, x1 - 0.03, 1.7, z1 - 0.45, g).rotation.z = Math.PI / 2;
   { const robe = wLathe([[0.03, 0], [0.12, -0.05], [0.2, -0.25], [0.2, -0.6], [0.22, -0.95], [0.24, -1.15], [0.001, -1.16]], 36); robe.scale(1, 1, 0.55);
-    wMesh(robe, terry('#f4f1ec'), x1 - 0.14, 1.72, z1 - 0.45, g); }
+    WASH.robeHook = wMesh(robe, terry('#f4f1ec'), x1 - 0.14, 1.72, z1 - 0.45, g); }
   // a bath mat by the shower too
   wMesh(new THREE.BoxGeometry(0.6, 0.016, 0.4), terry('#b9b2a8'), 2.2, 0.008, -0.3, g, false);
   // the mirror really reflects: an arched pane in the frame, rendered from the room
@@ -4641,8 +4901,238 @@ function stepWash(dt) {
   for (let k = ns; k < sp.length / 3; k++) sp.set([0, -10, 0], 3 * k);
   R.geometry.attributes.position.needsUpdate = true; WASH.splash.geometry.attributes.position.needsUpdate = true;
 }
+// ---- toys, play things and dressing up: the bath ducks, a wind-up boat, bath bombs, bubbles, a beach ball, a
+// skipping rope, a hula hoop; the towel wrap, robe, turban and face mask she puts on and takes off; costumes
+const BOMBC = ['#f29ac7', '#b79cf2', '#7fd8c9', '#f5b27a', '#9ad0f5'];
+const BOMB = {n: 0, st: 0, mesh: null, fizz: null, y: 0, v: 0, x: 0, z: 0, t0: 0, tint: 0, col: new THREE.Color()};
+const BOAT = {g: null, on: 0, t0: 0, x: 0, z: 0, h: 0};
+const TOY = {prev: {}, ball: null, rope: null, hoop: null, bub: null, ht: null, turban: null};
+const DRS = {towel: 0, robe: 0, rsL: 0, rsR: 0, turban: 0, mask: 0}, NAIL = {L: 0, R: 0}, LOT = {k: 0};
+let DR = null;
+const COS = {none: [0], warrior: [1, '#5b3a25', '#8e1f26', '#d6a84a'], idol: [2, '#fdf8fc', '#f490ba', '#ff4f9a'], kunoichi: [3, '#1b1e2c', '#b3202b', '#a7b0ba'], ranger: [4, '#eef2f7', '#2a3450', '#29e3ff']};
+const COSS = {key: 'none', k: 0, goal: 0};
+function makeBoat() {
+  const g = new THREE.Group(), M = (c, o = {}) => new THREE.MeshPhysicalMaterial({color: c, roughness: 0.35, clearcoat: 0.8, ...o});
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.032, 0.06), M('#d8443a')); hull.position.y = 0.006;
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.05, 4), M('#d8443a')); bow.rotation.set(0, Math.PI / 4, -Math.PI / 2); bow.scale.set(1, 1, 0.7); bow.position.set(0.084, 0.006, 0);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.045), M('#f7f4ee')); cab.position.set(-0.01, 0.036, 0);
+  const fun = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.032, 12), M('#f2c230')); fun.position.set(-0.012, 0.066, 0);
+  const key = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.003, 6, 16), M('#c9a24a', {metalness: 0.9})); key.position.set(-0.07, 0.03, 0); key.rotation.y = Math.PI / 2;
+  for (const m of [hull, bow, cab, fun, key]) { m.castShadow = true; g.add(m); }
+  g.userData.key = key; return g;
+}
+function ballTex() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d'), cols = ['#ff4f5e', '#ffffff', '#ffd23f', '#ffffff', '#3fa7ff', '#ffffff'];
+  for (let i = 0; i < 6; i++) { x.fillStyle = cols[i]; x.fillRect(i * 256 / 6, 0, 256 / 6 + 1, 64); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const _tv = new THREE.Vector3(), _tv2 = new THREE.Vector3(), _tv3 = new THREE.Vector3(), _tl = new THREE.Vector3(), _tf = new THREE.Vector3(), _tu = new THREE.Vector3(0, 1, 0), _tm = new THREE.Matrix4(), _tq9 = new THREE.Quaternion();
+const wpos = (n, v) => bonesObj[n].getWorldPosition(v);
+// her facing, from the hips: left (toward her left hip) and forward
+function bodyAxes() { wpos('thigh_L', _tl); wpos('thigh_R', _tv); _tl.sub(_tv).setY(0).normalize(); _tf.crossVectors(_tl, _tu).normalize(); }
+function toeTips() {
+  if (!cache.body) return; const pos = cache.body.m.pos, dom = cache.body.info.dom, iL = A.BONES.indexOf('foot_L'), iR = A.BONES.indexOf('foot_R'); let zL = -9, zR = -9;
+  for (let v = 0; v < dom.length; v++) { if (dom[v] === iL) zL = Math.max(zL, pos[3 * v + 2]); else if (dom[v] === iR) zR = Math.max(zR, pos[3 * v + 2]); }
+  U.uToe.value.set(zL, zR, iL, iR); U.uHeadI.value = A.BONES.indexOf('head');
+}
+// a motion's place in its loop, and whether it just passed a point in it (once per loop)
+const loopC = (m, P) => ((time - (MSTART[m] ?? 0)) % P) / P;
+function crossed(m, P, at) { const c = loopC(m, P), pv = TOY.prev[m] ?? c; TOY.prev[m] = c; return (W[m] ?? 0) > 0.5 && pv < at && c >= at; }
+function dressGo(item, on) {
+  if (!SK || DR) return;
+  const cur = item === 'robe' ? DRS.robe : DRS[item];
+  if (on && cur > 0.95 || !on && cur < 0.05) { showHint(on ? 'She is already wearing it' : 'She is not wearing it', 1600); return; }
+  if (ACT.cur || ACT.at || ACT.q.length) actCancel();
+  if (world) exitPhysics();
+  const m = 'd' + item + (on ? 'on' : 'off');
+  DR = {m, item, on}; startMotion(m);
+}
+function startMotion(m) { G.motion = m; MSTART[m] = time; for (const x of $('motion').querySelectorAll('[data-mot]')) { x.classList.remove('on'); x.setAttribute('aria-pressed', false); } }
+function setCostume(k, anim = true) {
+  if (!COS[k]) k = 'none';
+  S.p.costume = k;
+  if (k === COSS.key && COSS.goal === (k === 'none' ? 0 : 1)) return;
+  if (k === 'none') { COSS.goal = 0; }
+  else { const c = COS[k]; COSS.key = k; U.uCos.value = c[0]; U.uCosA.value.set(c[1]); U.uCosB.value.set(c[2]); U.uCosC.value.set(c[3]); COSS.k = anim ? 0 : 1; COSS.goal = 1; }
+  if (!anim) { COSS.k = COSS.goal; if (!COSS.goal) { U.uCos.value = 0; COSS.key = 'none'; } }
+  else if (!DR && !ACT.at && !world) { DR = {m: 'twirl', item: 'twirl'}; startMotion('twirl'); }
+  for (const b of document.querySelectorAll('[data-cos]')) { b.classList.toggle('on', b.dataset.cos === k); b.setAttribute('aria-pressed', b.dataset.cos === k); }
+}
+function stepDress(dt) {
+  if (DR) {
+    const p = dressP(DR.m), pp = DR.on ? p : 1 - p;
+    if (DR.item === 'towel') DRS.towel = s3((pp - 0.3) / 0.42);
+    if (DR.item === 'robe') { DRS.rsR = s3((pp - 0.06) / 0.24); DRS.rsL = s3((pp - 0.36) / 0.24); DRS.robe = s3((pp - 0.15) / 0.6); }
+    if (DR.item === 'turban') DRS.turban = s3((pp - 0.2) / 0.4);
+    if (DR.item === 'mask') DRS.mask = DR.on ? s3((p - 0.22) / 0.63) : 1 - s3((p - 0.2) / 0.55);
+    if (p >= 1) { DR = null; startMotion('idle'); }
+  }
+  U.uWrap.value.set(DRS.towel, DRS.robe, DRS.rsR, DRS.rsL); U.uMaskK.value = DRS.mask;
+  if (WASH.robeHook) WASH.robeHook.visible = DRS.robe < 0.01 && DRS.rsR < 0.01;
+  // the towel held open in her hands while she wraps it on or takes it off
+  const holdT = DR && DR.item === 'towel' && (DR.on ? dressP(DR.m) < 0.5 : dressP(DR.m) > 0.55);
+  if (holdT || TOY.ht) {
+    if (!TOY.ht) { TOY.ht = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.012), new THREE.MeshPhysicalMaterial({color: '#efd9e0', roughness: 1, sheen: 1, sheenColor: new THREE.Color('#fff')})); TOY.ht.castShadow = true; scene.add(TOY.ht); }
+    TOY.ht.visible = !!holdT;
+    if (holdT) { wpos('hand_L', _tv); wpos('hand_R', _tv2); const d = _tv3.subVectors(_tv, _tv2), L = d.length();
+      TOY.ht.position.addVectors(_tv, _tv2).multiplyScalar(0.5).add(_tu.clone().multiplyScalar(-0.33)); TOY.ht.scale.set(Math.max(0.3, L), 0.72, 1);
+      TOY.ht.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.setY(0).normalize()); }
+  }
+  // the towel turban on her head; her hair is tucked away under it
+  if (DRS.turban > 0.01 || TOY.turban) {
+    if (!TOY.turban && bonesObj.head && eyes.length) {
+      const g = new THREE.Group(), m = new THREE.MeshPhysicalMaterial({color: '#efd9e0', roughness: 1, sheen: 1, sheenColor: new THREE.Color('#ffffff'), sheenRoughness: 0.5});
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.096, 32, 20), m); dome.scale.set(1, 0.95, 1.1); dome.position.set(0, 0.03, -0.02);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.02, 12, 40), m); band.rotation.x = Math.PI / 2 + 0.3; band.position.set(0, 0.012, -0.004); band.scale.set(1, 1.12, 1);
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.04, 18, 12), m); knot.scale.set(1, 0.8, 1.3); knot.position.set(0, 0.085, -0.085);
+      for (const x of [dome, band, knot]) { x.castShadow = true; g.add(x); }
+      bonesObj.head.add(g); TOY.turban = g;
+    }
+    const g = TOY.turban;
+    if (g) {
+      const e0 = eyes[0].position, e1 = eyes[1].position, n = eyes[0].userData.n, up = new THREE.Vector3(...rotT(SK.head.R, [0, 1, 0])), sc = MR.eye.L.r / 0.0165;
+      g.position.addVectors(e0, e1).multiplyScalar(0.5).addScaledVector(up, 0.036 * sc).addScaledVector(n, -0.034 * sc);
+      _tm.makeBasis(new THREE.Vector3().crossVectors(up, n).normalize(), up, n); g.quaternion.setFromRotationMatrix(_tm);
+      g.visible = DRS.turban > 0.01; g.scale.setScalar(sc * (0.7 + 0.3 * DRS.turban));
+    }
+    for (const st of strands) if (st.a.type !== 'brow' && st.a.type !== 'lash') st.line.visible = DRS.turban < 0.35;
+  }
+  // costume sweep
+  COSS.k += Math.sign(COSS.goal - COSS.k) * Math.min(Math.abs(COSS.goal - COSS.k), dt / 1.3);
+  if (COSS.goal === 0 && COSS.k <= 0 && COSS.key !== 'none') { COSS.key = 'none'; U.uCos.value = 0; }
+  U.uCosK.value = s3(COSS.k);
+  if ((S.p.costume ?? 'none') !== (COSS.goal ? COSS.key : 'none')) setCostume(S.p.costume ?? 'none', false);
+}
+function stepToys(dt) {
+  if (!SK) return;
+  if (U.uToe.value.z < 0) toeTips();
+  stepDress(dt);
+  bodyAxes();
+  // nail polish dries on as she paints, lotion soaks in slowly
+  if ((W.nails ?? 0) > 0.5) { const lt = time - MSTART.nails; NAIL.R = Math.max(NAIL.R, s3((lt - 1.4) / 4.5)); NAIL.L = Math.max(NAIL.L, s3((lt - 8) / 4.5)); }
+  U.uNailK.value.set(NAIL.L, NAIL.R);
+  if ((W.lotion ?? 0) > 0.5 && (time - MSTART.lotion) % 10 > 2) LOT.k = Math.min(1, LOT.k + dt * 0.12); else LOT.k = Math.max(0, LOT.k - dt * 0.004);
+  U.uLotion.value = 0.8 * LOT.k;
+  // the phone's flash on each pose
+  if (PROPM.phone?.visible) PROPM.phone.userData.flash.emissiveIntensity = ((time - MSTART.selfie) % 3) > 1.45 && ((time - MSTART.selfie) % 3) < 1.6 ? 4 : 0;
+  // beach ball: in her hands, tossed up and caught, bounced off the floor and caught
+  const wb = W.beachball ?? 0;
+  if (wb > 0.3 || TOY.ball) {
+    if (!TOY.ball) { TOY.ball = new THREE.Mesh(new THREE.SphereGeometry(0.16, 32, 20), new THREE.MeshPhysicalMaterial({map: ballTex(), roughness: 0.25, clearcoat: 1})); TOY.ball.castShadow = true; scene.add(TOY.ball); }
+    const B = TOY.ball; B.visible = wb > 0.3;
+    if (B.visible) {
+      wpos('hand_L', _tv); wpos('hand_R', _tv2); const hm = _tv3.addVectors(_tv, _tv2).multiplyScalar(0.5).addScaledVector(_tf, 0.1), c = loopC('beachball', 3.4);
+      let y = hm.y, f = 0, fly = false;
+      if (c > 0.12 && c < 0.47) { const s2 = (c - 0.12) / 0.35; y = hm.y + 0.95 * (1 - (2 * s2 - 1) ** 2); fly = true; }
+      else if (c > 0.6 && c < 0.88) { const s2 = (c - 0.6) / 0.28, a = Math.abs(2 * s2 - 1), D = hm.y - 0.16; y = 0.16 + D * (1 - (1 - a) ** 2); f = 0.18 * (1 - a); fly = true; }
+      B.position.set(hm.x, Math.max(0.16, y), hm.z).addScaledVector(_tf, f); if (fly) B.rotation.x += dt * 4; B.rotation.y += dt * 0.5;
+    }
+  }
+  // skipping rope: swung round her, over her head and under her feet
+  const ws = W.skip ?? 0;
+  if (ws > 0.3 || TOY.rope) {
+    if (!TOY.rope) { TOY.rope = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({color: '#ff4f9a', roughness: 0.5})); TOY.rope.castShadow = true; TOY.rope.frustumCulled = false; scene.add(TOY.rope); }
+    TOY.rope.visible = ws > 0.3;
+    if (TOY.rope.visible) {
+      wpos('hand_L', _tv); wpos('hand_R', _tv2); const hy = (_tv.y + _tv2.y) / 2, top = wpos('head', new THREE.Vector3()).y + 0.3 * SK.pelvis.u, th = TAU * time / 0.6, cth = Math.cos(th);
+      const Lr = (top - hy) * (1 + cth) / 2 + (hy + 0.004) * (1 - cth) / 2, dir = new THREE.Vector3().copy(_tu).multiplyScalar(cth).addScaledVector(_tf, Math.sin(th)), pts = [];
+      for (let i = 0; i <= 24; i++) { const sv = i / 24, P = new THREE.Vector3().lerpVectors(_tv, _tv2, sv).addScaledVector(dir, Lr * Math.sin(Math.PI * sv)); P.y = Math.max(0.006, P.y); pts.push(P); }
+      const old = TOY.rope.geometry; TOY.rope.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.006, 5); old.dispose();
+    }
+  }
+  // hula hoop: round her waist, carried round by her hips
+  const wh = W.hoop ?? 0;
+  if (wh > 0.3 || TOY.hoop) {
+    if (!TOY.hoop) { TOY.hoop = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.012, 10, 72), new THREE.MeshPhysicalMaterial({color: '#7a5cff', roughness: 0.3, clearcoat: 1, iridescence: 0.6})); TOY.hoop.castShadow = true; scene.add(TOY.hoop); }
+    TOY.hoop.visible = wh > 0.3;
+    if (TOY.hoop.visible) {
+      const w = TAU * time / 0.8, c = Math.cos(w), sn = Math.sin(w), waist = wpos('abdomen', new THREE.Vector3()), rw = 0.15 * SK.pelvis.u;
+      const d = new THREE.Vector3().copy(_tl).multiplyScalar(c).addScaledVector(_tf, sn);
+      TOY.hoop.position.copy(waist).addScaledVector(d, -(0.46 - rw)); TOY.hoop.position.y -= 0.02;
+      TOY.hoop.rotation.set(Math.PI / 2 + 0.07 * sn, 0, 0.07 * c);
+    }
+  }
+  // bubbles: from the wand while she blows and while she waves it
+  stepBubbles(dt);
+  if (!WASH.on || !WASH.spots) return;
+  const [tx, tz] = WASH.spots.tub;
+  // the extra ducks drift slowly round the foot of the bath
+  if (WASH.ducks) for (const [i, d] of WASH.ducks.entries()) { const ph = i * 2.1, t = time, k = (W.bathplay ?? 0) > 0.5 ? 2.5 : 1;
+    const x = tx + 0.78 + 0.14 * Math.sin(t * 0.11 * k + ph), z = tz + 0.27 * Math.sin(t * 0.08 * k + ph * 1.7);
+    const px = d.position.x, pz = d.position.z; d.position.set(x, 0.43 + 0.006 * Math.sin(t * 1.5 + ph), z); if (Math.hypot(x - px, z - pz) > 1e-5) d.rotation.y = Math.atan2(x - px, z - pz) - Math.PI / 2; d.rotation.z = 0.05 * Math.sin(t * 1.2 + ph); }
+  // the wind-up boat: set down on the water at her feet, it paddles in circles there until it runs down
+  if (crossed('bathboat', 14, 0.6)) { if (!BOAT.g) { BOAT.g = makeBoat(); WASH.grp.add(BOAT.g); } wpos('hand_L', _tv); BOAT.x = Math.max(tx + 0.45, Math.min(tx + 0.95, _tv.x)); BOAT.z = Math.max(tz - 0.25, Math.min(tz + 0.25, _tv.z)); BOAT.h = 0; BOAT.on = 1; BOAT.t0 = time; }
+  if (BOAT.g) {
+    BOAT.g.visible = BOAT.on && ACT.at === 'bath';
+    if (BOAT.g.visible) {
+      const age = time - BOAT.t0, sp = 0.11 * Math.max(0, Math.min(1, 1 - (age - 13) / 6)), cx = tx + 0.72, cz = tz, dx = BOAT.x - cx, dz = BOAT.z - cz;
+      BOAT.h += dt * (0.9 + 0.4 * Math.sin(time * 0.7)) * (sp > 0 ? 1 : 0);
+      if ((dx / 0.22) ** 2 + (dz / 0.28) ** 2 > 1) { let want = Math.atan2(-dz, -dx), dd = want - BOAT.h; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); BOAT.h += Math.sign(dd) * Math.min(Math.abs(dd), dt * 2.5); }
+      BOAT.x += Math.cos(BOAT.h) * sp * dt; BOAT.z += Math.sin(BOAT.h) * sp * dt;
+      BOAT.g.position.set(BOAT.x, 0.432 + 0.004 * Math.sin(time * 9), BOAT.z); BOAT.g.rotation.set(0.04 * Math.sin(time * 9 * (sp > 0 ? 1 : 0.2)), -BOAT.h, 0);
+      BOAT.g.userData.key.rotation.x += dt * 12 * sp / 0.11;
+    }
+  }
+  // bath bombs: dropped from her hand, they fall in, float and fizz away, colouring the water
+  if (crossed('bathbomb', 11, 0.42)) {
+    if (!BOMB.mesh) { BOMB.mesh = new THREE.Mesh(new THREE.SphereGeometry(0.032, 20, 14), new THREE.MeshStandardMaterial({roughness: 0.95})); WASH.grp.add(BOMB.mesh);
+      const N = 90, ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); BOMB.fizz = new THREE.Points(ge, new THREE.PointsMaterial({color: '#ffffff', size: 0.008, transparent: true, opacity: 0.8, depthWrite: false})); BOMB.fizz.frustumCulled = false; BOMB.fizz.userData.l = new Float32Array(N).map(() => Math.random()); WASH.grp.add(BOMB.fizz); }
+    wpos('hand_R', _tv); BOMB.x = Math.max(tx - 0.3, Math.min(tx + 0.9, _tv.x)); BOMB.z = Math.max(tz - 0.3, Math.min(tz + 0.3, _tv.z)); BOMB.y = _tv.y; BOMB.v = 0; BOMB.st = 1;
+    BOMB.col.set(BOMBC[BOMB.n % BOMBC.length]); BOMB.mesh.material.color.copy(BOMB.col); BOMB.mesh.scale.setScalar(1); BOMB.n++;
+    if (PROPM.bomb) PROPM.bomb.userData.m.material.color.set(BOMBC[BOMB.n % BOMBC.length]);
+  }
+  if (BOMB.mesh) {
+    BOMB.mesh.visible = BOMB.st > 0 && WASH.on; BOMB.fizz.visible = BOMB.st === 2;
+    if (BOMB.st === 1) { BOMB.v -= 9.8 * dt; BOMB.y += BOMB.v * dt; if (BOMB.y <= 0.44) { BOMB.y = 0.44; BOMB.st = 2; BOMB.t0 = time; } }
+    if (BOMB.st === 2) { const age = time - BOMB.t0, k = Math.max(0, 1 - age / 9); BOMB.mesh.scale.setScalar(Math.max(0.05, k)); BOMB.y = 0.438 + 0.004 * Math.sin(time * 6);
+      BOMB.x += Math.sin(time * 0.7) * dt * 0.02; BOMB.tint = Math.min(1, BOMB.tint + dt * 0.12); WASH.bombCol = BOMB.col;
+      const P = BOMB.fizz.geometry.attributes.position.array, L = BOMB.fizz.userData.l;
+      for (let i = 0; i < L.length; i++) { L[i] += dt * (0.8 + (i % 7) * 0.1); if (L[i] > 1) L[i] = 0; const a = i * 2.39996, r = (0.02 + 0.05 * L[i]) * (0.4 + k);
+        P[3 * i] = BOMB.x + Math.cos(a + time) * r; P[3 * i + 1] = 0.44 + 0.07 * L[i] * (0.3 + k); P[3 * i + 2] = BOMB.z + Math.sin(a + time) * r; }
+      BOMB.fizz.geometry.attributes.position.needsUpdate = true; BOMB.fizz.material.opacity = 0.8 * k;
+      if (age > 9) BOMB.st = 0; }
+    BOMB.mesh.position.set(BOMB.x, BOMB.y, BOMB.z);
+  }
+  // the water takes the colour, and goes clear again once she is out
+  if (ACT.at !== 'bath') BOMB.tint = Math.max(0, BOMB.tint - dt * 0.05);
+  if (WASH.water) { WASH.baseCol ??= WASH.water.material.color.clone(); WASH.water.material.color.copy(WASH.baseCol).lerp(WASH.bombCol ?? WASH.baseCol, 0.8 * BOMB.tint); WASH.water.material.opacity = 0.5 + 0.3 * BOMB.tint; }
+}
+const BUB = {n: 60, p: null, v: null, l: null, s: null, life: null, acc: 0};
+function stepBubbles(dt) {
+  const wm = Math.max(W.bubbles ?? 0, W.bathbubbles ?? 0), m = (W.bubbles ?? 0) >= (W.bathbubbles ?? 0) ? 'bubbles' : 'bathbubbles';
+  if (wm < 0.3 && !TOY.bub) return;
+  if (!TOY.bub) {
+    TOY.bub = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshPhysicalMaterial({color: '#ffffff', roughness: 0, metalness: 0, transparent: true, opacity: 0.22, iridescence: 1, iridescenceIOR: 1.3, iridescenceThicknessRange: [200, 600], envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide}), BUB.n);
+    TOY.bub.frustumCulled = false; scene.add(TOY.bub);
+    BUB.p = new Float32Array(BUB.n * 3); BUB.v = new Float32Array(BUB.n * 3); BUB.l = new Float32Array(BUB.n); BUB.s = new Float32Array(BUB.n); BUB.life = new Float32Array(BUB.n);
+  }
+  // spawn at the wand's ring
+  const g = PROPM.wand;
+  if (wm > 0.5 && g?.visible) {
+    const c = loopC(m, 6), rate = c > 0.26 && c < 0.6 ? 12 : c > 0.68 && c < 0.95 ? 6 : 0; BUB.acc += rate * dt;
+    g.updateMatrixWorld(true); const ring = g.localToWorld(_tv.set(0, 0.16, 0));
+    while (BUB.acc >= 1) { BUB.acc--; let i = -1; for (let k = 0; k < BUB.n; k++) if (BUB.l[k] <= 0) { i = k; break; } if (i < 0) break;
+      const blow = rate > 7, sp = blow ? 0.35 + Math.random() * 0.25 : 0.05;
+      BUB.p.set([ring.x, ring.y, ring.z], 3 * i); BUB.v.set([_tf.x * sp + (Math.random() - 0.5) * 0.15, 0.05 + Math.random() * 0.1, _tf.z * sp + (Math.random() - 0.5) * 0.15], 3 * i);
+      BUB.s[i] = 0.01 + Math.random() * 0.022; BUB.life[i] = 3 + Math.random() * 4; BUB.l[i] = BUB.life[i]; }
+  }
+  let any = 0;
+  for (let i = 0; i < BUB.n; i++) {
+    if (BUB.l[i] <= 0) { _tm.makeScale(0, 0, 0); TOY.bub.setMatrixAt(i, _tm); continue; } any = 1;
+    BUB.l[i] -= dt; const o = 3 * i, dr = Math.exp(-dt * 0.8);
+    BUB.v[o] = BUB.v[o] * dr + Math.sin(time * 1.3 + i) * dt * 0.04; BUB.v[o + 1] = BUB.v[o + 1] * dr + dt * 0.015; BUB.v[o + 2] = BUB.v[o + 2] * dr + Math.cos(time * 1.1 + i * 1.7) * dt * 0.04;
+    BUB.p[o] += BUB.v[o] * dt; BUB.p[o + 1] += BUB.v[o + 1] * dt; BUB.p[o + 2] += BUB.v[o + 2] * dt;
+    if (BUB.p[o + 1] < 0.02 || BUB.p[o + 1] > 2.8) BUB.l[i] = 0;
+    const age = BUB.life[i] - BUB.l[i], sc = BUB.s[i] * Math.min(1, age * 6) * (BUB.l[i] < 0.08 ? BUB.l[i] / 0.08 : 1);
+    _tm.compose(_tv2.set(BUB.p[o], BUB.p[o + 1], BUB.p[o + 2]), _tq9.identity(), _tv3.setScalar(sc)); TOY.bub.setMatrixAt(i, _tm);
+  }
+  TOY.bub.instanceMatrix.needsUpdate = true; TOY.bub.visible = !!any;
+}
 // ---- things held in her right hand while a motion that uses them plays: a sponge, a razor, a towel
 const PROPOF = {scrub: 'sponge', shave: 'razor', towel: 'towel', bathshave: 'razor', bathwash: 'sponge', bathsoap: 'soap'}, PROPM = {};
+// [motion, prop, hand, when (seconds since the motion started) or null]
+const PROPS = [['lotion', 'lotion', 'L', lt => (lt % 10) < 1.9], ['bubbles', 'wand', 'R'], ['bubbles', 'bottle', 'L'], ['bathbubbles', 'wand', 'R'], ['bathbubbles', 'bottle', 'L'], ['selfie', 'phone', 'R'],
+  ['nails', 'brush', 'R', lt => lt < 13.4], ['nails', 'polish', 'L', lt => lt < 13.4], ['bathbomb', 'bomb', 'R', lt => (lt % 11) < 11 * 0.42], ['bathboat', 'boat', 'L', lt => (lt % 14) < 14 * 0.6], ['dmaskon', 'jar', 'L', lt => lt < 3.4]];
 function propMesh(k) {
   if (PROPM[k]) return PROPM[k];
   const g = new THREE.Group();
@@ -4650,16 +5140,27 @@ function propMesh(k) {
   if (k === 'razor') { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.13, 12), new THREE.MeshPhysicalMaterial({color: '#e58fb0', roughness: 0.3, clearcoat: 1})); h.position.y = 0.02;
     const hd = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.014, 0.012), new THREE.MeshStandardMaterial({color: '#dfe3e8', metalness: 0.9, roughness: 0.2})); hd.position.y = 0.09; g.add(h, hd); }
   if (k === 'soap') { const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.035, 6, 14), new THREE.MeshPhysicalMaterial({color: '#f3d9e6', roughness: 0.35, clearcoat: 0.6})); m.scale.set(1, 1, 0.6); m.rotation.z = Math.PI / 2; m.position.y = 0.01; g.add(m); }
+  const PM = (c, o = {}) => new THREE.MeshPhysicalMaterial({color: c, roughness: 0.3, clearcoat: 0.6, ...o});
+  if (k === 'lotion') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.13, 20), PM('#f4efe6')); m.position.y = 0.02; const pmp = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.04, 10), PM('#e9b9c8')); pmp.position.y = 0.1; g.add(m, pmp); }
+  if (k === 'wand') { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.16, 8), PM('#ff6fae')); st.position.y = 0.06; const rg = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.003, 8, 24), PM('#ff6fae')); rg.position.y = 0.16; g.add(st, rg); }
+  if (k === 'bottle') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.09, 16), PM('#8fd3ff', {transmission: 0.6, opacity: 0.8, transparent: true})); m.position.y = 0.02; const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.015, 16), PM('#ff6fae')); cap.position.y = 0.072; g.add(m, cap); }
+  if (k === 'phone') { const m = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.155, 0.009), PM('#1b1c22', {metalness: 0.4})); m.position.set(0, 0.06, 0.012); const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.004, 14), new THREE.MeshStandardMaterial({color: '#05060a', emissive: '#ffffff', emissiveIntensity: 0})); cam.rotation.x = Math.PI / 2; cam.position.set(0.02, 0.12, 0.018); g.userData.flash = cam.material; g.add(m, cam); }
+  if (k === 'brush') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.08, 10), PM('#222')); m.position.y = 0.03; const tip = new THREE.Mesh(new THREE.ConeGeometry(0.004, 0.012, 8), PM('#c41a3b')); tip.position.y = 0.075; g.add(m, tip); }
+  if (k === 'polish') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, 0.035, 14), PM('#c41a3b', {transmission: 0.3})); m.position.y = 0.01; const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 10), PM('#111')); cap.position.y = 0.04; g.add(m, cap); }
+  if (k === 'bomb') { const m = new THREE.Mesh(new THREE.SphereGeometry(0.032, 20, 14), new THREE.MeshStandardMaterial({color: BOMBC[BOMB.n % BOMBC.length], roughness: 0.95})); m.position.y = 0.02; g.add(m); g.userData.m = m; }
+  if (k === 'boat') { const b = makeBoat(); b.scale.setScalar(1); b.position.y = 0.02; g.add(b); }
+  if (k === 'jar') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 20), PM('#f2f2f2')); const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.004, 20), new THREE.MeshStandardMaterial({color: '#9fcfae', roughness: 0.9})); lid.position.y = 0.016; g.add(m, lid); }
   if (k === 'towel') { const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 0.28), new THREE.MeshPhysicalMaterial({color: '#f1ece4', roughness: 1, sheen: 1, sheenColor: new THREE.Color('#fff')})); m.position.set(0, -0.1, 0.03); g.add(m); }
   g.traverse(m => { if (m.isMesh) m.castShadow = true; }); g.visible = false; scene.add(g); return PROPM[k] = g;
 }
 const _hq = new THREE.Quaternion(), _hp = new THREE.Vector3(), _ho = new THREE.Vector3();
 function stepProps() {
   if (!SK || !bonesObj.hand_R) return;
-  const want = {}; for (const m in PROPOF) if ((W[m] ?? 0) > 0.5) want[PROPOF[m]] = 1;
-  for (const k of ['sponge', 'razor', 'towel', 'soap']) {
+  const want = {}; for (const m in PROPOF) if ((W[m] ?? 0) > 0.5) want[PROPOF[m]] = 'R';
+  for (const [m, k, hd, when] of PROPS) if ((W[m] ?? 0) > 0.5 && (!when || when(time - (MSTART[m] ?? 0)))) want[k] = hd;
+  for (const k of ['sponge', 'razor', 'towel', 'soap', 'lotion', 'wand', 'bottle', 'phone', 'brush', 'polish', 'bomb', 'boat', 'jar']) {
     if (!want[k] && !PROPM[k]) continue; const g = propMesh(k); g.visible = !!want[k]; if (!g.visible) continue;
-    const h = bonesObj.hand_R; h.updateWorldMatrix(true, false); h.matrixWorld.decompose(_hp, _hq, _ho);
+    const h = bonesObj['hand_' + want[k]]; h.updateWorldMatrix(true, false); h.matrixWorld.decompose(_hp, _hq, _ho);
     // held in the palm: a little way along the hand from the wrist and toward the palm side
     const u = SK.pelvis.u; g.position.copy(_hp).add(_ho.set(0, 0.075 * u, 0.025 * u).applyQuaternion(_hq)); g.quaternion.copy(_hq); g.scale.setScalar(u);
   }
@@ -4672,7 +5173,7 @@ function actCancel() { ACT.seatK = 0; LOCO.turn = false; if (ACT.at === 'bath') 
 function actFx(fx = {}) { ACT.fx = fx; if (WASH.tap) WASH.tap.visible = !!fx.tap; if (WASH.handTowel) WASH.handTowel.visible = !!fx.towel; }
 // the shower and bath each have several things she can do there; asking for another while she is already in
 // them switches straight over, without climbing out and back in
-const SHOWERS = {shower: 0, showerface: 0, showerback: Math.PI, scrub: 0}, BATHS = {bathe: 0.15, bathsoak: 0.28, bathpour: -0.04, bathleg: 0.1, bathboth: 0.11, bathshave: 0.0, bathwash: -0.04, bathsoap: -0.04, bathsubmerge: 0.33, bathplay: -0.02};
+const SHOWERS = {shower: 0, showerface: 0, showerback: Math.PI, scrub: 0}, BATHS = {bathe: 0.15, bathsoak: 0.28, bathpour: -0.04, bathleg: 0.1, bathboth: 0.11, bathshave: 0.0, bathwash: -0.04, bathsoap: -0.04, bathsubmerge: 0.33, bathplay: -0.02, bathbubbles: -0.04, bathbomb: -0.04, bathboat: -0.04};
 function actGo(name, how) {
   if (!WASH.on || !SK) return;
   if (world) exitPhysics();
@@ -4682,7 +5183,7 @@ function actGo(name, how) {
   // first leave wherever she is
   if (ACT.at === 'bath') q.push({play: 'still', t: 0.6}, {move: [tx + 0.1, tz], t: 1.0, motion: 'still'}, {face: 0}, {move: [tx + 0.1, tz + 0.9], t: 1.6, motion: 'stepin', fy: 0, at: null});
   if (ACT.at === 'shower') q.push({walk: [2.35, -1.1]}, {walk: [2.35, -0.3]});
-  if (ACT.at === 'edge') q.push({move: [tx + 0.1, tz + 0.9], t: 1.1, motion: 'idle', seat: 0, at: null});
+  if (ACT.at === 'edge') q.push({move: [tx + 0.1, tz + 0.95], t: 1.1, motion: 'idle', seat: 0, at: null});
   const sh = how && SHOWERS[how] !== undefined ? how : 'shower', bt = how && BATHS[how] !== undefined ? how : 'bathe';
   const P = {
     shower: [{walk: [2.35, -0.3]}, {walk: [2.35, -1.1]}, {walk: [hx, hz], at: 'shower'}, {face: SHOWERS[sh]}, {play: sh, fx: {rain: 1, wet: 1}}],
@@ -4691,7 +5192,8 @@ function actGo(name, how) {
     mirror: [{walk: [vx + 0.8, vz - 0.05]}, {face: -Math.PI / 2}, {play: how || 'mirror'}],
     tallmirror: [{walk: S.tall}, {face: Math.atan2(0.23, 0.97)}, {play: how || 'fitcheck'}],
     towel: [{walk: [rx - 0.62, rz]}, {face: Math.PI / 2}, {play: 'towel', fx: {dry: 1}}],
-    edge: [{walk: [tx + 0.1, tz + 0.9]}, {face: 0}, {move: [tx + 0.1, tz + 0.5], t: 1.2, motion: 'sit', seat: 1, seatY: 0.63, at: 'edge'}, {play: 'sit'}],
+    edge: [{walk: [tx + 0.1, tz + 0.95]}, {face: 0}, {move: [tx + 0.1, tz + 0.55], t: 1.2, motion: 'sit', seat: 1, seatY: 0.63, at: 'edge'}, {play: 'sit'}],
+    nails: [{walk: [tx + 0.1, tz + 0.95]}, {face: 0}, {move: [tx + 0.1, tz + 0.55], t: 1.2, motion: 'sit', seat: 1, seatY: 0.63, at: 'edge'}, {play: 'nails'}],
     shave: [{walk: [sx + 0.1, sz + 0.47]}, {face: Math.PI}, {play: 'shave', at: 'stool'}],
     centre: [{walk: [0, 0]}, {face: 0}, {play: 'idle', t: 0.1}]}[name];
   ACT.q = q.concat(P); ACT.cur = null; actFx();
@@ -4725,6 +5227,9 @@ function stepAct(dt) {
 function initActs() {
   const box = $('washacts'); if (!box) return;
   box.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) actGo(b.dataset.act, b.dataset.how); });
+  box.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (b && b.dataset.x === 'nailoff') { NAIL.L = 0; NAIL.R = 0; } });
+  $('wearacts').addEventListener('click', e => { const d = e.target.closest('[data-dress]'); if (d) dressGo(d.dataset.dress, d.dataset.on === '1');
+    const c = e.target.closest('[data-cos]'); if (c) setCostume(c.dataset.cos); });
 }
 function initWash() {
   initActs();
@@ -4827,6 +5332,7 @@ function initPOV() { $('povbtn')?.addEventListener('click', () => setPOV(!POV.on
 function stepStudio(dt) {
   stepKeys(dt);
   stepProps();
+  stepToys(dt);
   stepWash(dt);
   const ey = MR?.eye?.L; if (ey) U.uEye.value.set(Math.abs(ey.c[0]), ey.c[1], ey.c[2], ey.r);
 }
