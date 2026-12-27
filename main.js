@@ -1329,7 +1329,7 @@ const MOTIONS = {
     // along the rim, one hand now and then trailing water over her shoulder
     const br = Math.sin(t * TAU / 5.5), lt = t - (MSTART.bathe ?? 0), sp = Math.max(0, Math.sin(lt * TAU / 12)) ** 3, sw = Math.sin(t * 0.3);
     return {br: 1.2 * br, gnd: 1, flr: 1, tilt: -0.95, off: [0, 0, 0], r: {chest: [0.12 + 0.02 * br, 0, 0], neck: [0.25, 0, 0], head: [0.15, 0.25 * sw, 0.06 * sw],
-      thigh_L: [-1.3, 0, 0.06], shin_L: [1.5, 0, 0], foot_L: [0.75, 0, 0], thigh_R: [-1.2, 0, -0.04], shin_R: [1.3, 0, 0], foot_R: [0.85, 0, 0],
+      thigh_L: [-1.0, 0, 0.02], shin_L: [0.75, 0, 0], foot_L: [0.75, 0, 0], thigh_R: [-0.85, 0, -0.01], shin_R: [0.45, 0, 0], foot_R: [0.85, 0, 0],
       upperArm_L: [-0.5, 0, 0.22], forearm_L: [-1.0, 0, 0], upperArm_R: [-0.5 - 1.5 * sp, 0, -0.22 - 0.15 * sp], forearm_R: [-1.0 - 1.1 * sp, 0, 0], hand_R: [-0.3 * sp, 0, 0]}};
   },
   washface(t) {
@@ -1438,7 +1438,7 @@ const MOTIONS = {
     // soaking low: slid down until the water reaches her shoulders, head resting back on the rim, arms floating
     const br = Math.sin(t * TAU / 6), sw = Math.sin(t * 0.25);
     return {br: 1.1 * br, gnd: 1, flr: 1, tilt: -1.1, off: [0, 0, 0], r: {chest: [0.12 + 0.02 * br, 0, 0], neck: [0.4, 0, 0], head: [0.05, 0.15 * sw, 0],
-      thigh_L: [-1.3, 0, 0.05], shin_L: [1.95, 0, 0], foot_L: [0.45, 0, 0], thigh_R: [-1.2, 0, -0.04], shin_R: [1.8, 0, 0], foot_R: [0.5, 0, 0],
+      thigh_L: [-1.05, 0, 0.02], shin_L: [1.2, 0, 0], foot_L: [0.7, 0, 0], thigh_R: [-0.9, 0, -0.01], shin_R: [0.95, 0, 0], foot_R: [0.8, 0, 0],
       upperArm_L: [-0.45, 0, 0.1 + 0.03 * sw], forearm_L: [-1.2, 0, 0], upperArm_R: [-0.45, 0, -0.1 - 0.03 * sw], forearm_R: [-1.2, 0, 0]}};
   },
   bathpour(t) {
@@ -1467,8 +1467,8 @@ const MOTIONS = {
     // shaving in the bath: one leg lifted out of the water, the razor drawn slowly up her shin from ankle to knee,
     // a rinse in the water, the other hand steadying her calf
     const lt = t - (MSTART.bathshave ?? 0), c = (lt % 3.4) / 3.4, s = kf(c, [[0, 0], [0.12, 0], [0.62, 1], [0.72, 1], [0.86, 0.4], [1, 0]]), dip = kf(c, [[0.72, 0], [0.82, 1], [0.9, 1], [1, 0]]), br = Math.sin(t * TAU / 5);
-    return {br, gnd: 1, flr: 1, tilt: -0.4, off: [0, 0, 0], r: {abdomen: [0.15, 0, 0], chest: [0.35, 0, 0], neck: [0.15, 0, 0], head: [0.35, -0.12, 0],
-      thigh_R: [-2.05, 0, -0.08], shin_R: [0.95, 0, 0], foot_R: [0.55, 0, 0], thigh_L: [-1.45, 0, 0.1], shin_L: [1.35, 0, 0], foot_L: [0.8, 0, 0],
+    return {br, gnd: 1, flr: 1, tilt: -0.8, off: [0, 0, 0], r: {abdomen: [0.15, 0, 0], chest: [0.35, 0, 0], neck: [0.15, 0, 0], head: [0.35, -0.12, 0],
+      thigh_R: [-1.75, 0, -0.05], shin_R: [0.75, 0, 0], foot_R: [0.55, 0, 0], thigh_L: [-1.3, 0, 0.06], shin_L: [1.22, 0, 0], foot_L: [0.88, 0, 0],
       upperArm_R: [-1.2 + 0.15 * s + 0.35 * dip, 0, 0.24], forearm_R: [-0.12 - 0.85 * s + 0.15 * dip, 0, 0], hand_R: [0.15, 0, 0],
       upperArm_L: [-1.2, 0, -0.05], forearm_L: [-0.3, 0, 0], hand_L: [0.35, 0, 0]}};
   },
@@ -4412,16 +4412,16 @@ function buildWash() {
   const win = wMesh(new THREE.PlaneGeometry(1.1, 0.7), new THREE.MeshStandardMaterial({color: '#fff', emissive: '#e8f2ff', emissiveIntensity: 1.4}), -1.55, 2.05, z0 + 0.004, g, false);
   for (const [w, h, x, y] of [[1.2, 0.05, -1.55, 2.4], [1.2, 0.05, -1.55, 1.7], [0.05, 0.75, -2.125, 2.05], [0.05, 0.75, -0.975, 2.05], [0.03, 0.7, -1.55, 2.05]]) wMesh(new THREE.BoxGeometry(w, h, 0.05), new THREE.MeshStandardMaterial({color: '#f2f2f0', roughness: 0.4}), x, y, z0 + 0.02, g);
   // freestanding oval bathtub: one turned profile (outside, rolled rim, deep bowl) stretched into an oval
-  const tubX = -1.55, tubZ = z0 + 0.72, tub = new THREE.Group(); tub.position.set(tubX, 0, tubZ); g.add(tub);
+  const tubX = -1.33, tubZ = z0 + 0.78, tub = new THREE.Group(); tub.position.set(tubX, 0, tubZ); g.add(tub);
   const prof = [[0.001, 0.0], [0.3, 0.0], [0.345, 0.012], [0.37, 0.05], [0.42, 0.2], [0.47, 0.42], [0.5, 0.56], [0.505, 0.6], [0.495, 0.622], [0.475, 0.628], [0.455, 0.615], [0.445, 0.58],
     [0.43, 0.45], [0.4, 0.28], [0.35, 0.14], [0.27, 0.085], [0.12, 0.07], [0.001, 0.068]];
-  const tg = wLathe(prof, 96); tg.scale(1.72, 1, 0.8);
+  const tg = wLathe(prof, 96); tg.scale(2.3, 1, 1.0); // 2.3 m by 1 m: room for her to stretch out
   wMesh(tg, new THREE.MeshPhysicalMaterial({color: '#fbfbf8', roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide}), 0, 0, 0, tub);
-  const wg = new THREE.CircleGeometry(0.418, 64); wg.scale(1.72, 0.8, 1); wg.rotateX(-Math.PI / 2);
+  const wg = new THREE.CircleGeometry(0.418, 64); wg.scale(2.3, 1.0, 1); wg.rotateX(-Math.PI / 2);
   WASH.water = wMesh(wg, new THREE.MeshPhysicalMaterial({color: '#bfe3ee', roughness: 0.02, metalness: 0, transparent: true, opacity: 0.5, clearcoat: 1, depthWrite: false}), 0, 0.43, 0, tub, false);
-  const drain = wMesh(new THREE.CylinderGeometry(0.03, 0.03, 0.004, 24), wChrome(), -0.5, 0.072, 0, tub, false);
+  const drain = wMesh(new THREE.CylinderGeometry(0.03, 0.03, 0.004, 24), wChrome(), -0.7, 0.072, 0, tub, false);
   // floor-standing bath filler: a chrome column, a swan-neck spout over the tub, two lever handles and a hand shower
-  const ch = wChrome(), fx = tubX + 1.0;
+  const ch = wChrome(), fx = tubX + 1.36;
   wMesh(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 32), ch, fx, 0.006, tubZ, g);
   wMesh(new THREE.CylinderGeometry(0.022, 0.024, 0.95, 24), ch, fx, 0.475, tubZ, g);
   wTube([[fx, 0.94, tubZ], [fx, 1.06, tubZ], [fx - 0.08, 1.11, tubZ], [fx - 0.2, 1.06, tubZ], [fx - 0.24, 0.98, tubZ]], 0.016, ch, g);
@@ -4473,13 +4473,13 @@ function buildWash() {
   for (const s of [-1, 1]) wMesh(new THREE.BoxGeometry(0.012, 0.55, 0.5), towel, rx + s * 0.022, ty + 0.5 - 0.27, tz, g);
   const top = wMesh(new THREE.CylinderGeometry(0.028, 0.028, 0.5, 20, 1, false, 0, Math.PI), towel, rx, ty + 0.5, tz, g); top.rotation.x = Math.PI / 2; top.rotation.z = Math.PI / 2;
   for (const [k, c] of [[0, '#d9cfc2'], [1, '#f1ece4'], [2, '#9fb3b8']]) wMesh(new THREE.BoxGeometry(0.3, 0.07, 0.3), terry(c), vx, 0.06 + 0.072 * k + 0.0, vz - 0.95 + 0.0, g);
-  const mat = wMesh(new THREE.BoxGeometry(0.85, 0.018, 0.5), terry('#c9c2b8'), tubX, 0.009, tubZ + 0.75, g, false);
+  const mat = wMesh(new THREE.BoxGeometry(0.85, 0.018, 0.5), terry('#c9c2b8'), tubX, 0.009, tubZ + 0.85, g, false);
   // a rubber duck floating in the bath
   wModel('wash/rubber_duck_toy/rubber_duck_toy.gltf', 0.12, o => { o.position.set(tubX + 0.3, 0.43, tubZ + 0.05); o.rotation.y = -0.6; WASH.duck = o; });
   // ---- more of the room
   // a teak stool by the bath (she rests a foot on it to shave her legs)
   const teak = new THREE.MeshPhysicalMaterial({color: '#8a5a34', roughness: 0.55, clearcoat: 0.3});
-  const stX = tubX - 0.6, stZ = tubZ + 0.93;
+  const stX = tubX - 0.82, stZ = tubZ + 1.0;
   for (let i = 0; i < 5; i++) wMesh(new THREE.BoxGeometry(0.4, 0.025, 0.055), teak, stX, 0.44, stZ - 0.12 + i * 0.06, g);
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) wMesh(new THREE.BoxGeometry(0.035, 0.43, 0.035), teak, stX + a * 0.16, 0.215, stZ + b * 0.1, g);
   wMesh(new THREE.BoxGeometry(0.36, 0.025, 0.025), teak, stX, 0.12, stZ - 0.1, g); wMesh(new THREE.BoxGeometry(0.36, 0.025, 0.025), teak, stX, 0.12, stZ + 0.1, g);
@@ -4672,13 +4672,13 @@ function actCancel() { ACT.seatK = 0; LOCO.turn = false; if (ACT.at === 'bath') 
 function actFx(fx = {}) { ACT.fx = fx; if (WASH.tap) WASH.tap.visible = !!fx.tap; if (WASH.handTowel) WASH.handTowel.visible = !!fx.towel; }
 // the shower and bath each have several things she can do there; asking for another while she is already in
 // them switches straight over, without climbing out and back in
-const SHOWERS = {shower: 0, showerface: 0, showerback: Math.PI, scrub: 0}, BATHS = {bathe: 0.1, bathsoak: 0.28, bathpour: -0.04, bathleg: 0.1, bathboth: 0.06, bathshave: 0.0, bathwash: -0.04, bathsoap: -0.04, bathsubmerge: 0.28, bathplay: -0.02};
+const SHOWERS = {shower: 0, showerface: 0, showerback: Math.PI, scrub: 0}, BATHS = {bathe: 0.15, bathsoak: 0.28, bathpour: -0.04, bathleg: 0.1, bathboth: 0.11, bathshave: 0.0, bathwash: -0.04, bathsoap: -0.04, bathsubmerge: 0.33, bathplay: -0.02};
 function actGo(name, how) {
   if (!WASH.on || !SK) return;
   if (world) exitPhysics();
   const S = WASH.spots, [tx, tz] = S.tub, [hx, hz] = S.shower, [vx, vz] = S.vanity, [rx, rz] = S.rail, [sx, sz] = S.stool, q = [];
   if (name === 'shower' && ACT.at === 'shower') { how ??= Object.keys(SHOWERS)[(Object.keys(SHOWERS).indexOf(G.motion) + 1) % 4]; ACT.q = [{face: SHOWERS[how]}, {play: how, fx: {rain: 1, wet: 1}}]; ACT.cur = null; return; }
-  if (name === 'bath' && ACT.at === 'bath') { how ??= Object.keys(BATHS)[(Object.keys(BATHS).indexOf(G.motion) + 1) % Object.keys(BATHS).length]; ACT.q = [{move: [tx - 0.4 + BATHS[how], tz], t: 1.2, motion: how}, {play: how, fx: {wet: 1}}]; ACT.cur = null; return; }
+  if (name === 'bath' && ACT.at === 'bath') { how ??= Object.keys(BATHS)[(Object.keys(BATHS).indexOf(G.motion) + 1) % Object.keys(BATHS).length]; ACT.q = [{move: [tx - 0.6 + BATHS[how], tz], t: 1.2, motion: how}, {play: how, fx: {wet: 1}}]; ACT.cur = null; return; }
   // first leave wherever she is
   if (ACT.at === 'bath') q.push({play: 'still', t: 0.6}, {move: [tx + 0.1, tz], t: 1.0, motion: 'still'}, {face: 0}, {move: [tx + 0.1, tz + 0.9], t: 1.6, motion: 'stepin', fy: 0, at: null});
   if (ACT.at === 'shower') q.push({walk: [2.35, -1.1]}, {walk: [2.35, -0.3]});
@@ -4686,7 +4686,7 @@ function actGo(name, how) {
   const sh = how && SHOWERS[how] !== undefined ? how : 'shower', bt = how && BATHS[how] !== undefined ? how : 'bathe';
   const P = {
     shower: [{walk: [2.35, -0.3]}, {walk: [2.35, -1.1]}, {walk: [hx, hz], at: 'shower'}, {face: SHOWERS[sh]}, {play: sh, fx: {rain: 1, wet: 1}}],
-    bath: [{walk: [tx + 0.1, tz + 0.9]}, {face: Math.PI}, {move: [tx + 0.1, tz], t: 1.6, motion: 'stepin', fy: 0.07, at: 'bath'}, {face: Math.PI / 2}, {move: [tx - 0.4 + BATHS[bt], tz], t: 1.8, motion: bt, fy: 0.07}, {play: bt, fx: {wet: 1}}],
+    bath: [{walk: [tx + 0.1, tz + 0.9]}, {face: Math.PI}, {move: [tx + 0.1, tz], t: 1.6, motion: 'stepin', fy: 0.07, at: 'bath'}, {face: Math.PI / 2}, {move: [tx - 0.6 + BATHS[bt], tz], t: 1.8, motion: bt, fy: 0.07}, {play: bt, fx: {wet: 1}}],
     sink: [{walk: [vx + 0.7, vz]}, {face: -Math.PI / 2}, {play: 'washface', fx: {tap: 1, wet: 0.5}}],
     mirror: [{walk: [vx + 0.8, vz - 0.05]}, {face: -Math.PI / 2}, {play: how || 'mirror'}],
     tallmirror: [{walk: S.tall}, {face: Math.atan2(0.23, 0.97)}, {play: how || 'fitcheck'}],
@@ -4766,7 +4766,7 @@ function stepPOV(dt) {
 function blockers() {
   if (!WASH.on || !WASH.spots) return {box: [], lim: [-4, 4, -4, 4]};
   const [tx, tz] = WASH.spots.tub;
-  return {lim: [-2.35, 2.35, -1.75, 2.15], box: [[tx - 0.88, tx + 0.88, tz - 0.42, tz + 0.42], [1.33, 2.12, -0.74, -0.7], [1.33, 1.37, -2, -0.72], [-2.6, -2.08, 0.33, 1.57], [tx + 0.95, tx + 1.05, tz - 0.05, tz + 0.05], [0.33, 0.77, -2, -1.4], [tx - 0.82, tx - 0.38, tz + 0.8, tz + 1.06], [-2.6, -2.0, 1.75, 2.4], [0.6, 1.3, 1.5, 2.05]]};
+  return {lim: [-2.35, 2.35, -1.75, 2.15], box: [[tx - 1.18, tx + 1.18, tz - 0.52, tz + 0.52], [1.33, 2.12, -0.74, -0.7], [1.33, 1.37, -2, -0.72], [-2.6, -2.08, 0.33, 1.57], [tx + 1.31, tx + 1.41, tz - 0.05, tz + 0.05], [0.33, 0.77, -2, -1.4], [tx - 1.04, tx - 0.6, tz + 0.87, tz + 1.13], [-2.6, -2.0, 1.75, 2.4], [0.6, 1.3, 1.5, 2.05]]};
 }
 function keyMove(x, z, r) {
   const B = blockers();
