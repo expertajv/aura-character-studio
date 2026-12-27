@@ -173,6 +173,8 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
           <button data-mot="adjust" data-cat="self" aria-pressed="false" hidden>Adjust straps</button>
           <button data-mot="fitcheck" data-cat="self" aria-pressed="false" hidden>Fit check</button>
           <button data-mot="mirror" data-cat="self" aria-pressed="false" hidden>Look herself over</button>
+          <button data-mot="laugh" data-cat="self" aria-pressed="false" hidden>Laugh</button>
+          <button data-mot="giggle" data-cat="self" aria-pressed="false" hidden>Giggle</button>
           <button data-mot="pose" data-cat="pose" aria-pressed="false" hidden>Model poses</button>
           <button data-mot="sway" data-cat="pose" aria-pressed="false" hidden>Hip sway</button>
           <button data-mot="hula" data-cat="pose" aria-pressed="false" hidden>Hip circles</button>
@@ -260,10 +262,14 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <span class="acth">Bath</span>
         <button class="pill" data-act="bath" data-how="bathe">Relax</button><button class="pill" data-act="bath" data-how="bathsoak">Soak low</button>
         <button class="pill" data-act="bath" data-how="bathpour">Pour water</button><button class="pill" data-act="bath" data-how="bathleg">Leg up</button>
+        <button class="pill" data-act="bath" data-how="bathboth">Both legs up</button><button class="pill" data-act="bath" data-how="bathshave">Shave in bath</button>
+        <button class="pill" data-act="bath" data-how="bathwash">Wash herself</button><button class="pill" data-act="bath" data-how="bathsoap">Soap and lather</button>
+        <button class="pill" data-act="bath" data-how="bathsubmerge">Go under</button><button class="pill" data-act="bath" data-how="bathplay">Play and splash</button>
         <span class="acth">Around the room</span>
         <button class="pill" data-act="sink">Wash face</button><button class="pill" data-act="mirror">Mirror</button>
         <button class="pill" data-act="mirror" data-how="fitcheck">Fit check in mirror</button><button class="pill" data-act="mirror" data-how="fixhair">Fix hair in mirror</button>
-        <button class="pill" data-act="shave">Shave legs</button><button class="pill" data-act="towel">Dry off</button>
+        <button class="pill" data-act="tallmirror">Full mirror</button><button class="pill" data-act="tallmirror" data-how="mirror">Look herself over</button>
+        <button class="pill" data-act="tallmirror" data-how="giggle">Giggle at mirror</button><button class="pill" data-act="shave">Shave legs</button><button class="pill" data-act="towel">Dry off</button>
         <button class="pill" data-act="edge">Sit on bath edge</button><button class="pill" data-act="centre">Back to centre</button>
       </div>
       <label class="ctl" title="She hovers in the air, so her feet never need to meet the floor"><input type="checkbox" id="floattog"> Float in air</label>
@@ -285,7 +291,7 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
   </aside>
   <main id="stage">
     <canvas id="view" aria-label="3D view of the character. Drag to orbit, scroll to zoom, click a part to select it."></canvas>
-    <div id="keys" hidden><b>Keyboard</b><br>W A S D / arrows: walk and turn · Shift: run<br>Space: jump · C: sit · X: lie down · R: roll over · Q: stand<br>E: use what is nearest · V: first-person view<br>1 shower · 2 bath · 3 wash face · 4 mirror · 5 dry off · 6 bath edge · 0 centre</div>
+    <div id="keys" hidden><b>Keyboard</b><br>W A S D / arrows: walk and turn · Shift: run<br>Space: jump · C: sit · X: lie down · R: roll over · Q: stand<br>E: use what is nearest · V: first-person view<br>1 shower · 2 bath · 3 wash face · 4 mirror · 5 dry off · 6 bath edge · 7 full mirror · 0 centre</div>
     <div id="loading">Loading the body…</div>
     <div id="viewbar">
       <button class="pill" id="undo" disabled>Undo</button>
