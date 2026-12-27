@@ -1750,7 +1750,7 @@ function computePose(dt) {
   let br = 0, air = 0, rootYaw = 0, gnd = null, gndW = 0;
   for (const m in MOTIONS) {
     if (W[m] < 1e-3) continue;
-    const p = sampleMotion(m, time); if (!p) continue;
+    const p = sampleMotion(m, CITY.on && CITY.ph[m] != null ? CITY.ph[m] : CITY.on && m === 'jump' ? time - CITY.jumpT : time); if (!p) continue;
     const w = W[m];
     for (const n in p.r) { const r = p.r[n], acc = ACC[n]; acc[0] += r[0] * w; acc[1] += r[1] * w; acc[2] += r[2] * w; }
     if (p.off) for (let k = 0; k < 3; k++) off[k] += p.off[k] * w * SK.pelvis.u;
@@ -1771,6 +1771,7 @@ function computePose(dt) {
       if (S.p.formAura) { PWR.gold += 0.55 * sw; FXA[2] += 0.75 * sw; FXA[0] += 0.25 * sw; FXA[1] += 0.25 * sw; }
     }
   }
+  if (CITY.on && !CITY.drive) { const lf = Math.max(-0.12, Math.min(0.22, CITY.lf)), lr = Math.max(-0.2, Math.min(0.2, CITY.lr)); ACC.pelvis[0] += lf * 0.6; ACC.chest[0] += lf * 0.4; ACC.head[0] -= lf * 0.5; ACC.pelvis[2] += lr; ACC.head[2] -= lr * 0.6; }
   if (dt > 0 && !placing) followThrough(Math.min(dt, 0.05));
   // float: ease in and out over about a second; legs hang relaxed with the toes pointed
   FLT.k += ((G.float && !placing && gndW < 0.3 ? 1 : 0) - FLT.k) * Math.min(1, dt * (gndW > 0.3 ? 4 : 2.2));
@@ -2841,7 +2842,7 @@ function followCam(dt) {
   if (!drag) { controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; }
   const dy = FLT.y - (fol.y ?? FLT.y); fol.y = FLT.y;
   if (!drag && Math.abs(dy) > 1e-6) { controls.target.y += dy; camera.position.y += dy; }
-  key.target.position.set(fol.x, 0.9, fol.z); key.position.set(fol.x + LDIR.k[0] * 5.8, LDIR.k[1] * 5.8, fol.z + LDIR.k[2] * 5.8);
+  const kd = CITY.on ? 60 : 5.8; key.target.position.set(fol.x, 0.9, fol.z); key.position.set(fol.x + LDIR.k[0] * kd, LDIR.k[1] * kd, fol.z + LDIR.k[2] * kd);
   rim.position.set(fol.x + LDIR.r[0] * 5, LDIR.r[1] * 5, fol.z + LDIR.r[2] * 5); rim.target.position.set(fol.x, 1, fol.z);
 }
 function recentre() {
@@ -4015,7 +4016,7 @@ function buildCastTab() {
 // stick on touch screens), jump, sit on benches, kick the ball, throw a coin in the fountain, buy a can from the
 // vending machine, and get into any parked car and drive it. Traffic circles the plaza and stops for her.
 // Everything is built once, on first entry, from a few instanced meshes; buildings draw their windows in the shader.
-const CITY = {on: false, built: false, grp: null, yaw: 0, spd: 0, keys: {}, solids: [], benches: [], vend: [], cars: [], traffic: [],
+const CITY = {on: false, built: false, grp: null, yaw: 0, spd: 0, yawV: 0, lf: 0, lr: 0, ph: {walk: 0, run: 0}, keys: {}, solids: [], benches: [], vend: [], cars: [], traffic: [],
   drive: null, sit: null, jumpT: -9, prevFloat: false, near: null, joy: {x: 0, y: 0, id: null}, run: false, ball: null, camT: -9, water: null, sky: new THREE.Color('#a9cdef')};
 const CB = {block: 44, road: 14, n: 5}; CB.span = CB.n * CB.block + (CB.n + 1) * CB.road; CB.half = CB.span / 2;
 const roadC = i => -CB.half + CB.road / 2 + i * (CB.block + CB.road); // centre line of road i (0..n)
@@ -4107,7 +4108,24 @@ function buildCity() {
     }
   }
   const bg = new THREE.BoxGeometry(1, 1, 1);
-  G2.add(inst(bg, cityBuildingMat(), blds, t => new THREE.Color(t.c)));
+  { const bm = inst(bg, cityBuildingMat(), blds, t => new THREE.Color(t.c)); bm.castShadow = bm.receiveShadow = true; G2.add(bm); }
+  // rooftop plant rooms and water tanks, so the skyline is not all flat boxes
+  const roofs = [], tanks = [];
+  for (const b of blds) { if (R() < 0.7) roofs.push({x: b.x + (R() - 0.5) * b.sx * 0.4, y: b.sy + 1.2, z: b.z + (R() - 0.5) * b.sz * 0.4, sx: b.sx * (0.2 + 0.2 * R()), sy: 2.4, sz: b.sz * (0.2 + 0.2 * R()), c: '#8a8d92'}); if (R() < 0.4) tanks.push({x: b.x - b.sx * 0.25, y: b.sy, z: b.z + b.sz * 0.25, sx: 1, sy: 1, sz: 1}); }
+  { const rm = inst(bg, new THREE.MeshStandardMaterial({roughness: 0.85}), roofs, t => new THREE.Color(t.c)); rm.castShadow = true; G2.add(rm);
+    const tg = new THREE.CylinderGeometry(1.3, 1.3, 2.6, 12); tg.translate(0, 3.1, 0); const legs = mergeGeometries([tg, boxAt(0.15, 1.8, 0.15, -0.9, 0.9, -0.9), boxAt(0.15, 1.8, 0.15, 0.9, 0.9, 0.9), boxAt(0.15, 1.8, 0.15, -0.9, 0.9, 0.9), boxAt(0.15, 1.8, 0.15, 0.9, 0.9, -0.9)]);
+    const tm = inst(legs, new THREE.MeshStandardMaterial({color: '#6b4f3a', roughness: 0.9}), tanks); tm.castShadow = true; G2.add(tm); }
+  // kerbs: a raised edge of stone round every block
+  const kerbs = [], kh = 0.14;
+  for (let i = 0; i < CB.n; i++) for (let j = 0; j < CB.n; j++) { const x0 = blockLo(i), z0 = blockLo(j), L = CB.block, c = 0.15;
+    kerbs.push({x: x0 + L / 2, y: kh / 2, z: z0 + c, sx: L, sy: kh, sz: 0.3}, {x: x0 + L / 2, y: kh / 2, z: z0 + L - c, sx: L, sy: kh, sz: 0.3}, {x: x0 + c, y: kh / 2, z: z0 + L / 2, sx: 0.3, sy: kh, sz: L}, {x: x0 + L - c, y: kh / 2, z: z0 + L / 2, sx: 0.3, sy: kh, sz: L}); }
+  { const km = inst(bg, new THREE.MeshStandardMaterial({color: '#b4b2aa', roughness: 0.9}), kerbs); km.receiveShadow = true; G2.add(km); }
+  // a sky dome: deep blue overhead fading to a pale haze at the horizon, and a warm glow towards the sun
+  { const sky = new THREE.Mesh(new THREE.SphereGeometry(480, 32, 16), new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: {top: {value: new THREE.Color('#3f78c9')}, hor: {value: new THREE.Color('#b6d2ee')}, sun: {value: new THREE.Vector3(0.55, 0.62, 0.55).normalize()}},
+      vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 top, hor, sun; varying vec3 vD; void main(){ float h = clamp(vD.y, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.55)); float s = max(dot(normalize(vD), sun), 0.0); c += vec3(1.0, 0.85, 0.6) * (pow(s, 8.0) * 0.25 + pow(s, 600.0) * 2.0); if (vD.y < 0.0) c = hor; gl_FragColor = vec4(c, 1.0); }'}));
+    sky.frustumCulled = false; sky.renderOrder = -1; CITY.dome = sky; G2.add(sky); }
   // street trees and lamps along the sidewalks; trees, benches, a fountain, a ball and a vending machine in the plaza
   const trees = [], lamps = [];
   for (let i = 0; i < CB.n; i++) for (let j = 0; j < CB.n; j++) {
@@ -4161,6 +4179,9 @@ function buildCity() {
   spots.forEach(([x, z, yaw], k) => { const c = makeCar(CAR_COLS[k % CAR_COLS.length]); Object.assign(c, {x, z, yaw, parked: true}); c.g.position.set(x, 0, z); c.g.rotation.y = yaw; G2.add(c.g); CITY.cars.push(c); });
   const lane = CB.block / 2 + CB.road / 2 + 3.3, L4 = 2 * lane;
   for (let k = 0; k < 5; k++) { const c = makeCar(CAR_COLS[(k + 4) % CAR_COLS.length]); Object.assign(c, {s: k * 8 * lane / 5, sp: 9 + 2 * R(), lane}); G2.add(c.g); CITY.traffic.push(c); }
+  const lane2 = lane + CB.block + CB.road;
+  for (let k = 0; k < (PERF.on ? 4 : 7); k++) { const c = makeCar(CAR_COLS[(k + 1) % CAR_COLS.length]); Object.assign(c, {s: k * 8 * lane2 / 7, sp: 10 + 3 * R(), lane: lane2}); G2.add(c.g); CITY.traffic.push(c); }
+  buildPeds(G2);
   scene.add(G2); G2.visible = false;
 }
 // a point on the traffic loop: a square of side 2*lane round the plaza, driven anticlockwise
@@ -4185,6 +4206,7 @@ function cityCollide(x, z, r, skipCar) {
     const sx = Math.sin(c.yaw), cz = Math.cos(c.yaw);
     for (const o of [-1.4, 0, 1.4]) { const px = c.x + sx * o, pz = c.z + cz * o, dx = x - px, dz = z - pz, d = Math.hypot(dx, dz), m = r + 0.98; if (d < m && d > 1e-6) { x = px + dx / d * m; z = pz + dz / d * m; } }
   }
+  if (skipCar) for (const p of PED.list) { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), m = r + 0.28; if (d < m && d > 1e-6) { x = p.x + dx / d * m; z = p.z + dz / d * m; } }
   const lim = CB.half + 30; x = Math.max(-lim, Math.min(lim, x)); z = Math.max(-lim, Math.min(lim, z));
   return [x, z];
 }
@@ -4202,6 +4224,136 @@ function cityBeep(kind) {
   else if (kind === 'door') { tone(220, 0, 0.08, 'triangle'); tone(160, 0.06, 0.1, 'triangle'); }
 }
 function cityPrompt(txt) { const el = $('cityprompt'); if (!el) return; if (!txt) { el.hidden = true; return; } el.hidden = false; el.textContent = txt; }
+// ---- pedestrians ----
+// People who walk the sidewalks round each block, cross at the zebra crossings, stand about in the plaza (some on
+// their phones) and sit on two of the benches. Each is a simple jointed figure, but all of them together are drawn
+// with one instanced mesh per body part, so a crowd costs only a handful of draw calls. They step aside for her,
+// look at her as she passes, stumble if she runs into them, and the traffic stops for them.
+const PED = {list: [], parts: null};
+const PEDPAL = {skin: ['#f3cdb0', '#e8b48f', '#d09a70', '#b07a52', '#8a5a3a', '#5e3c26', '#3f281a'],
+  top: ['#d9d9d9', '#2b2b2b', '#b23a3a', '#2f5d8a', '#e2b33c', '#3f7a4a', '#7a4a8a', '#f0e6d2', '#c96a2b', '#5a6b7a', '#e57fa0', '#1f3d5c'],
+  low: ['#26344d', '#1d1d1d', '#5a4a3a', '#7a7f87', '#3b4f3a', '#c8b89a', '#2b2f4a', '#8a3a3a'],
+  hair: ['#140e0b', '#2e1c12', '#5a3a20', '#8a5a2e', '#c9a060', '#e3cf9a', '#3a3a3a', '#9a9a9a', '#7a2a1a'], shoe: ['#141414', '#eeeeee', '#5a3a22', '#2a3a5a', '#8a1a1a']};
+function pedCaps(r, len) { const g = new THREE.CapsuleGeometry(r, len, 4, 10); g.translate(0, -(len / 2 + r) + r * 0.7, 0); return g; } // pivot near the top
+function buildPeds(grp) {
+  const N = PERF.on ? 20 : 40, R = rng(777), pick = a => a[Math.floor(R() * a.length)];
+  const torso = new THREE.CapsuleGeometry(0.15, 0.3, 4, 12); torso.scale(1.18, 1, 0.68);
+  const hips = new THREE.CapsuleGeometry(0.1, 0.16, 4, 10); hips.rotateZ(Math.PI / 2); hips.scale(1, 1, 1.05);
+  const head = new THREE.SphereGeometry(0.1, 16, 12); head.scale(0.92, 1.08, 1);
+  const hair = new THREE.SphereGeometry(0.11, 16, 10, 0, TAU, 0, Math.PI * 0.62); hair.scale(0.95, 1.05, 1.05);
+  const foot = new THREE.BoxGeometry(0.09, 0.07, 0.22); foot.translate(0, -0.035, 0.05);
+  const defs = {hips: [hips, 1], torso: [torso, 1], head: [head, 1], hair: [hair, 1], uarm: [pedCaps(0.046, 0.2), 2], farm: [pedCaps(0.04, 0.19), 2], thigh: [pedCaps(0.072, 0.3), 2], shin: [pedCaps(0.056, 0.32), 2], foot: [foot, 2]};
+  PED.parts = {};
+  for (const k in defs) {
+    const [g, m] = defs[k], mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({roughness: k === 'hair' ? 0.75 : 0.85}), N * m);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
+    grp.add(mesh); PED.parts[k] = mesh;
+  }
+  const u = SK?.pelvis.u ?? 1;
+  for (let i = 0; i < N; i++) {
+    const skin = new THREE.Color(pick(PEDPAL.skin)), top = new THREE.Color(pick(PEDPAL.top)), low = new THREE.Color(pick(PEDPAL.low)), sleeves = R() < 0.5;
+    const p = {i, h: 0.92 + R() * 0.16, x: 0, z: 0, yaw: 0, spd: 0, base: 1.15 + R() * 0.35, ph: R() * TAU, lat: 0, look: 0, t: 0, inset: 2.6 + R() * 0.8, dir: R() < 0.5 ? 1 : -1,
+      hairS: [0.95 + R() * 0.15, 0.9 + R() * 0.4, 1 + R() * 0.25], phone: R() < 0.3, stag: 0, wide: R() < 0.5 ? 1 : 1.12};
+    // most walk the blocks round the plaza; some stand in the plaza; two sit on benches
+    if (i < 6) { const a = (i + R() * 0.6) / 6 * TAU, r = 5.3 + R() * 1.1; Object.assign(p, {mode: 'stand', x: Math.sin(a) * r, z: -10 + Math.cos(a) * r}); p.yaw = Math.atan2(-p.x, -10 - p.z); }
+    else if (i < 8) { const b = CITY.benches[CITY.benches.length - 1 - (i - 6)]; b.taken = true; Object.assign(p, {mode: 'sit', x: b.x - Math.sin(b.yaw) * 0.06 * u, z: b.z - Math.cos(b.yaw) * 0.06 * u, yaw: b.yaw, seat: 0.44 * u}); }
+    else { const bi = 1 + Math.floor(R() * 3), bj = 1 + Math.floor(R() * 3); Object.assign(p, {mode: 'walk', bi, bj, s: R() * 200}); }
+    PED.list.push(p);
+    const set = (k, j, c) => PED.parts[k].setColorAt(j, c);
+    set('hips', i, low); set('torso', i, top); set('head', i, skin); set('hair', i, new THREE.Color(pick(PEDPAL.hair)));
+    for (const s of [0, 1]) { set('uarm', 2 * i + s, sleeves ? top : skin); set('farm', 2 * i + s, skin); set('thigh', 2 * i + s, low); set('shin', 2 * i + s, R() < 0.25 ? skin : low); set('foot', 2 * i + s, new THREE.Color(pick(PEDPAL.shoe))); }
+  }
+  for (const k in PED.parts) PED.parts[k].instanceColor.needsUpdate = true;
+}
+// a sidewalk loop round block (i, j), set in by `inset`: point and heading at distance s
+function rectAt(i, j, inset, s, dir) {
+  const x0 = blockLo(i) + inset, z0 = blockLo(j) + inset, sd = CB.block - 2 * inset, per = 4 * sd; s = ((s % per) + per) % per;
+  const k = Math.floor(s / sd), f = s - k * sd;
+  const P = [[x0 + f, z0, Math.PI / 2], [x0 + sd, z0 + f, 0], [x0 + sd - f, z0 + sd, -Math.PI / 2], [x0, z0 + sd - f, Math.PI]][k];
+  return [P[0], P[1], dir > 0 ? P[2] : P[2] + Math.PI, k, sd];
+}
+function cornerAt(i, j, inset, k) { const x0 = blockLo(i) + inset, z0 = blockLo(j) + inset, sd = CB.block - 2 * inset; return [[x0, z0], [x0 + sd, z0], [x0 + sd, z0 + sd], [x0, z0 + sd]][k]; }
+const _pm = new THREE.Matrix4(), _pb = new THREE.Matrix4(), _pt = new THREE.Matrix4(), _pl = new THREE.Matrix4(), _pk = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pe = new THREE.Euler(), _pv = new THREE.Vector3(), _ps = new THREE.Vector3();
+function pmx(out, parent, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) { _pe.set(rx, ry, rz, 'YXZ'); _pq.setFromEuler(_pe); out.compose(_pv.set(x, y, z), _pq, _ps.set(s, s, s)); if (parent) out.premultiply(parent); return out; }
+function stepPeds(dt) {
+  if (!PED.parts) return;
+  const u = SK.pelvis.u, hx = CITY.drive ? CITY.drive.x : ROOT.x, hz = CITY.drive ? CITY.drive.z : ROOT.z, her = CITY.drive ? 0 : CITY.spd;
+  const P = PED.parts;
+  for (const p of PED.list) {
+    p.t += dt;
+    const dx = hx - p.x, dz = hz - p.z, d = Math.hypot(dx, dz);
+    let want = 0, latW = 0;
+    if (p.mode === 'walk' || p.mode === 'cross') {
+      want = p.base;
+      const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
+      // she is in the way: slow down and step to the side away from her
+      if (d < 2.4 && ahead > -0.3) { latW = side > 0 ? -0.9 : 0.9; want *= 0.55 + 0.45 * Math.min(1, d / 2.4); }
+      // a car she drives is coming: hurry out of the way
+      if (CITY.drive && d < 7) want = p.base * 1.6;
+    }
+    if (p.stag > 0) { p.stag -= dt; want = 0; }
+    p.spd += (want - p.spd) * Math.min(1, dt * 3);
+    p.lat += (latW - p.lat) * Math.min(1, dt * 2.5);
+    if (p.mode === 'walk') {
+      const prevK = rectAt(p.bi, p.bj, p.inset, p.s, p.dir)[3];
+      p.s += p.dir * p.spd * dt;
+      const [x, z, yaw, k] = rectAt(p.bi, p.bj, p.inset, p.s, p.dir);
+      // reaching a corner: sometimes cross over to the next block by the zebra crossing
+      if (k !== prevK && Math.random() < 0.4) {
+        const ck = p.dir > 0 ? k : prevK, opts = [];
+        const di = ck === 1 || ck === 2 ? 1 : -1, dj = ck === 2 || ck === 3 ? 1 : -1;
+        if (p.bi + di >= 0 && p.bi + di < CB.n) opts.push([p.bi + di, p.bj, {0: 1, 1: 0, 2: 3, 3: 2}[ck]]);
+        if (p.bj + dj >= 0 && p.bj + dj < CB.n) opts.push([p.bi, p.bj + dj, {0: 3, 3: 0, 1: 2, 2: 1}[ck]]);
+        if (opts.length) { const [ni, nj, nk] = opts[Math.floor(Math.random() * opts.length)], [tx, tz] = cornerAt(ni, nj, p.inset, nk); Object.assign(p, {mode: 'cross', ni, nj, nk, tx, tz}); }
+      }
+      if (p.mode === 'walk') {
+        let dy = yaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); p.yaw += dy * Math.min(1, dt * 6);
+        p.x = x + Math.cos(yaw) * p.lat; p.z = z - Math.sin(yaw) * p.lat;
+      }
+    } else if (p.mode === 'cross') {
+      const ex = p.tx - p.x, ez = p.tz - p.z, e = Math.hypot(ex, ez);
+      if (e < 0.15) { const sd = CB.block - 2 * p.inset; Object.assign(p, {mode: 'walk', bi: p.ni, bj: p.nj, s: p.nk * sd + (p.dir > 0 ? 0.01 : -0.01)}); }
+      else { const yaw = Math.atan2(ex, ez); let dy = yaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); p.yaw += dy * Math.min(1, dt * 6); const st = Math.min(e, p.spd * dt); p.x += ex / e * st; p.z += ez / e * st; }
+    }
+    // she bumps into someone: they are pushed and stumble
+    const reach = 0.3 + 0.3 * u;
+    if (!CITY.drive && d < reach && d > 1e-4) {
+      const k = (reach - d) / d; p.x -= dx * k; p.z -= dz * k;
+      if (her > 2 * u && p.stag <= 0 && p.mode !== 'sit') { p.stag = 1.1; cityBeep('kick'); }
+    }
+    // look at her as she passes
+    let lw = 0; if (d < 6) { let a = Math.atan2(dx, dz) - p.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) < 1.9) lw = Math.max(-1, Math.min(1, a)); }
+    p.look += (lw - p.look) * Math.min(1, dt * 3);
+    // pose: a walking cycle in step with their speed, or standing, sitting or stumbling
+    const h = p.h, a = Math.min(1.3, p.spd / 1.3);
+    p.ph += TAU * (p.spd / (1.45 * h)) * dt;
+    const s = Math.sin(p.ph), c = Math.cos(p.ph);
+    let thL = -0.42 * s * a, thR = 0.42 * s * a, knL = (0.06 + 0.72 * Math.max(0, c) ** 1.5) * a, knR = (0.06 + 0.72 * Math.max(0, -c) ** 1.5) * a;
+    let arL = 0.36 * s * a + 0.03, arR = -0.36 * s * a + 0.03, faL = -0.22 - 0.18 * a, faR = -0.22 - 0.18 * a, pitch = 0.05 * a, bob = 0.018 * a * Math.cos(2 * p.ph), hy = 0.07 * s * a, headP = 0;
+    let by = 0, spreadL = 0.06, spreadR = -0.06;
+    if (p.mode === 'stand') { const sw = Math.sin(p.t * 0.6 + p.i); hy = 0.04 * sw; pitch = 0.01; spreadL = 0.1; spreadR = -0.1; thL = 0.03 * sw; thR = -0.03 * sw; knL = knR = 0.05; arL = arR = 0.02; faL = faR = -0.15; if (p.phone) { arR = -0.45; faR = -1.9; headP = 0.35; } }
+    if (p.mode === 'sit') { thL = thR = -1.5; knL = knR = 1.5; arL = arR = -0.3; faL = faR = -0.9; pitch = 0.02; by = p.seat + 0.02 - 0.92 * h; spreadL = 0.12; spreadR = -0.12; if (p.phone) { arR = -0.5; faR = -1.8; headP = 0.4; } }
+    if (p.stag > 0) { const k = Math.sin(Math.min(1, p.stag / 1.1) * Math.PI); pitch -= 0.45 * k; arL = arR = -1.1 * k; spreadL += 0.5 * k; spreadR -= 0.5 * k; knL += 0.3 * k; knR += 0.3 * k; }
+    if (p.mode === 'walk' && p.phone && a > 0.2) { arR = -0.45; faR = -1.9; headP = 0.3; }
+    pmx(_pb, null, p.x, by + bob * h, p.z, 0, p.yaw, 0, h);
+    pmx(_pm, _pb, 0, 0.95, 0, 0, hy, 0); P.hips.setMatrixAt(p.i, _pm);
+    pmx(_pt, _pb, 0, 0.95, 0, pitch, -0.8 * hy, 0);
+    _pm.copy(_pt).multiply(_pl.makeTranslation(0, 0.3, 0)).multiply(_pk.makeScale(p.wide, 1, 1)); P.torso.setMatrixAt(p.i, _pm);
+    pmx(_pm, _pt, 0, 0.7, 0.01, headP, p.look, 0); P.head.setMatrixAt(p.i, _pm);
+    _pm.multiply(_pl.makeTranslation(0, 0.02, -0.012)).multiply(_pk.makeScale(...p.hairS)); P.hair.setMatrixAt(p.i, _pm);
+    for (const [sd, ar, fa, sp] of [[0, arL, faL, spreadL], [1, arR, faR, spreadR]]) {
+      const x = (sd ? -0.2 : 0.2) * p.wide;
+      pmx(_pl, _pt, x, 0.52, 0, ar, 0, sp); P.uarm.setMatrixAt(2 * p.i + sd, _pl);
+      pmx(_pm, _pl, 0, -0.27, 0, fa, 0, 0); P.farm.setMatrixAt(2 * p.i + sd, _pm);
+    }
+    for (const [sd, th, kn] of [[0, thL, knL], [1, thR, knR]]) {
+      pmx(_pl, _pb, sd ? -0.095 : 0.095, 0.92, 0, th, 0, sd ? -0.03 : 0.03); P.thigh.setMatrixAt(2 * p.i + sd, _pl);
+      pmx(_pk, _pl, 0, -0.42, 0, kn, 0, 0); P.shin.setMatrixAt(2 * p.i + sd, _pk);
+      pmx(_pm, _pk, 0, -0.42, 0, p.mode === 'sit' ? 0 : -(th + kn) * 0.85, 0, 0); P.foot.setMatrixAt(2 * p.i + sd, _pm);
+    }
+  }
+  for (const k in P) P[k].instanceMatrix.needsUpdate = true;
+}
 function setCity(on) {
   if (on === CITY.on) return;
   if (on && !SK) { showHint('Still loading her: try again in a moment.', 2000); return; }
@@ -4212,11 +4364,13 @@ function setCity(on) {
     if (world) exitPhysics();
     CITY.prevFloat = G.float; G.float = false;
     ROOT.x = 0; ROOT.z = 3; CITY.yaw = Math.PI; CITY.spd = 0; G.motion = 'idle';
+    Object.assign(key.shadow.camera, {left: -22, right: 22, top: 22, bottom: -22, near: 20, far: 140}); key.shadow.camera.updateProjectionMatrix(); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.04;
     grid.visible = false; camera.far = 700; camera.updateProjectionMatrix(); controls.maxDistance = 45;
     const u = SK.pelvis.u; controls.target.set(ROOT.x, 1.15 * u, ROOT.z); camera.position.set(ROOT.x, 2.3 * u, ROOT.z + 5.5 * u); fol.init = false;
   } else {
     if (CITY.drive) exitCar(true);
     CITY.sit = null; G.float = CITY.prevFloat; G.motion = 'idle'; ROOT.x = 0; ROOT.z = 0; CITY.yaw = 0;
+    Object.assign(key.shadow.camera, {left: -2, right: 2, top: 2.6, bottom: -1, near: 0.5, far: 12}); key.shadow.camera.updateProjectionMatrix(); key.shadow.bias = -0.0003; key.shadow.normalBias = 0.015;
     grid.visible = true; camera.far = 80; camera.updateProjectionMatrix(); controls.maxDistance = 10; fol.init = false; floor.position.set(0, 0, 0);
     cityPrompt(null); setTimeout(fullView, 100);
   }
@@ -4228,7 +4382,7 @@ window.__envLight = () => CITY.on ? {kc: '#fff4e2', key: 2.4, az: 40, el: 52, rc
 function cityNearest() {
   const x = ROOT.x, z = ROOT.z, u = SK.pelvis.u; let best = null, bd = 2.2 * u;
   const take = (d, o) => { if (d < bd) { bd = d; best = o; } };
-  for (const b of CITY.benches) take(Math.hypot(x - b.x, z - b.z), {k: 'bench', o: b, txt: 'Sit on the bench'});
+  for (const b of CITY.benches) if (!b.taken) take(Math.hypot(x - b.x, z - b.z), {k: 'bench', o: b, txt: 'Sit on the bench'});
   for (const c of CITY.cars) take(Math.hypot(x - c.x, z - c.z) - 1.2, {k: 'car', o: c, txt: 'Get in the car'});
   for (const v of CITY.vend) take(Math.hypot(x - v.x, z - v.z) - 0.3, {k: 'vend', o: v, txt: 'Buy a drink'});
   take(Math.hypot(x - CITY.fountain.x, z - CITY.fountain.z) - 4.4, {k: 'fountain', txt: 'Throw a coin in the fountain'});
@@ -4277,7 +4431,7 @@ function stepCity(dt) {
     const [px, pz, yaw] = loopAt(c.s, c.lane), fx = Math.sin(yaw), fz = Math.cos(yaw);
     let block = false;
     const tx = CITY.drive ? CITY.drive.x : ROOT.x, tz = CITY.drive ? CITY.drive.z : ROOT.z;
-    for (const [ox, oz] of [[tx, tz], ...CITY.traffic.filter(o => o !== c).map(o => [o.x, o.z])]) { const dx = ox - px, dz = oz - pz, ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx); if (ahead > 0 && ahead < 8 && side < 2.2) block = true; }
+    for (const [ox, oz] of [[tx, tz], ...CITY.traffic.filter(o => o !== c).map(o => [o.x, o.z]), ...PED.list.map(o => [o.x, o.z])]) { const dx = ox - px, dz = oz - pz, ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx); if (ahead > 0 && ahead < 8 && side < 2.2) block = true; }
     c.v += ((block ? 0 : c.sp) - c.v) * Math.min(1, dt * (block ? 4 : 1));
     c.s += c.v * dt; const [nx, nz, ny] = loopAt(c.s, c.lane);
     let dy = ny - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); c.yaw += dy * Math.min(1, dt * 5);
@@ -4285,18 +4439,35 @@ function stepCity(dt) {
   }
   // the fountain's water shimmers and sprays
   if (CITY.water) { CITY.water.material.color.setHSL(0.56, 0.45, 0.42 + 0.03 * Math.sin(time * 2)); if (Math.random() < dt * 40) emit(_v1.set(CITY.fountain.x + (Math.random() - 0.5) * 0.3, 2.45, CITY.fountain.z + (Math.random() - 0.5) * 0.3), _v2.set((Math.random() - 0.5) * 1.6, 2.2 + Math.random(), (Math.random() - 0.5) * 1.6), _hc.set('#cfeaff'), 1.1, 1.6); }
+  stepPeds(dt); if (CITY.dome) CITY.dome.position.copy(camera.position);
   if (CITY.drive) { stepDrive(dt, ix, iy); cityPrompt('Press E to get out'); return; }
   // walking and running: the stick or keys steer relative to the camera
   _cf.subVectors(controls.target, camera.position); _cf.y = 0; if (_cf.lengthSq() < 1e-6) _cf.set(0, 0, -1); _cf.normalize();
   let mx = _cf.x * iy - _cf.z * ix, mz = _cf.z * iy + _cf.x * ix; const mag = Math.min(1, Math.hypot(mx, mz));
   if (mag > 0.15 && CITY.sit) { CITY.sit = null; G.motion = 'idle'; }
-  const top = (run ? 3.7 : 1.45) * u * mag;
-  CITY.spd += ((CITY.sit ? 0 : top) - CITY.spd) * Math.min(1, dt * (top > CITY.spd ? 5 : 8));
-  if (mag > 0.15) { const want = Math.atan2(mx, mz); let d = want - CITY.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); CITY.yaw += d * Math.min(1, dt * 9); }
+  // Human-like locomotion: speed builds and falls at the rates a person can push off and brake, she turns with a
+  // limited turning rate (slower when running), slows for a sharp turn, keeps her momentum in the air, and loses
+  // speed when she walks into something.
+  const air = time - CITY.jumpT < 1.0, prevSpd = CITY.spd;
+  let d = 0;
+  if (mag > 0.15) { d = Math.atan2(mx, mz) - CITY.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); }
+  let top = CITY.sit ? 0 : (run ? 3.7 : 1.45) * u * mag;
+  if (Math.abs(d) > 1.2) top *= 0.35 + 0.65 * Math.max(0, (2.6 - Math.abs(d)) / 1.4); // plant and pivot on a sharp turn
+  if (!air) { const acc = (run ? 4.2 : 2.6) * u, dec = 5.5 * u, dv = top - CITY.spd; CITY.spd += Math.max(-dec * dt, Math.min(acc * dt, dv)); }
+  const maxW = (air ? 1.2 : CITY.spd > 2.3 * u ? 4.2 : 7) , wantW = mag > 0.15 ? Math.max(-maxW, Math.min(maxW, d * 7)) : 0;
+  CITY.yawV += (wantW - CITY.yawV) * Math.min(1, dt * 12); CITY.yaw += CITY.yawV * dt;
   if (!CITY.sit) {
-    ROOT.x += Math.sin(CITY.yaw) * CITY.spd * dt; ROOT.z += Math.cos(CITY.yaw) * CITY.spd * dt;
+    const ox = ROOT.x, oz = ROOT.z, st = CITY.spd * dt;
+    ROOT.x += Math.sin(CITY.yaw) * st; ROOT.z += Math.cos(CITY.yaw) * st;
     [ROOT.x, ROOT.z] = cityCollide(ROOT.x, ROOT.z, 0.32 * u);
+    if (st > 1e-5) { const got = Math.hypot(ROOT.x - ox, ROOT.z - oz) / st; if (got < 0.6) CITY.spd *= Math.max(0, 1 - dt * 6 * (1 - got)); }
   }
+  // stride phase follows her real speed, so each footfall matches the ground she covers (no skating)
+  CITY.ph.walk += dt * Math.max(0.35, CITY.spd / (1.45 * u)); CITY.ph.run += dt * Math.max(0.5, CITY.spd / (3.7 * u));
+  // lean: forward into acceleration and speed, back when braking, into the curve when turning
+  const accel = (CITY.spd - prevSpd) / Math.max(dt, 1e-3);
+  CITY.lf += ((CITY.sit ? 0 : 0.035 * CITY.spd / u + 0.03 * Math.max(-3, Math.min(3, accel / u))) - CITY.lf) * Math.min(1, dt * 6);
+  CITY.lr += ((CITY.sit ? 0 : -0.035 * CITY.yawV * CITY.spd / u) - CITY.lr) * Math.min(1, dt * 6);
   // pick the motion from her speed (a jump or a short action plays through first)
   const busy = time < (CITY.actT ?? 0) || time - CITY.jumpT < 1.25;
   if (!CITY.sit && !busy) {
