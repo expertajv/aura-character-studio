@@ -483,7 +483,7 @@ export const STRANDS = {
   hair_curlylong: {len: 0.32, n: 22, count: 7000, fall: 4, stiff: [0.5, 0.02], bend: [0.7, 0.5], flow: 'down', curl: 0.015, curlStep: 1.3, scalpTint: 1, collide: true},
   hair_afro: {len: 0.1, n: 12, count: 7500, fall: 0.25, stiff: [0.9, 0.5], bend: [0.92, 0.85], flow: 'out', curl: 0.006, curlStep: 2.1, scalpTint: 1, collide: true, low: 1},
   hair_shortcurly: {len: 0.07, n: 10, count: 8000, fall: 0.8, stiff: [0.8, 0.4], bend: [0.9, 0.8], flow: 'out', curl: 0.005, curlStep: 1.9, scalpTint: 1, low: 1},
-  brow: {len: 0.0075, n: 3, count: 300, fall: 1.8, stiff: [1, 0.9], flow: 'brow', scalpTint: 0.12, shade: 0.75},
+  brow: {len: 0.0064, n: 4, count: 620, fall: 1, lenVar: 0.4, stiff: [1, 0.95], flow: 'brow', scalpTint: 0.14, shade: 0.75, w: 0.00016},
   lash: {len: 0.008, n: 4, count: 0, fall: 0.9, stiff: [1, 0.85], flow: 'given', scalpTint: 0, color: '#120c0a'},
 };
 export const HEAD_COLL = [{c: [0, 0.115, -0.01], r: [0.075, 0.091, 0.098]}, {c: [0, 0.072, 0.034], r: [0.063, 0.072, 0.066]}];
@@ -512,13 +512,21 @@ export const BROWS = {
   lifted: {name: 'Lifted tail', w: 0.023, h: 0.0035, pk: 0.75, ti: 0.003, to: 0.0016, up: 0.3, sharp: 1},
 };
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// the brow at a point along it (x in the brow's frame, outward positive): centre line height, half thickness, slope.
+// It tapers to a point at the tail and is a little softer and narrower at the head, as real brows are.
+export function browAt(a, x) {
+  const B = BROWS[a.bs] || BROWS.natural, w = B.w * (a.bl ?? 1), ax = x / w, h = B.h + (a.bh ?? 0) * 0.003, d = ax - B.pk;
+  const shape = B.sharp ? 1 - Math.abs(d) / (d > 0 ? 1.15 - B.pk : 1.3 + B.pk) : 1 - d * d / 1.6;
+  const ds = B.sharp ? -Math.sign(d) / (d > 0 ? 1.15 - B.pk : 1.3 + B.pk) : -2 * d / 1.6;
+  const tail = ax > 0.55 ? 1 - 0.75 * ((ax - 0.55) / 0.45) ** 1.5 : 1, head = ax < -0.8 ? 0.7 + 0.3 * (1 - (-0.8 - ax) / 0.2) : 1;
+  return {ax, w, cy: h * shape - 0.0006, th: (B.ti + (B.to - B.ti) * Math.max(0, ax)) * (a.bt ?? 1) * tail * head, sl: h * ds / w, up: B.up};
+}
 export function strandRegion(a) {
   if (a.type === 'brow') return (p, q) => {
-    const B = BROWS[a.bs] || BROWS.natural, w = B.w * (a.bl ?? 1), ax = q[0] / w, h = B.h + (a.bh ?? 0) * 0.003;
-    if (Math.abs(ax) > 1 || Math.abs(q[2]) > 0.015) return 0;
-    const d = ax - B.pk, shape = B.sharp ? 1 - Math.abs(d) / (d > 0 ? 1.15 - B.pk : 1.3 + B.pk) : 1 - d * d / 1.6;
-    const cy = h * shape - 0.0006, th = (B.ti + (B.to - B.ti) * Math.max(0, ax)) * (a.bt ?? 1) * (ax < -0.85 ? 0.75 : 1);
-    return Math.abs(q[1] - cy) < th ? 1 : 0;
+    if (Math.abs(q[2]) > 0.015) return 0;
+    const b = browAt(a, q[0]);
+    if (Math.abs(b.ax) > 1) return 0;
+    return Math.abs(q[1] - b.cy) < b.th ? 1 : 0;
   };
   if (a.bone === 'head' && LIB[a.type]?.scalp) return p => {
     // tied-up and very short styles show the whole hairline, so it comes down round the ears and nape like a real one
@@ -610,7 +618,9 @@ export function growStrands(type, roots, u, onHead, lenMul, seed, colsIn) {
     const e1 = norm(cross(f, n)), e2 = cross(f, e1);
     // scalp hair leaves the skin almost flat, combed along the scalp in its flow direction (a little lift for volume),
     // and only turns to fall once it has left the skull; standing roots read as spikes at the crown
-    const ft = sub(f, mul(n, dot(f, n))), lie = S.flow === 'out' || S.flow === 'spike' ? f : cols && len(ft) > 0.05 ? norm(add(norm(ft), mul(n, 0.1))) : n;
+    const ft = sub(f, mul(n, dot(f, n)));
+    if (S.flow === 'brow' && len(ft) > 0.05) f = norm(add(norm(ft), mul(n, -0.04)));
+    const lie = S.flow === 'out' || S.flow === 'spike' ? f : S.flow === 'brow' && len(ft) > 0.05 ? norm(add(norm(ft), mul(n, 0.14))) : cols && len(ft) > 0.05 ? norm(add(norm(ft), mul(n, 0.1))) : n;
     rest.set(p, i * N * 3);
     let back = p, prev = p;
     for (let j = 1; j < N; j++) {

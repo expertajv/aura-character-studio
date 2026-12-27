@@ -774,6 +774,7 @@ function mhUpdate(full) {
     const hk = [JSON.stringify(S.att), r.height.toFixed(3), HV.u.toFixed(3), S.p.mWeight, S.p.neckLen, S.p.neckW,
       ...['browY', 'browAngle', 'browStyle', 'browThick', 'browLen', 'browArch', 'browDens', 'eyeY', 'eyeGap', 'eyeSize', 'headW', 'headL', 'foreH', 'face', 'faceAmt'].map(k => S.p[k])].join('|');
     if (hk !== hairKey) { hairKey = hk; buildStrands(); paint(); }
+    else if (['mkLip', 'mkShadow', 'mkLiner', 'mkBlush', 'mkHi', 'mkCont'].some(k => S.p[k] > 0.001)) paint();
     toeTips(); measureLimbs(r.pos); for (const st of strands) st.mask = null; HW.w?.postMessage({t: 'mask'});
   }
   for (const s of strands) s.bone = bonesObj[s.a.bone];
@@ -1083,7 +1084,7 @@ function buildStrands() {
     }
     if (!tris.length) continue;
     const R = rng(a.id * 131 + 17), count = Math.round(spec.count * (a.amt ?? 1) * (a.type === 'brow' ? S.p.browThick * S.p.browLen * S.p.browDens : 1) * (PERF.on && a.type !== 'brow' && a.type !== 'lash' ? 0.5 : 1)), roots = [];
-    const bUp = (A.BROWS[S.p.browStyle] || A.BROWS.natural).up;
+    const ba = a.type === 'brow' ? {...a, bs: S.p.browStyle, bl: S.p.browLen, bh: S.p.browArch, bt: S.p.browThick} : null;
     for (let i = 0; i < count; i++) {
       const r = R() * tot; let lo = 0, hi = cum.length - 1;
       while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < r) lo = mid + 1; else hi = mid; }
@@ -1092,7 +1093,14 @@ function buildStrands() {
       const c0 = 1 - u - w, P = [0, 1, 2].map(k => local[3 * i0 + k] * c0 + local[3 * i1 + k] * u + local[3 * i2 + k] * w);
       let n = [0, 1, 2].map(k => nor[3 * i0 + k] * c0 + nor[3 * i1 + k] * u + nor[3 * i2 + k] * w);
       if (toB) n = rotT(b.R, n);
-      roots.push(a.type === 'brow' ? {p: P, n: norm(n), f: norm([Math.sign(P[0]) || 1, bUp, -0.05])} : {p: P, n: norm(n)});
+      if (a.type === 'brow') {
+        // real brows: hairs at the head grow upward, through the body they run outward with the lower rows angled up
+        // and the upper rows angled down so they meet along a ridge, and at the tail they follow the line down
+        const q = ap(Fi, P), bw = A.browAt(ba, q[0]), row = Math.max(-1, Math.min(1, (q[1] - bw.cy) / Math.max(bw.th, 1e-4)));
+        const ss = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, hd = ss((bw.ax + 1) / 0.5), tl = ss((bw.ax - 0.5) / 0.4), j = (R() - 0.5) * 0.35;
+        const yb = bw.sl + (bw.up - 0.42 * row) * (1 - 0.6 * tl) + j, dl = [0.55 * (1 - hd) + hd, (1 - hd) * (0.85 + 0.25 * j) + hd * yb, 0];
+        roots.push({p: P, n: norm(n), f: norm(rot(F.R, norm(dl)))});
+      } else roots.push({p: P, n: norm(n)});
     }
     const data = A.growStrands(a.type, roots, b.u * (L.scalp || L.face ? 1 : F.s / b.u), a.bone === 'head', a.len ?? 1, a.id * 977 + 5, b === HV ? HCOLL : null);
     if (b === HV) for (let i = 0; i < data.rest.length; i += 3) { data.rest[i] += HOFF[0]; data.rest[i + 1] += HOFF[1]; data.rest[i + 2] += HOFF[2]; }
@@ -4276,6 +4284,8 @@ function sane(o) {
   if (!MHB.FACES.some(x => x[0] === p.face)) p.face = 'none';
   if (p.baseUnder !== 'show') p.baseUnder = 'hide';
   if (!A.BROWS[p.browStyle]) p.browStyle = 'natural';
+  if (!['soft', 'wing', 'crease', 'smoky'].includes(p.mkShadowS)) p.mkShadowS = 'soft';
+  if (!['thin', 'wing', 'cat', 'smudge'].includes(p.mkLinerS)) p.mkLinerS = 'wing';
   if (!HORNS[p.horns]) p.horns = 'none';
   if (!/^#[0-9a-f]{6}$/i.test(p.horn)) p.horn = DEFP.horn;
   p.top = 'none'; p.bottom = 'none';
@@ -4351,7 +4361,38 @@ const FACE_PRESETS = {
     noseSize: -0.25, noseTip: 0.25, noseTipW: -0.2, upperLip: 0.3, lowerLip: 0.4, cupid: 0.3, smile: 0.25, dimples: 0.2, face: 'invertedtriangular', faceAmt: 0.45},
   'Flirty glam': {cheekBones: 0.6, cheekFull: -0.1, cheekInner: -0.25, jawline: 0.15, chinW: -0.25, chinProj: 0.15, eyeTilt: 0.45, eyeOpen: -0.15, lidUpper: 0.25, foldShape: 0.3,
     eyeInner: 0.2, browAngle: 0.35, browY: 0.15, noseSize: -0.2, noseTip: 0.3, noseBridge: 0.15, upperLip: 0.65, lowerLip: 0.75, cupid: 0.5, upperLipH: 0.3, lowerLipH: 0.35,
-    philtrum: 0.2, smile: 0.35, eyeBags: -0.3, face: 'invertedtriangular', faceAmt: 0.55}};
+    philtrum: 0.2, smile: 0.35, eyeBags: -0.3, face: 'invertedtriangular', faceAmt: 0.55},
+  // beautiful faces, after what studies of facial attractiveness keep finding: balanced, even proportions; clear,
+  // slightly up-tilted eyes; high cheekbones; a defined jaw tapering to a narrow chin; a small, straight nose; full,
+  // well-shaped lips; smooth, rested skin
+  'Classic beauty': {eyeSize: 0.45, eyeOpen: 0.15, eyeTilt: 0.25, eyeBags: -0.4, browY: 0.1, browAngle: 0.2, cheekBones: 0.55, cheekFull: 0.05, cheekInner: -0.15, jawline: 0.1,
+    chinW: -0.3, chinProj: 0.15, chinH: -0.05, noseSize: -0.3, noseW: -0.25, noseTip: 0.2, noseTipW: -0.3, noseBridge: 0.1, nostrilW: -0.2, upperLip: 0.15, lowerLip: 0.25,
+    cupid: 0.45, mouthW: 0.05, philtrum: 0.15, laughLines: -0.4, faceAge: -0.15, face: 'oval', faceAmt: 0.5, headW: -0.15, faceFat: -0.1, temples: -0.1},
+  'Model': {cheekBones: 0.8, cheekInner: -0.45, cheekFull: -0.25, cheekY: 0.15, jawline: 0.35, chinW: -0.2, chinProj: 0.25, eyeTilt: 0.4, eyeSize: 0.25, eyeOpen: -0.1, lidUpper: 0.2,
+    eyeBags: -0.4, browAngle: 0.3, noseSize: -0.2, noseBridge: 0.25, noseW: -0.2, noseTipW: -0.2, upperLip: 0.25, lowerLip: 0.35, mouthW: 0.15, cupid: 0.5, headL: 0.1,
+    laughLines: -0.4, face: 'diamond', faceAmt: 0.4, headW: -0.2, faceFat: -0.2},
+  'Sweet beauty': {eyeSize: 0.6, eyeOpen: 0.25, eyeTilt: 0.15, eyeBags: -0.45, cheekFull: 0.3, cheekBones: 0.3, chinW: -0.35, chinH: -0.1, jawline: -0.2, noseSize: -0.35,
+    noseTip: 0.35, noseTipW: -0.3, upperLip: 0.1, lowerLip: 0.2, cupid: 0.35, smile: 0.3, dimples: 0.25, laughLines: -0.3, faceAge: -0.2, face: 'oval', faceAmt: 0.5, headW: -0.08},
+  'Most beautiful': {eyeSize: 0.55, eyeOpen: 0.2, eyeTilt: 0.35, eyeInner: 0.15, eyeBags: -0.5, lidUpper: 0.1, foldShape: 0.2, browY: 0.12, browAngle: 0.3,
+    cheekBones: 0.65, cheekFull: 0.05, cheekInner: -0.25, cheekY: 0.15, jawline: 0.2, chinW: -0.3, chinProj: 0.2, chinH: -0.05,
+    noseSize: -0.3, noseW: -0.35, noseTip: 0.25, noseTipW: -0.3, noseBridge: 0.15, nostrilW: -0.25, bridgeW: -0.2,
+    upperLip: 0.15, lowerLip: 0.25, cupid: 0.5, upperLipH: 0.05, lowerLipH: 0.1, philtrum: 0.15, mouthW: 0.0, smile: 0.15, laughLines: -0.5, faceAge: -0.15, face: 'oval', faceAmt: 0.55, headW: -0.15, faceFat: -0.1, temples: -0.1},
+  // anime-style faces (an adult woman drawn in that style, not any particular character): large eyes set a little
+  // lower and wider, a tiny nose and mouth, a small pointed chin, soft cheeks
+  'Anime heroine': {eyeSize: 1, eyeOpen: 0.8, eyeY: -0.25, eyeGap: 0.25, eyeTilt: 0.1, lidLower: -0.2, browY: 0.25, noseSize: -1, noseW: -0.7, noseProj: -0.4, noseTipW: -0.6,
+    nostrils: -0.6, nostrilW: -0.6, mouthW: -0.5, upperLip: -0.25, lowerLip: -0.1, chinW: -0.8, chinH: -0.4, chinProj: 0.1, jawline: -0.3, cheekFull: 0.25, cheekBones: 0.1,
+    foreH: 0.25, headW: -0.1, eyeBags: -0.5, laughLines: -0.5, faceAge: -0.1, face: 'invertedtriangular', faceAmt: 0.7, noseL: -0.5, headL: -0.12, upperLipH: -0.3, lowerLipH: -0.2, cupid: 0.2},
+  'Anime cool': {eyeSize: 0.8, eyeTilt: 0.6, eyeOpen: 0.3, lidUpper: 0.3, eyeGap: 0.15, browAngle: 0.5, noseSize: -0.9, noseW: -0.6, noseProj: -0.3, noseBridge: 0.2, nostrils: -0.5,
+    mouthW: -0.45, upperLip: -0.2, lowerLip: -0.05, chinW: -0.9, chinProj: 0.3, jawline: 0.1, cheekFull: -0.1, cheekBones: 0.45, cheekInner: -0.3, eyeBags: -0.5, laughLines: -0.5,
+    face: 'diamond', faceAmt: 0.6, noseL: -0.4, chinH: -0.3, upperLipH: -0.25, lowerLipH: -0.15, headW: -0.1},
+  'Anime gentle': {eyeSize: 1, eyeOpen: 0.8, eyeTilt: -0.15, eyeY: -0.2, eyeGap: 0.3, browY: 0.3, browAngle: -0.2, noseSize: -1, noseProj: -0.5, noseW: -0.6, nostrils: -0.6,
+    mouthW: -0.5, lowerLip: -0.1, chinW: -0.7, chinH: -0.4, cheekFull: 0.45, faceFat: 0.2, jawline: -0.45, foreH: 0.3, smile: 0.3, eyeBags: -0.5, laughLines: -0.5,
+    face: 'oval', faceAmt: 0.6, noseL: -0.5, headL: -0.12, upperLip: -0.25, upperLipH: -0.3, lowerLipH: -0.2, cupid: 0.2, headW: -0.1},
+  'Anime idol': {eyeSize: 0.95, eyeOpen: 0.6, eyeTilt: 0.25, eyeInner: 0.2, eyeGap: 0.2, noseSize: -0.95, noseTip: 0.4, noseTipW: -0.5, noseProj: -0.3, nostrils: -0.5,
+    mouthW: -0.5, upperLip: -0.25, lowerLip: -0.1, cupid: 0.2, smile: 0.45, dimples: 0.3, chinW: -0.75, chinH: -0.4, jawline: -0.25, cheekFull: 0.3, cheekBones: 0.3,
+    eyeBags: -0.5, laughLines: -0.5, face: 'invertedtriangular', faceAmt: 0.65, noseL: -0.5, headL: -0.12, upperLipH: -0.3, lowerLipH: -0.2, headW: -0.1}};
+const FACE_GROUPS = [['Faces', ['Soft', 'Sharp', 'Doll-like', 'Elfin', 'Strong', 'Full lips', 'Mature', 'Long', 'Fresh-faced', 'Flirty glam']],
+  ['Beautiful', ['Most beautiful', 'Classic beauty', 'Model', 'Sweet beauty']], ['Anime style', ['Anime heroine', 'Anime cool', 'Anime gentle', 'Anime idol']]];
 const FACE_KEYS = () => SLF.flatMap(g => g[1].map(r => r[0]));
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); };
 const clampF = x => Math.max(-1, Math.min(1, x));
@@ -4461,7 +4502,7 @@ function buildBodyTab() {
     `<p class="note">Eyebrows take the hair colour; Darkness makes them lighter or deeper. Brow height and angle are on the Face tab.</p>`;
   $('tab-face').innerHTML =
     `<h2>Quick start</h2><p class="note">Start from a complete face, then fine-tune it with the sliders below. Undo steps back.</p>` +
-    `<div class="chips" role="group" aria-label="Face presets">${Object.keys(FACE_PRESETS).map(k => `<button class="chip" data-fpreset="${esc(k)}">${esc(k)}</button>`).join('')}</div>` +
+    FACE_GROUPS.map(([g, ks]) => `<p class="note">${esc(g)}</p><div class="chips" role="group" aria-label="${esc(g)} face presets">${ks.map(k => `<button class="chip" data-fpreset="${esc(k)}">${esc(k)}</button>`).join('')}</div>`).join('') +
     `<div class="chips"><button class="chip" id="face-random">Random face</button><button class="chip" id="face-vary">Vary this face</button></div>` +
     `<h2>Face shape</h2><div class="chips" role="group" aria-label="Face shape">${MHB.FACES.map(([k, l]) => `<button class="chip" data-face="${k}" aria-pressed="false">${esc(l)}</button>`).join('')}</div>` +
     slider('s-faceAmt', 'Face shape strength', 0, 1, 0.01, S.p.faceAmt, pct) +
@@ -5188,37 +5229,70 @@ function poseSelHook(s) {
 // ---------------- makeup ----------------
 // painted into the skin's vertex colours, as the lip tint is: lipstick on the lips, shadow on the lids above each eye,
 // a liner close round the upper lid flicking out at the corner, and blush on the cheeks. Each has a colour and strength.
-const MKD = {mkLip: 0, mkLipC: '#b3263e', mkShadow: 0, mkShadowC: '#7a5a8c', mkLiner: 0, mkLinerC: '#141016', mkBlush: 0, mkBlushC: '#e0707a'};
+const MKD = {mkLip: 0, mkLipC: '#b3263e', mkShadow: 0, mkShadowC: '#7a5a8c', mkShadowS: 'soft', mkLiner: 0, mkLinerC: '#141016', mkLinerS: 'wing', mkBlush: 0, mkBlushC: '#e0707a',
+  mkHi: 0, mkHiC: '#fff1dc', mkCont: 0, mkContC: '#7a5442'};
+const MK_SH = [['soft', 'Soft lid'], ['wing', 'Winged'], ['crease', 'Cut crease'], ['smoky', 'Smoky']], MK_LN = [['thin', 'Thin'], ['wing', 'Wing'], ['cat', 'Cat eye'], ['smudge', 'Smudged']];
 function makeupMasks() {
-  const ce = cache.body, r = MR; if (!ce || !r?.eye) return null;
-  if (ce.mk && ce.mk.r === MR) return ce.mk;
+  const ce = cache.body, r = MR, p = S.p; if (!ce || !r?.eye) return null;
+  const key = p.mkShadowS + '|' + p.mkLinerS;
+  if (ce.mk && ce.mk.r === MR && ce.mk.key === key) return ce.mk;
   const pos = ce.m.pos, nb = MH.nBody, dom = ce.info.dom, hi = A.BONES.indexOf('head');
-  const lip = new Float32Array(nb), sh = new Float32Array(nb), ln = new Float32Array(nb), bl = new Float32Array(nb);
-  const er = r.eye.L.r;
+  const lip = new Float32Array(nb), sh = new Float32Array(nb), ln = new Float32Array(nb), bl = new Float32Array(nb), hl = new Float32Array(nb), ct = new Float32Array(nb);
+  const er = r.eye.L.r, ey = (r.eye.L.c[1] + r.eye.R.c[1]) / 2, ez = (r.eye.L.c[2] + r.eye.R.c[2]) / 2, SS = p.mkShadowS, LS = p.mkLinerS;
+  const ell = (x, y, rx, ry) => (x / rx) ** 2 + (y / ry) ** 2, soft = (e, a, b) => 1 - sm3((e - a) / (b - a));
   for (let v = 0; v < nb; v++) {
     const l = Math.min(1, Math.max(0, (MH.lip[v] - 0.35) / 0.4)); lip[v] = l * l * (3 - 2 * l);
     if (dom[v] !== hi) continue;
     const x = pos[3 * v], y = pos[3 * v + 1], z = pos[3 * v + 2];
+    if (z < ez - 1.2 * er) continue;
+    // the bridge and tip of the nose catch the highlighter
+    const ny = y - ey;
+    if (Math.abs(x) < 0.3 * er && ny < -0.4 * er && ny > -2.6 * er) hl[v] = Math.max(hl[v], soft(Math.abs(x) / (0.3 * er), 0.3, 1) * sm3((-0.4 * er - ny) / (0.4 * er)) * 0.8);
     for (const s of ['L', 'R']) {
       const c = r.eye[s].c, out = Math.sign(c[0]) || 1, dx = (x - c[0]) * out, dy = y - c[1], dz = z - c[2];
       if (dz < -1.6 * er) continue;
-      // lid shadow: an oval over the upper lid, reaching a little past the outer corner, fading up to the brow
-      const e1 = ((dx - 0.25 * er) / (2.0 * er)) ** 2 + ((dy - 0.85 * er) / (1.15 * er)) ** 2;
-      sh[v] = Math.max(sh[v], (1 - sm3((e1 - 0.45) / 0.55)) * sm3((dy + 0.15 * er) / (0.5 * er)));
-      // liner: a band just outside the eyeball along the upper lid, with a flick up at the outer corner
-      const rr = Math.hypot(dx, dy) / er, band = 1 - sm3(Math.abs(rr - 1.12) / 0.16), top = sm3((dy + 0.2 * er) / (0.35 * er));
-      const wing = dx > 0.8 * er && dx < 1.8 * er ? 1 - sm3(Math.abs(dy - (dx - 0.8 * er) * 0.45 - 0.15 * er) / (0.12 * er)) : 0;
-      ln[v] = Math.max(ln[v], band * top, wing * (1 - sm3((dx - 1.5 * er) / (0.3 * er))));
-      // blush: a soft round on the apple of the cheek
-      const bx = dx - 0.55 * er, by = dy + 2.4 * er, d2 = Math.hypot(bx, by) / (2.0 * er);
-      if (dz > -0.6 * er) bl[v] = Math.max(bl[v], 1 - sm3((d2 - 0.25) / 0.75));
+      // eyeshadow: on the lid from the lashes up to the crease, never up onto the brow
+      const below = sm3((dy + 0.08 * er) / (0.22 * er)), brow = 1 - sm3((dy - (SS === 'smoky' ? 0.95 : 0.8) * er) / (0.3 * er));
+      let e = soft(ell(dx - 0.12 * er, dy - 0.32 * er, 1.25 * er, (SS === 'smoky' ? 0.85 : 0.7) * er), 0.35, 1) * below;
+      if (SS === 'wing' || SS === 'smoky') { // swept out and up past the outer corner
+        const wx = dx - 1.15 * er, wy = dy - 0.35 * er - 0.45 * wx;
+        e = Math.max(e, soft(ell(wx, wy, 0.65 * er, 0.3 * er), 0.3, 1) * (dx > 0.6 * er ? 1 : 0));
+      }
+      if (SS === 'crease') { // a deeper line along the crease, lighter on the lid
+        const cr = soft(Math.abs(dy - 0.62 * er - 0.12 * Math.max(0, dx) * dx / er) / (0.2 * er), 0.2, 1) * soft(Math.abs(dx - 0.1 * er) / (1.3 * er), 0.6, 1);
+        e = Math.max(e * 0.45, cr);
+      }
+      if (SS === 'smoky') { // smudged under the lower lashes too
+        const lo = soft(ell(dx - 0.1 * er, dy + 0.42 * er, 1.15 * er, 0.3 * er), 0.3, 1) * 0.7;
+        e = Math.max(e, lo * (1 - sm3((dy + 0.12 * er) / (0.08 * er)) * 0));
+      }
+      sh[v] = Math.max(sh[v], e * brow);
+      // eyeliner: a line hugging the upper lashes, styled at the outer corner
+      const rr = Math.hypot(dx * 0.95, dy) / er, wide = LS === 'smudge' ? 0.3 : LS === 'cat' ? 0.2 : LS === 'thin' ? 0.09 : 0.14;
+      const thick = wide * (0.6 + 0.6 * sm3((dx + 0.2 * er) / (1.2 * er)));
+      const band = soft(Math.abs(rr - 1.06 - thick * 0.4) / thick, 0.35, 1), top = sm3((dy + 0.15 * er) / (0.3 * er));
+      let L = band * top;
+      if (LS === 'wing' || LS === 'cat') {
+        const len = LS === 'cat' ? 1.95 : 1.65, wy = dy - (dx - 0.8 * er) * (LS === 'cat' ? 0.55 : 0.45) - 0.12 * er, tp = 1 - (dx - 0.8 * er) / ((len - 0.8) * er);
+        if (dx > 0.75 * er && dx < len * er) L = Math.max(L, soft(Math.abs(wy) / ((LS === 'cat' ? 0.2 : 0.15) * er * Math.max(0.15, tp)), 0.4, 1));
+      }
+      if (LS === 'cat' || LS === 'smudge') { // the outer half of the lower lash line
+        const lo = soft(Math.abs(rr - 1.08) / (LS === 'smudge' ? 0.22 : 0.1), 0.35, 1) * sm3((-dy - 0.05 * er) / (0.2 * er)) * sm3((dx - 0.05 * er) / (0.5 * er));
+        L = Math.max(L, lo * (LS === 'smudge' ? 0.7 : 0.9));
+      }
+      ln[v] = Math.max(ln[v], L);
+      // blush: on the apple of the cheek, sweeping a little up toward the temple
+      if (dz > -0.6 * er) { const bx = dx - 0.95 * er, by = dy + 1.75 * er - 0.25 * bx; bl[v] = Math.max(bl[v], soft(ell(bx, by, 1.45 * er, 1.05 * er), 0.15, 1)); }
+      // highlighter on the top of the cheekbone; contour in the hollow under it, angled from the ear toward the mouth
+      { const hx = dx - 1.35 * er, hy = dy + 1.15 * er - 0.32 * hx; hl[v] = Math.max(hl[v], soft(ell(hx, hy, 1.0 * er, 0.38 * er), 0.2, 1)); }
+      { const cx = dx - 2.2 * er, cy = dy + 2.3 * er - 0.42 * cx; if (dx > 0.9 * er) ct[v] = Math.max(ct[v], soft(ell(cx, cy, 1.45 * er, 0.42 * er), 0.15, 1) * sm3((dx - 0.9 * er) / (0.5 * er))); }
     }
   }
-  return (ce.mk = {r: MR, pos, lip, sh, ln, bl});
+  return (ce.mk = {r: MR, key, pos, lip, sh, ln, bl, hl, ct});
 }
 function applyMakeup(col, sk) {
   const p = S.p, m = makeupMasks(); if (!m) return;
-  const layers = [[m.sh, p.mkShadow, p.mkShadowC, 0.75], [m.bl, p.mkBlush, p.mkBlushC, 0.55], [m.ln, p.mkLiner, p.mkLinerC, 1], [m.lip, p.mkLip, p.mkLipC, 0.95]];
+  const layers = [[m.ct, p.mkCont, p.mkContC, 0.45], [m.bl, p.mkBlush, p.mkBlushC, 0.55], [m.hl, p.mkHi, p.mkHiC, 0.4], [m.sh, p.mkShadow, p.mkShadowC, 0.8], [m.ln, p.mkLiner, p.mkLinerC, 1], [m.lip, p.mkLip, p.mkLipC, 0.95]];
   for (const [mask, amt, hex, max] of layers) {
     if (!(amt > 0.001)) continue;
     const c = _hc.set(hex || '#000000'), t = [c.r / Math.max(sk.r, 1e-3), c.g / Math.max(sk.g, 1e-3), c.b / Math.max(sk.b, 1e-3)].map(v => Math.min(v, 4));
@@ -5238,19 +5312,31 @@ Object.assign(DEFP, MKD, SKD);
 function buildStyleTab() {
   const sw = (k, label, list) => `<div class="swatches" role="group" aria-label="${label}">${list.map(c => `<button class="sw" data-sk="${k}" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input type="color" data-ck="${k}" aria-label="Custom ${label.toLowerCase()}"></div>`;
   const mk = [['mkLip', 'Lipstick', ['#b3263e', '#d6385a', '#8a1c2c', '#e07a7a', '#c25a6a', '#7a2a4a', '#f0a0a8', '#3a1a24']], ['mkShadow', 'Eyeshadow', ['#7a5a8c', '#b08a6a', '#3a3a5a', '#c8a070', '#5a8ab0', '#d0a0c0', '#2a2a2a', '#8a6a4a']],
-    ['mkLiner', 'Eyeliner', ['#141016', '#3a2416', '#1a2a4a', '#4a1a3a']], ['mkBlush', 'Blush', ['#e0707a', '#f09080', '#d06070', '#e8a090', '#c07080']]];
+    ['mkLiner', 'Eyeliner', ['#141016', '#3a2416', '#1a2a4a', '#4a1a3a']], ['mkBlush', 'Blush', ['#e0707a', '#f09080', '#d06070', '#e8a090', '#c07080']],
+    ['mkHi', 'Highlighter', ['#fff1dc', '#ffe6c8', '#ffe0ec', '#f4e6ff']], ['mkCont', 'Contour', ['#7a5442', '#5e4034', '#8a6450', '#4a3028']]];
   const chipsOf = (attr, list, label) => `<div class="chips" role="group" aria-label="${label}">${list.map(([v, n]) => `<button class="chip" data-${attr}="${v}" aria-pressed="false">${n}</button>`).join('')}</div>`;
   $('tab-style').innerHTML = `<h2>Skin detail</h2>` + slider('st-skPore', 'Pores', 0, 1, 0.02, S.p.skPore, pct) +
     slider('st-skFrk', 'Freckles', 0, 1, 0.02, S.p.skFrk, pct) + chipsOf('frkz', FRKZ, 'Where the freckles are') +
     slider('st-skTan', 'Tan lines', 0, 1, 0.02, S.p.skTan, pct) + chipsOf('tans', TANS, 'Tan line shape') +
     slider('st-skWet', 'Wet look', 0, 1, 0.02, S.p.skWet, pct) + `<p class="note">Wet look adds a glossy sheen and water beads.</p>` +
-    `<h2>Makeup</h2>` + mk.map(([k, l, cs]) => slider('st-' + k, l, 0, 1, 0.04, S.p[k] ?? 0, pct) + sw(k + 'C', l + ' colour', cs)).join('') +
-    `<div class="chips"><button class="chip" id="mk-none">No makeup</button><button class="chip" id="mk-natural">Natural</button><button class="chip" id="mk-glam">Glam</button><button class="chip" id="mk-smoky">Smoky</button></div>`;
+    `<h2>Makeup</h2><p class="note">Looks</p><div class="chips"><button class="chip" id="mk-none">No makeup</button><button class="chip" id="mk-natural">Natural</button><button class="chip" id="mk-soft">Soft glam</button><button class="chip" id="mk-glam">Glam</button>` +
+    `<button class="chip" id="mk-cat">Cat eye</button><button class="chip" id="mk-smoky">Smoky</button><button class="chip" id="mk-bronze">Bronzed</button><button class="chip" id="mk-rose">Rosy</button><button class="chip" id="mk-sculpt">Sculpted</button></div>` +
+    mk.map(([k, l, cs]) => slider('st-' + k, l, 0, 1, 0.04, S.p[k] ?? 0, pct) + sw(k + 'C', l + ' colour', cs) +
+      (k === 'mkShadow' ? chipsOf('mksh', MK_SH, 'Eyeshadow style') : k === 'mkLiner' ? chipsOf('mkln', MK_LN, 'Eyeliner style') : '')).join('');
   for (const k of ['skPore', 'skFrk', 'skTan', 'skWet']) $('st-' + k).addEventListener('input', e => { S.p[k] = +e.target.value; $('st-' + k + '-o').textContent = pct(S.p[k]); applySkin(); }), $('st-' + k).addEventListener('change', () => commit());
   for (const [k] of mk) $('st-' + k).addEventListener('input', e => { S.p[k] = +e.target.value; $('st-' + k + '-o').textContent = pct(S.p[k]); paint(); }), $('st-' + k).addEventListener('change', () => commit());
-  const LOOKS = {none: {mkLip: 0, mkShadow: 0, mkLiner: 0, mkBlush: 0}, natural: {mkLip: 0.35, mkLipC: '#c25a6a', mkShadow: 0.25, mkShadowC: '#b08a6a', mkLiner: 0.3, mkLinerC: '#3a2416', mkBlush: 0.3, mkBlushC: '#e8a090'},
-    glam: {mkLip: 0.85, mkLipC: '#b3263e', mkShadow: 0.6, mkShadowC: '#c8a070', mkLiner: 0.9, mkLinerC: '#141016', mkBlush: 0.45, mkBlushC: '#e0707a'}, smoky: {mkLip: 0.5, mkLipC: '#7a2a4a', mkShadow: 0.85, mkShadowC: '#2a2a2a', mkLiner: 1, mkLinerC: '#141016', mkBlush: 0.2, mkBlushC: '#c07080'}};
+  const LOOKS = {none: {mkLip: 0, mkShadow: 0, mkLiner: 0, mkBlush: 0, mkHi: 0, mkCont: 0},
+    natural: {mkLip: 0.35, mkLipC: '#c25a6a', mkShadow: 0.25, mkShadowC: '#b08a6a', mkShadowS: 'soft', mkLiner: 0.3, mkLinerC: '#3a2416', mkLinerS: 'thin', mkBlush: 0.3, mkBlushC: '#e8a090', mkHi: 0.2, mkHiC: '#fff1dc', mkCont: 0},
+    soft: {mkLip: 0.55, mkLipC: '#c25a6a', mkShadow: 0.45, mkShadowC: '#b08a6a', mkShadowS: 'wing', mkLiner: 0.55, mkLinerC: '#3a2416', mkLinerS: 'wing', mkBlush: 0.4, mkBlushC: '#e8a090', mkHi: 0.45, mkHiC: '#ffe6c8', mkCont: 0.3, mkContC: '#7a5442'},
+    glam: {mkLip: 0.85, mkLipC: '#b3263e', mkShadow: 0.6, mkShadowC: '#c8a070', mkShadowS: 'crease', mkLiner: 0.9, mkLinerC: '#141016', mkLinerS: 'wing', mkBlush: 0.45, mkBlushC: '#e0707a', mkHi: 0.6, mkHiC: '#fff1dc', mkCont: 0.45, mkContC: '#7a5442'},
+    cat: {mkLip: 0.6, mkLipC: '#d6385a', mkShadow: 0.3, mkShadowC: '#8a6a4a', mkShadowS: 'soft', mkLiner: 1, mkLinerC: '#141016', mkLinerS: 'cat', mkBlush: 0.3, mkBlushC: '#e0707a', mkHi: 0.35, mkHiC: '#fff1dc', mkCont: 0.25, mkContC: '#7a5442'},
+    smoky: {mkLip: 0.5, mkLipC: '#7a2a4a', mkShadow: 0.85, mkShadowC: '#2a2a2a', mkShadowS: 'smoky', mkLiner: 1, mkLinerC: '#141016', mkLinerS: 'smudge', mkBlush: 0.2, mkBlushC: '#c07080', mkHi: 0.3, mkHiC: '#f4e6ff', mkCont: 0.4, mkContC: '#5e4034'},
+    bronze: {mkLip: 0.5, mkLipC: '#c25a6a', mkShadow: 0.6, mkShadowC: '#c8a070', mkShadowS: 'wing', mkLiner: 0.6, mkLinerC: '#3a2416', mkLinerS: 'wing', mkBlush: 0.35, mkBlushC: '#f09080', mkHi: 0.6, mkHiC: '#ffe6c8', mkCont: 0.6, mkContC: '#8a6450'},
+    rose: {mkLip: 0.6, mkLipC: '#f0a0a8', mkShadow: 0.5, mkShadowC: '#d0a0c0', mkShadowS: 'soft', mkLiner: 0.4, mkLinerC: '#3a2416', mkLinerS: 'thin', mkBlush: 0.6, mkBlushC: '#f09080', mkHi: 0.5, mkHiC: '#ffe0ec', mkCont: 0},
+    sculpt: {mkLip: 0.45, mkLipC: '#c25a6a', mkShadow: 0.35, mkShadowC: '#8a6a4a', mkShadowS: 'crease', mkLiner: 0.5, mkLinerC: '#141016', mkLinerS: 'wing', mkBlush: 0.25, mkBlushC: '#d06070', mkHi: 0.75, mkHiC: '#fff1dc', mkCont: 0.75, mkContC: '#5e4034'}};
   $('tab-style').addEventListener('click', e => {
+    const ms = e.target.closest('[data-mksh]'); if (ms) { S.p.mkShadowS = ms.dataset.mksh; paint(); syncStyle(); commit(); return; }
+    const ml = e.target.closest('[data-mkln]'); if (ml) { S.p.mkLinerS = ml.dataset.mkln; paint(); syncStyle(); commit(); return; }
     const fz = e.target.closest('[data-frkz]'); if (fz) { S.p.skFrkZ = fz.dataset.frkz; applySkin(); syncStyle(); commit(); return; }
     const ts = e.target.closest('[data-tans]'); if (ts) { S.p.skTanS = ts.dataset.tans; applySkin(); syncStyle(); commit(); return; }
     const s = e.target.closest('[data-sk]'); if (s) { S.p[s.dataset.sk] = s.dataset.c; paint(); syncStyle(); commit(); return; }
@@ -5265,7 +5351,9 @@ function syncStyle() {
   for (const k of ['skPore', 'skFrk', 'skTan', 'skWet']) { $('st-' + k).value = S.p[k]; $('st-' + k + '-o').textContent = pct(S.p[k]); }
   document.querySelectorAll('[data-frkz]').forEach(b => { const on = b.dataset.frkz === S.p.skFrkZ; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('[data-tans]').forEach(b => { const on = b.dataset.tans === S.p.skTanS; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  for (const k of ['mkLip', 'mkShadow', 'mkLiner', 'mkBlush']) { $('st-' + k).value = S.p[k] ?? 0; $('st-' + k + '-o').textContent = pct(S.p[k] ?? 0); }
+  document.querySelectorAll('[data-mksh]').forEach(b => { const on = b.dataset.mksh === S.p.mkShadowS; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('[data-mkln]').forEach(b => { const on = b.dataset.mkln === S.p.mkLinerS; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  for (const k of ['mkLip', 'mkShadow', 'mkLiner', 'mkBlush', 'mkHi', 'mkCont']) { $('st-' + k).value = S.p[k] ?? 0; $('st-' + k + '-o').textContent = pct(S.p[k] ?? 0); }
   document.querySelectorAll('[data-sk]').forEach(b => b.classList.toggle('on', (S.p[b.dataset.sk] || '').toLowerCase() === b.dataset.c.toLowerCase()));
   document.querySelectorAll('[data-ck]').forEach(i => { if (/^#[0-9a-f]{6}$/i.test(S.p[i.dataset.ck] || '')) i.value = S.p[i.dataset.ck]; });
 }
