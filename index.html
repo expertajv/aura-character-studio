@@ -153,6 +153,7 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
           <button data-cat="pose" aria-pressed="false">Poses</button>
           <button data-cat="self" aria-pressed="false">Self-care</button>
           <button data-cat="play" aria-pressed="false">Play</button>
+          <button data-cat="dance" aria-pressed="false">Dance</button>
           <button data-cat="power" aria-pressed="false">Powers</button>
           <button data-cat="trans" aria-pressed="false">Transform</button>
         </div>
@@ -182,6 +183,11 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
           <button data-mot="giggle" data-cat="self" aria-pressed="false" hidden>Giggle</button>
           <button data-mot="lotion" data-cat="self" aria-pressed="false" hidden>Body lotion</button>
           <button data-mot="beachball" data-cat="play" aria-pressed="false" hidden>Beach ball</button>
+          <button data-mot="twerk" data-cat="dance" aria-pressed="false" hidden>Twerk</button>
+          <button data-mot="bodyroll" data-cat="dance" aria-pressed="false" hidden>Body roll</button>
+          <button data-mot="hipsway" data-cat="dance" aria-pressed="false" hidden>Hip sway</button>
+          <button data-mot="stepclap" data-cat="dance" aria-pressed="false" hidden>Step and clap</button>
+          <button data-mot="singalong" data-cat="dance" aria-pressed="false" hidden>Hairbrush sing-along</button>
           <button data-mot="skip" data-cat="play" aria-pressed="false" hidden>Skipping rope</button>
           <button data-mot="hoop" data-cat="play" aria-pressed="false" hidden>Hula hoop</button>
           <button data-mot="bubbles" data-cat="play" aria-pressed="false" hidden>Blow bubbles</button>
@@ -272,12 +278,14 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <button class="pill" data-bed="phone">Phone on the bed</button><button class="pill" data-bed="edge">Sit on the bed</button>
         <button class="pill" data-bed="read">Read in bed</button><button class="pill" data-bed="sleep">Sleep</button>
         <button class="pill" data-bed="jump">Jump on the bed</button><button class="pill" data-bed="make">Make the bed</button>
+        <button class="pill" data-bed="pillow">Pillow fight</button><button class="pill" data-bed="laptop">Laptop in bed</button>
+        <button class="pill" data-bed="call">Phone call in bed</button><button class="pill" data-bed="rollbed">Roll around in bed</button>
         <span class="acth">Around the room</span>
         <button class="pill" data-bed="sofa">Sit on the sofa</button><button class="pill" data-bed="mirror">Mirror fit check</button>
         <button class="pill" data-bed="window">Look out the window</button><button class="pill" data-bed="rug">Lie on the carpet</button>
-        <button class="pill" data-bed="lounge">Lounge on the sofa</button><button class="pill" data-bed="wardrobe">New outfit from wardrobe</button>
+        <button class="pill" data-bed="lounge">Lounge on the sofa</button><button class="pill" data-bed="wardrobe">Look in the wardrobe</button>
         <button class="pill" data-bed="curtains">Open / close curtains</button><button class="pill" data-bed="lamps">Lamps on / off</button>
-        <button class="pill" data-bed="rugphone">Phone on the carpet</button><button class="pill" data-bed="centre">Back to centre</button>
+        <button class="pill" data-bed="rugphone">Phone on the carpet</button><button class="pill" data-bed="dance">Dance on the carpet</button><button class="pill" data-bed="sing">Sing at the mirror</button><button class="pill" data-bed="centre">Back to centre</button>
       </div>
       <label class="ctl washonly" hidden><input type="checkbox" id="raintog"> Shower running</label>
       <div class="washonly acts" id="washacts" hidden>
@@ -298,21 +306,14 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <span class="acth">Around the room</span>
         <button class="pill" data-act="sink">Wash face</button><button class="pill" data-act="mirror">Mirror</button>
         <button class="pill" data-act="mirror" data-how="fitcheck">Fit check in mirror</button><button class="pill" data-act="mirror" data-how="fixhair">Fix hair in mirror</button>
-        <button class="pill" data-act="lipstick">Lipstick at mirror</button><button class="pill" data-act="fogwipe">Towel, wipe the fog</button>
+        <button class="pill" data-act="lipstick">Lipstick at mirror</button><button class="pill" data-act="fogwipe">Wipe the fog off</button>
         <button class="pill" data-act="tallmirror">Full mirror</button><button class="pill" data-act="tallmirror" data-how="mirror">Look herself over</button>
         <button class="pill" data-act="tallmirror" data-how="giggle">Giggle at mirror</button><button class="pill" data-act="tallmirror" data-how="selfie">Mirror selfie</button><button class="pill" data-act="shave">Shave legs</button><button class="pill" data-act="towel">Dry off</button>
         <button class="pill" data-act="edge">Sit on bath edge</button><button class="pill" data-act="centre">Back to centre</button>
       </div>
       <div class="acts" id="wearacts">
-        <span class="acth">Wear and take off</span>
-        <button class="pill" data-dress="towel" data-on="1">Wrap towel</button><button class="pill" data-dress="towel" data-on="0">Unwrap towel</button>
-        <button class="pill" data-dress="robe" data-on="1">Put on robe</button><button class="pill" data-dress="robe" data-on="0">Take off robe</button>
-        <button class="pill" data-dress="turban" data-on="1">Hair towel on</button><button class="pill" data-dress="turban" data-on="0">Hair towel off</button>
+        <span class="acth">Skincare</span>
         <button class="pill" data-dress="mask" data-on="1">Face mask on</button><button class="pill" data-dress="mask" data-on="0">Peel mask off</button>
-        <span class="acth">Costume</span>
-        <button class="pill on" data-cos="none" aria-pressed="true">None</button><button class="pill" data-cos="warrior" aria-pressed="false">Warrior</button>
-        <button class="pill" data-cos="idol" aria-pressed="false">Magical idol</button><button class="pill" data-cos="kunoichi" aria-pressed="false">Kunoichi</button>
-        <button class="pill" data-cos="ranger" aria-pressed="false">Star ranger</button>
       </div>
       <label class="ctl" title="She hovers in the air, so her feet never need to meet the floor"><input type="checkbox" id="floattog"> Float in air</label>
       <label class="ctl" title="Lighter hair, shadows and resolution for phones and slower devices"><input type="checkbox" id="perftog"> Performance mode</label>
