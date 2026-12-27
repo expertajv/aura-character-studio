@@ -1660,6 +1660,99 @@ const MOTIONS = {
     r.upperArm_L = [-0.4 + 0.3 * c, 0, 1.2 + 0.25 * sn]; r.forearm_L = [-0.3, 0, 0]; r.hand_L = [0.2, 0, 0];
     return {br: w.br, off: [0, 0, 0], r, laugh: 0.3, grip: [0, 1], pole: [-1.55 * lt, 0.52, Math.PI / 2]};
   },
+  ballerina(t) {
+    // a ballerina spin: right hand high on the pole, she rises onto one leg and swings round with the other leg
+    // stretched long behind her in an arabesque, chest lifted, free arm reaching out, then steps through again
+    const lt = pT('ballerina', t), T = 3.8, ph = (lt / T) % 1, cyc = Math.floor(lt / T);
+    const up = kf(ph, [[0, 0], [0.15, 0], [0.28, 1], [0.76, 1], [0.88, 0], [1, 0]]);
+    const air = kf(ph, [[0, 0], [0.18, 0], [0.32, 0.22], [0.6, 0.14], [0.84, 0], [1, 0]]);
+    const spin = kf(ph, [[0, 0], [0.15, 0.35], [0.32, 1.7], [0.66, 4.2], [0.88, 5.3], [1, 5.6]]);
+    const st = Math.sin(ph * TAU * 2) * (1 - up);
+    return {br: 0, off: [0, 0, 0], air, flr: 1, laugh: 0.15, grip: [0, 1], pole: [-(cyc * 5.6 + spin), 0.5, Math.PI / 2 - 0.15 * up], r: {
+      pelvis: [0.12 * up, 0, -0.06 * up], abdomen: [0.06 * up, 0, 0], chest: [-0.12 * up, 0, -0.08 * up], neck: [-0.05 * up, 0, 0], head: [-0.15 * up, 0.25 * up, 0.08 * up],
+      thigh_R: [0.2 * st - 0.1 * up, 0, -0.03], shin_R: [0.25 * Math.max(0, -st) + 0.1 * up, 0, 0], foot_R: [0.7 * up, 0, 0],
+      thigh_L: [-0.2 * st + 1.05 * up, 0, 0.06 + 0.12 * up], shin_L: [0.25 * Math.max(0, st) + 0.05 * up, 0, 0], foot_L: [0.8 * up, 0, 0],
+      upperArm_R: [-2.3, 0, -0.6], forearm_R: [-0.2, 0, 0], hand_R: [0, 0, 0.3],
+      upperArm_L: [-1.3 * up - 0.2, 0, 0.5 + 0.7 * up], forearm_L: [-0.2, 0, 0], hand_L: [0.2, 0, 0]}};
+  },
+  highkick(t) {
+    // a high-kick spin: a fast swing round the pole on the right hand with the outside leg flung up in a high
+    // straight kick at the top of the spin, the inside knee tucked, landing with a stamp into the next one
+    const lt = pT('highkick', t), T = 3.2, ph = (lt / T) % 1, cyc = Math.floor(lt / T);
+    const up = kf(ph, [[0, 0], [0.14, 0], [0.26, 1], [0.7, 1], [0.84, 0], [1, 0]]);
+    const kick = kf(ph, [[0, 0], [0.24, 0], [0.4, 1], [0.56, 1], [0.7, 0], [1, 0]]);
+    const air = kf(ph, [[0, 0], [0.16, 0], [0.3, 0.3], [0.56, 0.24], [0.8, 0], [1, 0]]);
+    const spin = kf(ph, [[0, 0], [0.14, 0.4], [0.3, 1.9], [0.62, 4.6], [0.84, 5.7], [1, 6.0]]);
+    const st = Math.sin(ph * TAU * 2) * (1 - up);
+    return {br: 0, off: [0, 0, 0], air, flr: 1, laugh: 0.2, grip: [0, 1], pole: [-(cyc * 6.0 + spin), 0.46, Math.PI / 2 - 0.3 * up], r: {
+      pelvis: [-0.1 * kick, 0, -0.08 * up], abdomen: [-0.05 * kick, 0, 0], chest: [-0.1 * up - 0.1 * kick, 0, -0.1 * up], neck: [0, 0, 0.05], head: [-0.1 * kick, 0.3 * up, 0.1 * up],
+      thigh_R: [0.2 * st - 1.3 * up, 0, -0.05], shin_R: [0.25 * Math.max(0, -st) + 1.8 * up, 0, 0], foot_R: [0.5 * up, 0, 0],
+      thigh_L: [-0.2 * st - 0.4 * up - 1.6 * kick, 0, 0.08 + 0.2 * kick], shin_L: [0.25 * Math.max(0, st) + 0.3 * up * (1 - kick), 0, 0], foot_L: [0.8 * up, 0, 0],
+      upperArm_R: [-1.8 - 0.4 * up, 0, -0.9], forearm_R: [-0.3, 0, 0], hand_R: [0, 0, 0.3],
+      upperArm_L: [-0.6 - 0.8 * kick, 0, 0.9 + 0.4 * up], forearm_L: [-0.3, 0, 0], hand_L: [0.2, 0, 0]}};
+  },
+  crucifix(t) {
+    // the crucifix: up the pole, she locks it between her thighs and lets go with both hands, leaning back with
+    // her arms spread wide and her chest open, turning slowly, then takes hold again and slides down
+    const lt = pT('crucifix', t), T = 13, ph = (lt / T) % 1;
+    const air = kf(ph, [[0, 0], [0.06, 0], [0.12, 0.32], [0.18, 0.62], [0.24, 0.84], [0.76, 0.84], [0.92, 0], [1, 0]]);
+    const clb = kf(ph, [[0, 0], [0.05, 1], [0.24, 1], [0.3, 0], [0.74, 0], [0.8, 0.6], [0.94, 0.3], [1, 0]]);
+    const free = kf(ph, [[0, 0], [0.28, 0], [0.38, 1], [0.68, 1], [0.76, 0], [1, 0]]);
+    const g = Math.sin(lt * TAU * 0.9), lean = free * (0.75 + 0.25 * Math.sin(lt * 1.1));
+    return {br: 0, off: [0, 0, 0], air, flr: 1, laugh: 0.2 * free, grip: [1 - free, 1 - free], pole: [-0.3 * lt, 0.17, 0], r: {
+      pelvis: [0.1 * clb - 0.05 * free, 0, 0], abdomen: [0.05 * clb - 0.25 * lean, 0, 0], chest: [0.1 * clb - 0.4 * lean, 0, 0], neck: [-0.2 * lean, 0, 0], head: [-0.35 * lean, 0, 0],
+      thigh_L: [-(0.75 + 0.35 * g) * clb * (1 - free) - 0.9 * free, 0, 0.12 * clb + 0.32 * free], thigh_R: [-(0.75 - 0.35 * g) * clb * (1 - free) - 0.85 * free, 0, -0.12 * clb - 0.32 * free],
+      shin_L: [(1.1 + 0.4 * g) * clb * (1 - free) + 1.3 * free, 0, -0.35 * free], shin_R: [(1.1 - 0.4 * g) * clb * (1 - free) + 1.4 * free, 0, 0.35 * free],
+      foot_L: [0.45 * clb + 0.6 * free, 0, 0], foot_R: [0.45 * clb + 0.6 * free, 0, 0],
+      upperArm_R: [-2.75 * (1 - free) - 0.15 * free, 0, -0.2 * (1 - free) - 1.45 * free], forearm_R: [-0.4 * (1 - free) - 0.1 * free, 0, 0], hand_R: [0.2 * free, 0, 0],
+      upperArm_L: [-2.6 * (1 - free) - 0.15 * free, 0, 0.2 * (1 - free) + 1.45 * free], forearm_L: [-0.4 * (1 - free) - 0.1 * free, 0, 0], hand_L: [0.2 * free, 0, 0]}};
+  },
+  butterfly(t) {
+    // the butterfly: upside down, one knee hooked over the pole and the other leg stretched out long, both hands
+    // on the pole below her, chest turned out to the room, slowly turning, then she comes back up and down
+    const lt = pT('butterfly', t), T = 14, ph = (lt / T) % 1;
+    const air = kf(ph, [[0, 0], [0.05, 0], [0.12, 0.42], [0.18, 0.82], [0.82, 0.82], [0.94, 0], [1, 0]]);
+    const clb = kf(ph, [[0, 0], [0.04, 1], [0.18, 1], [0.24, 0], [0.76, 0], [0.82, 0.8], [0.94, 0.4], [0.98, 0], [1, 0]]);
+    const inv = kf(ph, [[0, 0], [0.2, 0], [0.32, 1], [0.68, 1], [0.8, 0], [1, 0]]);
+    const g = Math.sin(lt * TAU * 0.9) * clb * (1 - inv), ex = inv * (0.85 + 0.15 * Math.sin(lt * 1.2));
+    return {br: 0, off: [0, 0, 0], air, flr: 1, tilt: -2.85 * inv, roll: 0.35 * inv, grip: [1, 1], pole: [-0.35 * lt, 0.2, 0], r: {
+      pelvis: [0.1 * clb, 0, 0], abdomen: [0.05 * clb - 0.1 * inv, 0, 0], chest: [0.08 * clb - 0.18 * inv, 0.2 * inv, 0], neck: [-0.15 * inv, 0, 0], head: [-0.3 * inv, 0.2 * inv, 0],
+      thigh_R: [-(0.75 - 0.35 * g) * clb - 0.45 * inv, 0, -0.1 * clb - 0.1 * inv], shin_R: [(1.1 - 0.4 * g) * clb + 1.6 * inv, 0, 0], foot_R: [0.5 * clb + 0.5 * inv, 0, 0],
+      thigh_L: [-(0.75 + 0.35 * g) * clb + 0.55 * ex, 0, 0.1 * clb + 0.5 * ex], shin_L: [(1.1 + 0.4 * g) * clb + 0.05 * inv, 0, 0], foot_L: [0.5 * clb + 0.8 * inv, 0, 0],
+      upperArm_R: [-2.75 * (1 - inv) - 2.5 * inv, 0, -0.2], forearm_R: [-0.6 * (1 - inv) - 0.3 * inv, 0, 0], hand_R: [0, 0, 0],
+      upperArm_L: [-2.6 * (1 - inv) - 2.5 * inv, 0, 0.2], forearm_L: [-0.6 * (1 - inv) - 0.3 * inv, 0, 0], hand_L: [0, 0, 0]}};
+  },
+  spiral(t) {
+    // a spiral descent: she climbs right to the top, then lets the pole carry her round and round in a seated
+    // spin, knees together and back arched, sinking slowly all the way to the floor
+    const lt = pT('spiral', t), T = 12, ph = (lt / T) % 1, cyc = Math.floor(lt / T);
+    const air = kf(ph, [[0, 0], [0.05, 0], [0.12, 0.35], [0.2, 0.72], [0.28, 1.0], [0.34, 1.0], [0.9, 0], [1, 0]]);
+    const clb = kf(ph, [[0, 0], [0.04, 1], [0.28, 1], [0.36, 0], [0.92, 0], [0.97, 0], [1, 0]]);
+    const sit = kf(ph, [[0, 0], [0.3, 0], [0.38, 1], [0.88, 1], [0.95, 0], [1, 0]]);
+    const spin = kf(ph, [[0, 0], [0.32, 0.6], [0.4, 1.6], [0.88, 12.5], [1, 13.0]]);
+    const g = Math.sin(lt * TAU * 0.9) * clb;
+    return {br: 0, off: [0, 0, 0], air, flr: 1, laugh: 0.12 * sit, grip: [1, 1], pole: [-(cyc * 13.0 + spin), 0.2 + 0.12 * sit, 0.6 * sit], r: {
+      pelvis: [0.1 * clb, 0, -0.08 * sit], abdomen: [0.05 * clb - 0.12 * sit, 0, 0], chest: [0.1 * clb - 0.25 * sit, 0, -0.1 * sit], neck: [-0.1 * sit, 0, 0.05 * sit], head: [-0.25 * sit, 0.3 * sit, 0.1 * sit],
+      thigh_L: [-(0.75 + 0.35 * g) - 0.8 * sit + 0.75 * (1 - clb) * (1 - sit), 0, 0.12 * clb], thigh_R: [-(0.75 - 0.35 * g) - 0.75 * sit + 0.75 * (1 - clb) * (1 - sit), 0, -0.12 * clb],
+      shin_L: [(1.1 + 0.4 * g) * clb + 1.45 * sit, 0, 0], shin_R: [(1.1 - 0.4 * g) * clb + 1.5 * sit, 0, 0], foot_L: [0.45 * clb + 0.6 * sit, 0, 0], foot_R: [0.45 * clb + 0.6 * sit, 0, 0],
+      upperArm_R: [-2.75 + 0.3 * sit, 0, -0.2], forearm_R: [-0.4, 0, 0], hand_R: [0, 0, 0], upperArm_L: [-2.2 + 0.2 * sit, 0, -0.2], forearm_L: [-0.5, 0, 0], hand_L: [0, 0, 0]}};
+  },
+  attitude(t) {
+    // an attitude spin: on the right hand, both knees bent behind her, the back arched and the head dropped back
+    // so her hair hangs, spinning down in a long slow sweep, then a hair flip as she lands
+    const lt = pT('attitude', t), T = 4.4, ph = (lt / T) % 1, cyc = Math.floor(lt / T);
+    const up = kf(ph, [[0, 0], [0.15, 0], [0.28, 1], [0.74, 1], [0.86, 0], [1, 0]]);
+    const flip = kf(ph, [[0, 0], [0.84, 0], [0.9, 1], [0.97, 0], [1, 0]]);
+    const air = kf(ph, [[0, 0], [0.16, 0], [0.3, 0.32], [0.7, 0.12], [0.84, 0], [1, 0]]);
+    const spin = kf(ph, [[0, 0], [0.15, 0.35], [0.3, 1.6], [0.74, 4.8], [0.88, 5.6], [1, 5.9]]);
+    const st = Math.sin(ph * TAU * 2) * (1 - up);
+    return {br: 0, off: [0, 0, 0], air, flr: 1, laugh: 0.15, grip: [0, 1], pole: [-(cyc * 5.9 + spin), 0.44, Math.PI / 2 - 0.25 * up], r: {
+      pelvis: [-0.05 * up + 0.2 * flip, 0, -0.08 * up], abdomen: [-0.2 * up + 0.15 * flip, 0, 0], chest: [-0.35 * up + 0.3 * flip, 0, -0.08 * up], neck: [-0.25 * up + 0.3 * flip, 0, 0], head: [-0.45 * up + 0.5 * flip, 0.2 * up, 0],
+      thigh_L: [-0.2 * st + 0.35 * up, 0, 0.12 * up], thigh_R: [0.2 * st + 0.2 * up, 0, -0.12 * up], shin_L: [0.25 * Math.max(0, st) + 1.9 * up, 0, 0], shin_R: [0.25 * Math.max(0, -st) + 2.0 * up, 0, 0],
+      foot_L: [0.6 * up, 0, 0], foot_R: [0.6 * up, 0, 0],
+      upperArm_R: [-1.9 - 0.4 * up, 0, -0.8], forearm_R: [-0.25, 0, 0], hand_R: [0, 0, 0.3],
+      upperArm_L: [-0.8 - 1.4 * up, 0, 0.6 + 0.3 * up], forearm_L: [-0.4 - 0.3 * up, 0, 0], hand_L: [0.2, 0, 0]}};
+  },
   pillowfight(t) {
     // a pillow fight, standing on the bed: the pillow swung up over her head with both hands and brought down hard
     // (feathers burst out), side swipes, laughing, bouncing on the mattress
@@ -2935,7 +3028,7 @@ const DYN = { // shapes that change over time (t), from a hand's height (lift, 0
   snap: t => { const k = Math.exp(-((t * 1.8) % 1) * 9); return [[0.45 + 0.25 * k, 0.3, 0.3, 0.12 - 0.1 * k], [0.4 + 0.5 * k, 0.5, 0.3, 0.05], [0.55 - 0.45 * k, 0.5 - 0.4 * k, 0.3, 0], [1.2, 1.3, 0.8, 0], [1.25, 1.35, 0.8, 0]]; }};
 HS.grip = [[0.5, 0.4, 0.5, 0.12], [1.15, 1.25, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.15, 1.25, 0.8, 0]];
 const mixHS = (a, b, k) => a.map((r, f) => r.map((v, i) => v + (b[f][i] - v) * k));
-const HANDS = {chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
+const HANDS = {ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
   vogue: 'flat', robot: 'flat', tutting: 'flat', flamenco: 'floreo', belly: 'graceful', hula: 'graceful', bollywood: 'graceful', waltz: 'graceful', tango: 'graceful', ballet: 'graceful',
   contemporary: 'dance', jazz: 'jazzy', charleston: 'jazzy', cancan: 'jazzy', hiphop: 'loose', toprock: 'loose', disco: ['relaxed', 'point'], sultry: 'graceful', bodyroll: 'graceful',
   pose: 'graceful', snap: 'snap', bhangra: 'open', tease: 'graceful', lookback: 'graceful', blowkiss: ['relaxed', 'kiss'], shy: 'relaxed', hippop: 'graceful', hairflip: 'graceful', hairtwirl: ['graceful', 'relaxed'], beckon: ['graceful', 'beckon'], shoulders: 'relaxed',
@@ -5916,7 +6009,11 @@ const TILT = {on: false, ph: 0, x: 0, fmt: null};
 function addTiltLoop() {
   // a checkbox on the view bar, under the zoom: always there, whatever panel is open
   const c = $('tiltloop'); if (!c || c.dataset.wired) return; c.dataset.wired = '1'; c.checked = TILT.on;
-  c.addEventListener('change', () => { TILT.on = c.checked; if (TILT.on) TILT.ph = 0; else tiltShow(S.p.pelvisTilt ?? 0); });
+  c.addEventListener('change', () => {
+    TILT.on = c.checked;
+    if (TILT.on) { TILT.ph = 0; TILT.v0 = S.p.pelvisTilt ?? 0; }
+    else { S.p.pelvisTilt = TILT.v0 ?? 0; requestBuild(); tiltShow(S.p.pelvisTilt); }
+  });
 }
 function tiltShow(x) {
   const el = $('s-pelvisTilt'); if (!el) return; el.value = x;
@@ -5925,11 +6022,12 @@ function tiltShow(x) {
 }
 function stepTilt(dt) {
   if (!$('tiltloop')?.dataset.wired) addTiltLoop();
-  const v = S.p.pelvisTilt ?? 0;
-  if (!TILT.on) { if (U.uPT.value.x || U.uPT.value.y) U.uPT.value.set(0, 0); return; }
+  if (U.uPT.value.x || U.uPT.value.y) U.uPT.value.set(0, 0);
+  if (!TILT.on) return;
+  // the loop moves the real slider value, so the body reshapes and the skeleton refits exactly as it does when
+  // the slider is dragged by hand (hips, legs and stance follow, not just the surface)
   TILT.ph += dt; const x = -2 + 4 * (0.5 - 0.5 * Math.cos(TILT.ph * TAU / 4));
-  U.uPT.value.set((Math.max(0, x) - Math.max(0, v)) / 2, (Math.max(0, -x) - Math.max(0, -v)) / 2);
-  tiltShow(x);
+  S.p.pelvisTilt = x; requestLive(); tiltShow(x);
 }
 
 // ---------------- bedroom ----------------
@@ -6163,9 +6261,9 @@ function stepBed(dt) {
 // she walks to the bed, the sofa, the mirror or the window and uses it
 // ---- the dance pole: while she is on it, her place and facing follow the move's pole: [angle, distance, facing]
 const POLE = {x: -1.2, z: 1.3, ang: 0, r: 0.5, f: 0, m: null, base: 0};
-const POLEM = new Set(['polewalk', 'polespin', 'poleclimb', 'polewave', 'poleback', 'poleinvert', 'chairspin', 'hipcircle', 'flyspin', 'invertv', 'polefloor', 'hairwhip']);
+const POLEM = new Set(['polewalk', 'polespin', 'poleclimb', 'polewave', 'poleback', 'poleinvert', 'chairspin', 'hipcircle', 'flyspin', 'invertv', 'polefloor', 'hairwhip', 'ballerina', 'highkick', 'crucifix', 'butterfly', 'spiral', 'attitude']);
 // the routine: every move in turn, each held for a few of its cycles, then round again
-const POLE_ROUTINE = [['polewalk', 7], ['polespin', 6.8], ['hipcircle', 7], ['chairspin', 7.2], ['poleback', 8.4], ['polewave', 10], ['flyspin', 10], ['hairwhip', 6], ['poleclimb', 13], ['invertv', 14], ['polefloor', 13], ['poleinvert', 15]];
+const POLE_ROUTINE = [['polewalk', 7], ['polespin', 6.8], ['hipcircle', 7], ['chairspin', 7.2], ['poleback', 8.4], ['polewave', 10], ['flyspin', 10], ['hairwhip', 6], ['poleclimb', 13], ['invertv', 14], ['polefloor', 13], ['ballerina', 7.6], ['highkick', 6.4], ['crucifix', 13], ['attitude', 8.8], ['butterfly', 14], ['spiral', 12], ['poleinvert', 15]];
 function routineSteps() { const q = []; for (let k = 0; k < 3; k++) for (const [m, d] of POLE_ROUTINE) q.push({fn: () => playMotion(m)}, {wait: d}); return q; }
 const wrapA = a => a - TAU * Math.round(a / TAU);
 function poleStart(m) {
