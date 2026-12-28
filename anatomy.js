@@ -16,9 +16,7 @@ export const typeOf = n => n.split('_')[0];
 export const isFinger = n => /^f\d\d_/.test(n);
 // the bone a vertex counts as part of (for picking, sizing and physics): soft tissue its parent, a finger its hand
 export const hostOf = n => SOFT_BONES.includes(n) ? PARENT[n] : isFinger(n) ? 'hand_' + n.slice(-1) : n;
-export const isSoft = n => SOFT_BONES.includes(n);
 export const groupOf = n => { const t = typeOf(n); return t === 'head' ? 'head' : (t === 'hand' || t === 'foot') ? n : 'body'; };
-export const GROUPS = ['body', 'head', 'hand_L', 'hand_R', 'foot_L', 'foot_R'];
 const NM = {pelvis: 'Pelvis', abdomen: 'Abdomen', chest: 'Chest', neck: 'Neck', head: 'Head', upperArm: 'upper arm', forearm: 'forearm', hand: 'hand', thigh: 'thigh', shin: 'lower leg', foot: 'foot', breast: 'breast', glute: 'glute', belly: 'Belly'};
 export const boneLabel = n => { const [t, s] = n.split('_'); return s ? (s === 'L' ? 'Left ' : 'Right ') + NM[t] : NM[t]; };
 export const mirrorBone = n => n.endsWith('_L') ? n.slice(0, -2) + '_R' : n.endsWith('_R') ? n.slice(0, -2) + '_L' : n;
@@ -80,7 +78,6 @@ export function skeleton(P) {
 const E = (c, r, k, ax, tint) => ({op: 'u', k, prim: ax ? {t: 'e', c, r, ax} : {t: 'e', c, r}, ...(tint ? {tint} : {})});
 const C = (a, b, r1, r2, k) => ({op: 'u', k, prim: {t: 'c', a, b, r1, r2}});
 const Sp = (c, r, k, tint) => ({op: 'u', k, prim: {t: 's', c, r}, ...(tint ? {tint} : {})});
-const Bx = (c, h, rr, k) => ({op: 'u', k, prim: {t: 'b', c, h, rr}});
 const cutE = (c, r, k) => ({op: 's', k, prim: {t: 'e', c, r}});
 const on = (it, bone) => ({...it, bone});
 const SIDES = [1, -1], SN = d => d > 0 ? 'L' : 'R';
@@ -178,34 +175,6 @@ function limbItems(t, L, o, P, g) {
   return out;
 }
 
-export function headItems(P) {
-  const out = [], k = 0.025, jw = P.jaw, ch = P.cheeks;
-  out.push(E([0, 0.115, -0.01], [0.072, 0.088, 0.095], k));
-  out.push(E([0, 0.132, 0.03], [0.064, 0.068, 0.064], 0.022));
-  out.push(E([0, 0.075, 0.034], [0.06, 0.068, 0.062], 0.03));
-  for (const d of SIDES) {
-    out.push(C([d * 0.047 * jw, 0.064, -0.006], [d * 0.02 * jw, 0.016, 0.056], 0.017, 0.014, 0.03));
-    out.push(E([d * 0.043, 0.083, 0.056], [0.023 * ch, 0.022 * ch, 0.024 * ch], 0.022, null, BLUSH));
-    out.push(E([d * 0.049, 0.101, 0.058], [0.019, 0.011, 0.019], 0.015));
-  }
-  const cn = P.chin ?? 1;
-  out.push(E([0, 0.013 - 0.03 * (cn - 1), 0.061 + 0.008 * (cn - 1)], [0.019 * jw, 0.016 * Math.sqrt(cn), 0.018], 0.02));
-  out.push(E([0, 0.127, 0.077], [0.05, 0.009, 0.012], 0.015));
-  out.push(E([0, 0.046, 0.074], [0.031, 0.028, 0.02], 0.02));
-  const gn = 0.88 + 0.12 * (P.build ?? 1);
-  // the top of the neck, a touch fuller than the body's own so it covers it; lower down it is laid onto the body's neck
-  out.push(C([0, -0.075, -0.016], [0, 0.06, -0.022], 0.05 * gn * (P.neckW ?? 1), 0.05 * gn * (P.neckW ?? 1), 0.062));
-  // soft tissue under the chin: the jaw flows into the throat in a curve instead of a shelf
-  out.push(E([0, 0.01, 0.016], [0.04 * jw, 0.024, 0.036], 0.05));
-  const W = faceWarp(P);
-  return out.map(it => {
-    const p = it.prim, wy = y => y < 0.1 ? (P.faceL ?? 1) : 1;
-    if (p.t === 'e') return {...it, prim: {...p, c: W(p.c), r: [p.r[0] * (P.faceW ?? 1), p.r[1] * wy(p.c[1]), p.r[2]]}};
-    if (p.t === 'c') return {...it, prim: {...p, a: W(p.a), b: W(p.b)}};
-    if (p.t === 's') return {...it, prim: {...p, c: W(p.c)}};
-    return it;
-  });
-}
 // Face width scales the head sideways; face length stretches everything below the eye line. Facial features
 // ride along through attFrame, so they stay seated on the surface.
 export const faceWarp = P => { const fw = P.faceW ?? 1, fl = P.faceL ?? 1; return p => [p[0] * fw, p[1] < 0.1 ? 0.1 + (p[1] - 0.1) * fl : p[1], p[2]]; };
@@ -315,43 +284,8 @@ export function footItems(o, g = 1, sh = null) {
   return out;
 }
 
-export function boneItems(b, P) {
-  switch (b.type) {
-    case 'head': return headItems(P);
-    case 'hand': {
-      const f = b.n.replace('hand', 'forearm'), sg = P.seg?.[f] || {}, sh = P.seg?.[b.n] || {};
-      const fa = {k: 0.034 * (1 + 0.6 * Math.max(0, P.build - 1)), L: 0.235 * P.arms * (sg.len ?? 1), g: P.build * (sg.girth ?? 1), r: 1 / (0.9 * (sh.len ?? 1))};
-      return handItems(b.o, b.g, P.seg?.[f]?.off ? null : fa);
-    }
-    case 'foot': {
-      const f = b.n.replace('foot', 'shin'), sg = P.seg?.[f] || {}, sf = P.seg?.[b.n] || {};
-      const sh = {k: 0.034 * (1 + 0.6 * Math.max(0, P.build - 1)), L: 0.4 * P.legs * (sg.len ?? 1), g: P.build * (sg.girth ?? 1), ca: P.calves ?? 1, r: 1 / (0.92 * (sf.len ?? 1))};
-      return footItems(b.o, b.g * (P.calves ?? 1), sg.off ? null : sh);
-    }
-    default: return limbItems(b.type, b.len / b.u, b.o, P, b.g);
-  }
-}
 
-// ---------- surface anatomy ----------
-// Small dents carved where the skin actually is (main.js finds the surface along each ray first):
-// navel, the groove of the spine, lower-back dimples and the notch at the base of the throat.
-// Each spec: a bone, a start point inside the body (bone units), a direction to search outward along,
-// and the cut: radii (body units), how deep it sinks into the skin, and its blend.
-export function surfaceDetails(P) {
-  const mus = P.muscle ?? 0.35, fat = Math.max(0, P.build - 1), out = [];
-  out.push({kind: 'dent', bone: 'abdomen', p: [0, 0.004, 0], dir: [0, 0, 1], r: [0.0055, 0.0085, 0.0075], depth: 0.0055 + 0.004 * fat, k: 0.009});
-  out.push({kind: 'groove', pts: [['pelvis', [0, 0.06, 0]], ['abdomen', [0, 0.03, 0]], ['abdomen', [0, 0.11, 0]], ['chest', [0, 0.05, 0]], ['chest', [0, 0.13, 0]]],
-    dir: [0, 0, -1], r: 0.013, depth: 0.0022 + 0.002 * mus, k: 0.024});
-  for (const d of SIDES) out.push({kind: 'dent', bone: 'pelvis', p: [d * 0.03, 0.075, -0.02], dir: [d * 0.15, 0, -1], r: [0.008, 0.008, 0.008], depth: 0.0018 * (1 - 0.5 * fat), k: 0.012});
-  out.push({kind: 'dent', bone: 'chest', p: [0, 0.232, 0], dir: [0, 0.25, 1], r: [0.011, 0.009, 0.011], depth: 0.0035, k: 0.012});
-  if (mus > 0.45) out.push({kind: 'groove', pts: [['abdomen', [0, 0.035, 0]], ['abdomen', [0, 0.12, 0]], ['chest', [0, 0.03, 0]]], dir: [0, 0, 1], r: 0.006, depth: 0.0025 * (mus - 0.45) / 0.55 * (1 - 0.6 * fat), k: 0.014});
-  return out;
-}
 
-// ---------- swimwear: a micro string bikini, drawn per pixel in the skin shader ----------
-// Clothing is drawn per pixel; arms are told apart so garments on the torso never paint the arms hanging beside it.
-export const armZone = t => t === 'upperArm' || t === 'forearm' ? 1 : 0;
-export const bikiniParams = P => ({br: breastC(1, P), bs: Math.pow(P.bust, 0.8)});
 
 // ---------- attachable features, authored in a frame where z points out of the skin ----------
 function ear() {
@@ -403,11 +337,6 @@ const hand = () => xf(handItems(1), [0, 0, -0.006]);
 const arm = () => [...xf(limbItems('upperArm', 0.275, 1, PD, 1), [0, 0, 0]), ...xf(limbItems('forearm', 0.235, 1, PD, 1), [0, 0, 0.275]), ...xf(handItems(1), [0, 0, 0.51])];
 const leg = () => [...xf(limbItems('thigh', 0.42, 1, PD, 1), [0, 0, 0]), ...xf(limbItems('shin', 0.4, 1, PD, 1), [0, 0, 0.42]), ...xf(footItems(1).filter(i => i.op === 'u'), [0, 0, 0.82])];
 export const LID = {r: 0.0139, th: 0.0017, w: 0.0145, up: [0.0046, 0.0072], lo: [-0.0074, -0.0062]};
-function eyeItems() {
-  const lid = (up, y0, yc) => ({op: 'u', k: 0.001, prim: {t: 'l', c: [0, 0, 0], r: LID.r, th: LID.th, up, y0, yc, w: LID.w, zc: 0.0035}});
-  return [{op: 's', k: 0.003, prim: {t: 's', c: [0, 0, 0.003], r: 0.0145}},
-    {op: 'u', k: 0.0025, tint: [0.93, 0.82, 0.8], kids: [lid(1, ...LID.up), lid(-1, ...LID.lo)]}];
-}
 
 export const LIB = {
   eye: {name: 'Eye', cat: 'Face', kind: 'eye', d: -0.0075, desc: 'Eyeball, lids and lashes'},
@@ -430,14 +359,6 @@ export const LIB = {
   leg: {name: 'Leg', cat: 'Limbs', kind: 'flesh', d: -0.035, k: 0.04, build: leg, desc: 'Full leg with foot'},
 };
 const built = {};
-export function attItems(a) {
-  const L = LIB[a.type];
-  if (!L) return [];
-  if (L.kind === 'eye') return eyeItems();
-  if (L.kind !== 'flesh') return [];
-  built[a.type] ??= L.build();
-  return [{op: 'u', k: L.k, kids: built[a.type], ...(L.tint ? {tint: L.tint} : {})}];
-}
 const faceScale = (a, P) => a.bone !== 'head' ? 1 : a.type === 'eye' ? P.eyeSize : a.type.startsWith('nose') ? P.noseSize : a.type === 'lips' ? P.lipSize : 1;
 
 // Frame of an attachment in its bone's space. On the body's right (x < 0) the frame is mirrored.
@@ -650,24 +571,6 @@ export function lashRoots(F, seed) {
   return out;
 }
 
-// Rigid-body shapes for the ragdoll, in bone space (meters). Soft-tissue bones have none.
-export function physShape(b, P) {
-  const u = b.u, L = b.len, g = b.g, sw = P.shoulders, hw = P.hips;
-  switch (b.type) {
-    case 'pelvis': return {c: [0, 0.04 * u, -0.012 * u], h: [0.15 * hw * g * u, 0.07 * u, 0.095 * g * u]};
-    case 'abdomen': return {c: [0, L / 2, 0], h: [0.1 * P.waist * g * u, L * 0.47, 0.072 * g * u]};
-    case 'chest': return {c: [0, 0.115 * u, -0.005 * u], h: [0.12 * sw * g * u, 0.115 * u, 0.085 * g * u]};
-    case 'neck': return {c: [0, L / 2, 0], h: [0.035 * u, L / 2, 0.035 * u]};
-    case 'head': return {c: [0, 0.1 * u, 0.012 * u], r: 0.095 * u};
-    case 'upperArm': return {c: [0, L * 0.55, 0], h: [0.032 * u * g * P.armFull, L * 0.42, 0.032 * u * g * P.armFull]};
-    case 'forearm': return {c: [0, L / 2, 0], h: [0.026 * u, L * 0.46, 0.026 * u]};
-    case 'hand': return {c: [0, 0.08 * u, 0], h: [0.015 * u, 0.075 * u, 0.037 * u]};
-    case 'thigh': return {c: [0, L * 0.52, 0], h: [0.062 * u * g * P.thighs, L * 0.44, 0.062 * u * g * P.thighs]};
-    case 'shin': return {c: [0, L / 2, 0], h: [0.04 * u * P.calves, L * 0.46, 0.04 * u * P.calves]};
-    case 'foot': return {c: [0, 0.044 * u, 0.046 * u], h: [0.035 * u, 0.026 * u, 0.1 * u]};
-  }
-  return null;
-}
 // cone (swing) and twist limits; knees and elbows also get one-way hinge limits in main.js
 export const JOINT = {abdomen: [0.45, 0.3], chest: [0.35, 0.3], neck: [0.5, 0.5], head: [0.5, 0.7], upperArm: [2.8, 0.9], forearm: [2.55, 1.35], hand: [1.1, 0.4], thigh: [1.7, 0.45], shin: [2.5, 0.32], foot: [0.75, 0.25]};
 // Soft-tissue springs: how far each can lag behind its parent (meters at 1.66 m) and how stiff it is relative to the others.

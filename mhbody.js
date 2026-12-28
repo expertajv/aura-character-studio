@@ -234,7 +234,6 @@ const SEG = {
   upperArm: ['upperarm01', 'lowerarm01', 'align'], forearm: ['lowerarm01', 'wrist', 'align'], hand: ['wrist', 'finger3-3:tail'],
   thigh: ['upperleg01', 'lowerleg01', 'align'], shin: ['lowerleg01', 'foot', 'align'], foot: ['foot', 'ground', 'align']};
 const REF = refSkeleton(REF_P);
-export function boneLocal(M) { return M._sk; }
 
 export function build(M, P) {
   const pos = morph(M, P), side = n => n.endsWith('_L') ? 'L' : n.endsWith('_R') ? 'R' : '';

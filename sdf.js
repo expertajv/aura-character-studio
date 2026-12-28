@@ -19,8 +19,6 @@ export const rotT = (R, v) => [dot(R[0], v), dot(R[1], v), dot(R[2], v)];
 export const mulR = (A, B) => B.map(c => rot(A, c));
 // Affine X = {R, t, s}: p -> t + s * R p
 export const ap = (X, p) => add(X.t, mul(rot(X.R, p), X.s));
-export const compose = (A, B) => ({R: mulR(A.R, B.R), t: ap(A, B.t), s: A.s * B.s});
-export const scaleX = s => ({R: I3(), t: [0, 0, 0], s});
 export const inv = X => {
   const R = X.R, Rt = [[R[0][0], R[1][0], R[2][0]], [R[0][1], R[1][1], R[2][1]], [R[0][2], R[1][2], R[2][2]]];
   return {R: Rt, t: mul(rot(Rt, X.t), -1 / X.s), s: 1 / X.s};
@@ -168,118 +166,13 @@ export function bsTree(it) {
   const kids = it.kids.map(bsTree);
   return {...it, kids, bs: unionBS(kids)};
 }
-export function compileItems(items) {
-  const list = items.map(compileNode), f = sided(list);
-  const bounds = m => {
-    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-    for (const it of list) if (it.op === 'u' && isFinite(it.bs[3]))
-      for (let j = 0; j < 3; j++) { lo[j] = min(lo[j], it.bs[j] - it.bs[3]); hi[j] = max(hi[j], it.bs[j] + it.bs[3]); }
-    return {min: lo.map(v => v - m), max: hi.map(v => v + m)};
-  };
-  return {f, list, bounds};
-}
 
 // Naive surface nets over a block-sparse grid: only blocks near the surface are sampled finely.
 // Generators: they yield now and then so a build can be spread over frames (see drain for a straight run).
 export const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
 // The heavy loops live in plain functions called a chunk at a time; the generators only step between chunks
 // (engines optimise long loops in plain functions far better than loops inside a generator).
-export function* surfaceNetsGen(f, lo, hi, v) {
-  const nx = Math.ceil((hi[0] - lo[0]) / v) + 1, ny = Math.ceil((hi[1] - lo[1]) / v) + 1, nz = Math.ceil((hi[2] - lo[2]) / v) + 1;
-  const sxy = nx * ny, F = new Float32Array(nx * ny * nz), B = 5;
-  // sample one row of blocks; blocks far from the surface are filled with one value
-  const sampleRow = (bz, by) => {
-    const ez = min(bz + B, nz), ey = min(by + B, ny);
-    for (let bx = 0; bx < nx; bx += B) {
-      const ex = min(bx + B, nx);
-      const dc = f(lo[0] + (bx + ex - 1) * 0.5 * v, lo[1] + (by + ey - 1) * 0.5 * v, lo[2] + (bz + ez - 1) * 0.5 * v);
-      const rad = 0.5 * v * sqrt((ex - bx - 1) ** 2 + (ey - by - 1) ** 2 + (ez - bz - 1) ** 2);
-      if (abs(dc) > rad + 1.5 * v) {
-        for (let z = bz; z < ez; z++) for (let y = by; y < ey; y++) { let o = bx + nx * y + sxy * z; for (let x = bx; x < ex; x++) F[o++] = dc; }
-        continue;
-      }
-      for (let z = bz; z < ez; z++) {
-        const pz = lo[2] + z * v;
-        for (let y = by; y < ey; y++) {
-          const py = lo[1] + y * v; let o = bx + nx * y + sxy * z;
-          for (let x = bx; x < ex; x++) F[o++] = f(lo[0] + x * v, py, pz);
-        }
-      }
-    }
-  };
-  for (let bz = 0; bz < nz; bz += B) for (let by = 0; by < ny; by += B) { sampleRow(bz, by); yield; }
-  const cx = nx - 1, cy = ny - 1, cz = nz - 1, cxy = cx * cy;
-  const vid = new Int32Array(cx * cy * cz).fill(-1), P = [], g = new Float64Array(8);
-  const off = [0, 1, nx, 1 + nx, sxy, 1 + sxy, nx + sxy, 1 + nx + sxy];
-  const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-  const verts = (z0, z1) => {
-    for (let z = z0; z < z1; z++) for (let y = 0; y < cy; y++) for (let x = 0; x < cx; x++) {
-      const o = x + nx * y + sxy * z; let m = 0;
-      for (let c = 0; c < 8; c++) { const val = F[o + off[c]]; g[c] = val; if (val < 0) m |= 1 << c; }
-      if (m === 0 || m === 255) continue;
-      let sx = 0, sy = 0, sz = 0, n = 0;
-      for (let e = 0; e < 12; e++) {
-        const a = E[e][0], b = E[e][1];
-        if (((m >> a) & 1) === ((m >> b) & 1)) continue;
-        const t = g[a] / (g[a] - g[b]);
-        const ax = a & 1, ay = (a >> 1) & 1, az = (a >> 2) & 1;
-        sx += ax + t * ((b & 1) - ax); sy += ay + t * (((b >> 1) & 1) - ay); sz += az + t * (((b >> 2) & 1) - az); n++;
-      }
-      vid[x + cx * y + cxy * z] = P.length / 3;
-      P.push(lo[0] + (x + sx / n) * v, lo[1] + (y + sy / n) * v, lo[2] + (z + sz / n) * v);
-    }
-  };
-  for (let z = 0; z < cz; z += 4) { verts(z, min(z + 4, cz)); yield; }
-  const T = [], C = (x, y, z) => vid[x + cx * y + cxy * z];
-  const quad = (a, b, c, d, fl) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (fl) T.push(a, b, c, a, c, d); else T.push(a, d, c, a, c, b); };
-  const faces = (z0, z1) => {
-    for (let z = z0; z < z1; z++) for (let y = 0; y < cy; y++) for (let x = 0; x < cx; x++) {
-      const o = x + nx * y + sxy * z, a = F[o] < 0;
-      if (y > 0 && z > 0 && a !== (F[o + 1] < 0)) quad(C(x, y, z), C(x, y - 1, z), C(x, y - 1, z - 1), C(x, y, z - 1), a);
-      if (x > 0 && z > 0 && a !== (F[o + nx] < 0)) quad(C(x, y, z), C(x, y, z - 1), C(x - 1, y, z - 1), C(x - 1, y, z), a);
-      if (x > 0 && y > 0 && a !== (F[o + sxy] < 0)) quad(C(x, y, z), C(x - 1, y, z), C(x - 1, y - 1, z), C(x, y - 1, z), a);
-    }
-  };
-  for (let z = 0; z < cz; z += 4) { faces(z, min(z + 4, cz)); yield; }
-  return {pos: new Float32Array(P), idx: new Uint32Array(T)};
-}
 
-// Extract, snap vertices onto the true surface, take normals from the field gradient, fix winding.
-export const surfaceNets = (f, lo, hi, v) => drain(surfaceNetsGen(f, lo, hi, v));
-export const meshify = (f, lo, hi, v) => drain(meshifyGen(f, lo, hi, v));
-export function* meshifyGen(f, lo, hi, v) {
-  const {pos, idx} = yield* surfaceNetsGen(f, lo, hi, v);
-  const n = pos.length / 3, nor = new Float32Array(n * 3), e = v * 0.35;
-  const project = (i0, i1) => {
-    for (let i = i0; i < i1; i++) {
-      let x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2], gx = 0, gy = 0, gz = 0;
-      for (let it = 0; it < 3; it++) {
-        const d = f(x, y, z);
-        gx = f(x + e, y, z) - f(x - e, y, z); gy = f(x, y + e, z) - f(x, y - e, z); gz = f(x, y, z + e) - f(x, y, z - e);
-        const g2 = gx * gx + gy * gy + gz * gz;
-        if (g2 < 1e-20 || it === 2) break;
-        const s = d * 2 * e / g2; let mx = gx * s, my = gy * s, mz = gz * s;
-        const ml = sqrt(mx * mx + my * my + mz * mz); if (ml > v) { mx *= v / ml; my *= v / ml; mz *= v / ml; }
-        x -= mx; y -= my; z -= mz;
-      }
-      const gl = sqrt(gx * gx + gy * gy + gz * gz) || 1;
-      pos[3 * i] = x; pos[3 * i + 1] = y; pos[3 * i + 2] = z;
-      nor[3 * i] = gx / gl; nor[3 * i + 1] = gy / gl; nor[3 * i + 2] = gz / gl;
-    }
-  };
-  for (let i = 0; i < n; i += 96) { project(i, min(i + 96, n)); yield; }
-  let vote = 0;
-  const step = Math.max(3, Math.floor(idx.length / 3 / 400) * 3);
-  for (let t = 0; t < idx.length; t += step) {
-    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
-    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
-    const wx = pos[c] - pos[a], wy = pos[c + 1] - pos[a + 1], wz = pos[c + 2] - pos[a + 2];
-    const cxp = uy * wz - uz * wy, cyp = uz * wx - ux * wz, czp = ux * wy - uy * wx;
-    vote += Math.sign(cxp * (nor[a] + nor[b] + nor[c]) + cyp * (nor[a + 1] + nor[b + 1] + nor[c + 1]) + czp * (nor[a + 2] + nor[b + 2] + nor[c + 2]));
-  }
-  if (vote < 0) for (let t = 0; t < idx.length; t += 3) { const tmp = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = tmp; }
-  return {pos, nor, idx};
-}
 
 export function rng(seed) {
   let a = seed >>> 0;

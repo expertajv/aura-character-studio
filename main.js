@@ -3,11 +3,10 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as CANNON from 'cannon-es';
-import {placeItem, compose, scaleX, inv, ap, rot, rotT, add, sub, mul, norm, rng, dot, len} from './sdf.js';
+import {inv, ap, rot, rotT, add, sub, mul, norm, rng, dot, len} from './sdf.js';
 import * as A from './anatomy.js';
 import * as MHB from './mhbody.js';
 
@@ -3392,7 +3391,7 @@ const beamGlow = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({color: 0x3
 beam.add(beamCore, beamGlow); beam.visible = false; scene.add(beam);
 const _bd = new THREE.Vector3(), _bq = new THREE.Quaternion(), _by = new THREE.Vector3(0, 1, 0);
 const fxLight = new THREE.PointLight(0x7fc8ff, 0, 1.6, 2); scene.add(fxLight);
-const _fxp = new THREE.Vector3(), _fxc = new THREE.Color(), FXBLUE = new THREE.Color(0x9fe0ff), FXGOLD = new THREE.Color(0xffe070), AURABLUE = new THREE.Color(0x6fb8ff), AURAGOLD = new THREE.Color(0xffc22e);
+const _fxp = new THREE.Vector3(), _fxc = new THREE.Color(), FXBLUE = new THREE.Color(0x9fe0ff), AURABLUE = new THREE.Color(0x6fb8ff);
 function stepFX(dt) {
   for (let k = 0; k < 4; k++) FXS[k] += (FXA[k] - FXS[k]) * Math.min(1, dt * 12);
   PWR.g += (PWR.gold - PWR.g) * Math.min(1, dt * 4); PWR.l += (Math.max(PWR.lift, PWR.gold) - 0.3 * WET.k - PWR.l) * Math.min(1, dt * 3);
@@ -3688,7 +3687,6 @@ function poseFingers(dt) {
 }
 const FSPR = -1; // spread direction, checked on the model
 const WET = {k: 0};
-const _dp = {L: new THREE.Vector3(), R: new THREE.Vector3()}, _dc = new THREE.Color(0.3, 0.26, 0.2);
 // ---- effects: one pool of glowing particles, flashes, rings, streaks, bolts and projectiles ----
 const PN_ = 1400, pP = new Float32Array(PN_ * 3), pC = new Float32Array(PN_ * 3), pV = new Float32Array(PN_ * 3), pL = new Float32Array(PN_), pM = new Float32Array(PN_), pB = new Float32Array(PN_ * 3), pG = new Float32Array(PN_);
 const pGeo = new THREE.BufferGeometry(); pGeo.setAttribute('position', new THREE.BufferAttribute(pP, 3)); pGeo.setAttribute('color', new THREE.BufferAttribute(pC, 3));
@@ -4363,15 +4361,6 @@ function uploadPaint() {
   gl.texSubImage3D(gl.TEXTURE_3D, 0, x0, y0, z0, x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1, gl.RGBA, gl.UNSIGNED_BYTE, pData);
   for (const k of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_IMAGE_HEIGHT, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS, gl.UNPACK_SKIP_IMAGES]) gl.pixelStorei(k, 0);
 }
-function clothCanvas(key) {
-  if (CP[key]) return CP[key];
-  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512;
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.ClampToEdgeWrapping;
-  CP[key] = {cv, ctx: cv.getContext('2d', {willReadFrequently: true}), tex};
-  const saved = loadClothPaint()[key];
-  if (saved) { const im = new Image(); im.onload = () => { CP[key].ctx.drawImage(im, 0, 0); tex.needsUpdate = true; }; im.src = saved; }
-  return CP[key];
-}
 function stampCloth(g, h) {
   const P = g.posR, uv = g.mesh.geometry.attributes.uv.array, f = h.face, ids = [f.a, f.b, f.c];
   const pp = ids.map(i => [P[3 * i], P[3 * i + 1], P[3 * i + 2]]), uu = ids.map(i => [uv[2 * i], uv[2 * i + 1]]);
@@ -4541,7 +4530,6 @@ async function applyPaint(sn) {
     if (cl[k]) { const im = new Image(); im.onload = () => { c.ctx.drawImage(im, 0, 0); c.tex.needsUpdate = true; }; im.src = cl[k]; } }
   draw.undo = []; await savePaint();
 }
-let paintSaving = null;
 async function savePaint() {
   clearTimeout(paintT);
   const sn = await paintSnap();
@@ -4876,7 +4864,7 @@ function faceQuick(kind, name) {
   }
   syncBodyTab(); commit(); requestLive(); requestBuild('full');
 }
-const NUMK = Object.keys(MHB.MH_P).filter(k => typeof MHB.MH_P[k] === 'number'), COLK = ['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol'], BODYCOL = ['skin', 'hair', 'eyes'], WEARCOL = ['cloth', 'topCol', 'botCol'];
+const NUMK = Object.keys(MHB.MH_P).filter(k => typeof MHB.MH_P[k] === 'number'), COLK = ['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol'];
 const PRESETS = {
   // classic hourglass: about 1.70 m, firm and toned, waist to hip ratio near 0.7
   'Perfect figure': {mHeight: 0.57, mWeight: 0.44, mMuscle: 0.58, mProp: 1, cup: 0.66, firm: 0.8, waist: -0.25, belly: -0.4, hips: 0.05, glutes: 0.3,
@@ -5249,7 +5237,6 @@ $('zoomr').addEventListener('input', e => { zoomDrag = true; focus = null; zoom.
 $('zoomr').addEventListener('change', () => { zoomDrag = false; });
 function syncZoom() { if (!zoomDrag) $('zoomr').value = vOf(zoom.goal ?? camera.position.distanceTo(controls.target)); }
 for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (!(document.fullscreenElement || document.webkitFullscreenElement) && $('app').classList.contains('fs')) setFull(false); });
-function refreshUI() { renderParts(); renderInspector(); if (!$('tab-add').hidden) renderAdd(); }
 
 document.querySelector('.tabs').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
@@ -5352,7 +5339,6 @@ addEventListener('keydown', e => {
 // ---------------- frame loop ----------------
 const clock = new THREE.Clock(), Zv = new THREE.Vector3(0, 0, 1), camL = new THREE.Vector3(), dv = new THREE.Vector3(), axv = new THREE.Vector3();
 let time = 0, hairAcc = 0;
-const HAIRGOLD = new THREE.Color(0xffd04a);
 function updateEyes() {
   for (const e of eyes) {
     const n = e.userData.n;
@@ -5364,7 +5350,6 @@ function updateEyes() {
     e.quaternion.setFromUnitVectors(Zv, dv);
   }
 }
-const Lw = norm([2.2, 4.2, 3.2]);
 // Hair-to-hair interaction on a voxel grid (the method real-time hair renderers use): every simulated point drops its
 // mass and velocity into the grid. Each point then (1) takes on part of its neighbours' average velocity: friction
 // between strands, so hair moves as one soft mass instead of single jittery wisps; (2) is pushed down the density
@@ -5568,8 +5553,6 @@ function frame() {
 const STU = {};
 const lsGet = (k, d) => { const v = localStorage.getItem(k); return v === null ? d : v; };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-const _c1 = new THREE.Color(), _c2 = new THREE.Color();
-const mixHex = (a, b, k) => _c1.set(a).lerp(_c2.set(b), Math.max(0, Math.min(1, k))).getHexString();
 // play a motion the way a click on its button does (sound, highlight); one with no button is set directly
 function playMotion(k) {
   const b = document.querySelector(`#motion [data-mot="${k}"]`);
@@ -5924,7 +5907,7 @@ function buildWash() {
   const floorM = wMat({color: '#ffffff', roughness: 1, clearcoat: 0.35, clearcoatRoughness: 0.25}, 'tiled_floor_001', Wd / 1.1, D / 1.1);
   const fl = wMesh(new THREE.PlaneGeometry(Wd, D), floorM, 0, 0, zc, g, false); fl.rotation.x = -Math.PI / 2;
   const wall = (w, x, z, ry) => { const m = wMesh(new THREE.PlaneGeometry(w, H), wMat({color: '#f1efea', roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.1, normalScale: new THREE.Vector2(1.4, 1.4)}, 'marble_tiles', w / 2.6, H / 2.6, true), x, H / 2, z, g, false); m.rotation.y = ry; return m; };
-  wall(Wd, 0, z0, 0); wall(Wd, 0, z1, Math.PI); WASH.wallL = wall(D, x0, zc, Math.PI / 2); wall(D, x1, zc, -Math.PI / 2);
+  wall(Wd, 0, z0, 0); wall(Wd, 0, z1, Math.PI); wall(D, x1, zc, -Math.PI / 2); // the left side is the suite's glass wall
   const ceil = wMesh(new THREE.PlaneGeometry(Wd, D), wMat({color: '#f4f2ee', roughness: 1}, 'white_plaster_02', 3, 3), 0, H, zc, g, false); ceil.rotation.x = Math.PI / 2;
   // recessed ceiling lights, and one warm light filling the room
   const glow = new THREE.MeshStandardMaterial({color: '#fff', emissive: '#fff3dc', emissiveIntensity: 2.2});
@@ -6020,7 +6003,7 @@ function buildWash() {
   // a full-length mirror standing on the front side of the room, facing the bath and the shower (so she can be seen in
   // it from behind while she uses them), leaning back a touch on its stand:
   // a slim brushed-brass frame round a pane that really reflects (a plain silvered pane in Performance mode)
-  const PLX = x0 + 0.35, PLZ = z1 - 0.4, MRX = 0.95, MRZ = 1.75, MRY = Math.atan2(-0.23, -0.97);
+  const MRX = 0.95, MRZ = 1.75, MRY = Math.atan2(-0.23, -0.97);
   { const fm = new THREE.Group(), mw = 0.66, mh = 1.72, br = new THREE.MeshPhysicalMaterial({color: '#c9a86a', metalness: 0.9, roughness: 0.32, clearcoat: 0.4});
     fm.position.set(MRX, 0.03, MRZ); fm.rotation.set(-0.07, MRY, 0, 'YXZ'); g.add(fm);
     const bar = (w, h, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.035), br); m.position.set(x, y, 0); m.castShadow = true; fm.add(m); };
@@ -6032,14 +6015,6 @@ function buildWash() {
     else pane = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), new THREE.MeshPhysicalMaterial({color: '#dfe6ea', metalness: 1, roughness: 0.04}));
     pane.position.set(0, mh / 2 + 0.0175, 0.002); fm.add(pane); WASH.tall = pane;
     if (!PERF.on) { const fb = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), new THREE.MeshPhysicalMaterial({color: '#dfe6ea', metalness: 1, roughness: 0.06})); fb.position.set(0, mh / 2 + 0.0175, 0); fm.add(fb); } }
-  // a tall plant by the front wall
-  const pot = wLathe([[0.001, 0], [0.15, 0], [0.19, 0.05], [0.21, 0.4], [0.2, 0.42], [0.18, 0.41], [0.001, 0.38]], 40);
-  WASH.plant = [];
-  WASH.plant[0] = wMesh(pot, new THREE.MeshPhysicalMaterial({color: '#e9e4da', roughness: 0.6, clearcoat: 0.3}), PLX, 0, PLZ, g);
-  { const leafG = new THREE.SphereGeometry(1, 12, 8); leafG.scale(0.035, 0.008, 0.16); leafG.translate(0, 0, 0.15); const N = 90, leaves = new THREE.InstancedMesh(leafG, new THREE.MeshStandardMaterial({color: '#3f7a3a', roughness: 0.65, side: THREE.DoubleSide}), N);
-    const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), R = rng(31);
-    for (let i = 0; i < N; i++) { const h = 0.45 + R() * 0.75, a = R() * TAU; e4.set(-0.25 - R() * 0.9, a, 0, 'YXZ'); q4.setFromEuler(e4); m4.compose(new THREE.Vector3(PLX + Math.cos(a) * 0.04, h, PLZ + Math.sin(a) * 0.04), q4, new THREE.Vector3(1, 1, 0.7 + R() * 0.6)); leaves.setMatrixAt(i, m4); leaves.setColorAt(i, new THREE.Color().setHSL(0.3 + R() * 0.04, 0.45, 0.22 + R() * 0.12)); }
-    leaves.castShadow = true; g.add(leaves); WASH.plant.push(leaves, wMesh(new THREE.CylinderGeometry(0.012, 0.016, 1.1, 8), new THREE.MeshStandardMaterial({color: '#5b4a2e'}), PLX, 0.65, PLZ, g)); }
   // a window sill with candles, their flames flickering
   wMesh(new THREE.BoxGeometry(1.2, 0.03, 0.14), new THREE.MeshPhysicalMaterial({color: '#f4f3f0', roughness: 0.2, clearcoat: 0.9}), -1.55, 1.66, z0 + 0.07, g);
   WASH.flames = [];
@@ -6105,22 +6080,6 @@ function buildWash() {
     for (const z of [-0.4, 0.4]) wMesh(new THREE.BoxGeometry(0.025, 2.1, 0.025), frame, 0, 1.06, z, dr);
     wMesh(new THREE.CylinderGeometry(0.011, 0.011, 0.5, 12), ch, -0.035, 1.05, -0.3, dr); }
   g.visible = false; scene.add(g);
-}
-function setWash(on) {
-  if (on && poolOn()) setPool(false);
-  if (on && clubOn()) setClub(false);
-  if (on && !WASH.built) buildWash();
-  if (!on && (ACT.cur || ACT.at)) { actCancel(); ROOT.x = 0; ROOT.z = 0; ACT.yaw = 0; }
-  WASH.on = on; WASH.grp && (WASH.grp.visible = on); localStorage.setItem('bc_wash', on ? '1' : '0');
-  document.querySelectorAll('.washonly').forEach(e => e.hidden = !on);
-  Object.assign(key.shadow.camera, on ? {left: -3.4, right: 3.4, top: 3.4, bottom: -3.4, near: 0.3, far: 16} : {left: -2, right: 2, top: 2.6, bottom: -1, near: 0.5, far: 12}); key.shadow.camera.updateProjectionMatrix();
-  key.shadow.radius = on ? 4 : 1; key.shadow.normalBias = on ? 0.025 : 0.015;
-  if (on) {
-    WASH.envOld ??= scene.environment;
-    if (WASH.env) scene.environment = WASH.env;
-    else new RGBELoader().load('wash/bathroom_1k.hdr', t => { WASH.env = pm.fromEquirectangular(t).texture; t.dispose(); if (WASH.on) scene.environment = WASH.env; }, undefined, () => {});
-  } else if (WASH.envOld) scene.environment = WASH.envOld;
-  if ($('washtog')) $('washtog').checked = on;
 }
 const _fm = new THREE.Matrix4(), _fq2 = new THREE.Quaternion(), _fv = new THREE.Vector3(), _fs = new THREE.Vector3();
 function stepFoam(dt) {
@@ -6555,9 +6514,8 @@ function initActs() {
 }
 function initWash() {
   initActs();
-  $('washtog')?.addEventListener('change', e => setWash(e.target.checked));
   $('raintog')?.addEventListener('change', e => { WASH.rainOn = e.target.checked; });
-  if (localStorage.getItem('bc_wash') === '1') setWash(true);
+  localStorage.removeItem('bc_wash'); // the old separate washroom's switch
 }
 
 // ---- first-person view and keyboard play. V switches to her own eyes: the camera sits just in front of them and
@@ -6597,15 +6555,13 @@ function blockers() {
     const o = BED.ox, w = BED.oz, b = BED_BLK.map(([a, c, d, e]) => [a + o, c + o, d + w, e + w]);
     if (!SUITE.on || !WASH.spots) return {lim: [-2.75 + o, 2.75 + o, -2.15 + w, 2.4 + w], box: b};
     // the suite: the bedroom, the passage with its console, and the bathroom behind its glass wall, open at the door
-    return {lim: [-2.75 + o, 2.35, -2.15 + w, 2.15], box: b.concat(washBlk(true), [[3.2 + o, 4.0 + o, -2.4 + w, -2.1 + w], [-2.68, -2.58, -2.7, 1.62], [-2.68, -2.58, 2.38, 2.6], [-2.6, 2.7, -2.7, -2.0]])};
+    return {lim: [-2.75 + o, 2.35, -2.15 + w, 2.15], box: b.concat(washBlk(), [[3.2 + o, 4.0 + o, -2.4 + w, -2.1 + w], [-2.68, -2.58, -2.7, 1.62], [-2.68, -2.58, 2.38, 2.6], [-2.6, 2.7, -2.7, -2.0]])};
   }
-  if (!WASH.on || !WASH.spots) return {box: [], lim: [-4, 4, -4, 4]};
-  return {lim: [-2.35, 2.35, -1.75, 2.15], box: washBlk(false)};
+  return {box: [], lim: [-4, 4, -4, 4]};
 }
 const BED_BLK = [[-1.5, 0.3, -2.4, -0.2], [-2.0, -1.45, -2.4, -1.95], [0.25, 0.8, -2.4, -1.95], [2.0, 3, -0.15, 2.05], [1.15, 1.95, 0.55, 1.35], [-3, -2.38, -2.4, -1.18], [2.1, 3, -2.4, -1.6], [-3, -2.4, 2.0, 2.6], [-3, -2.68, -1.2, -0.12]];
-function washBlk(suite) {
+function washBlk() {
   const [tx, tz] = WASH.spots.tub, b = [[tx - 1.18, tx + 1.18, tz - 0.52, tz + 0.52], [1.33, 2.12, -0.74, -0.7], [1.33, 1.37, -2, -0.72], [-2.6, -2.08, 0.33, 1.57], [tx + 1.31, tx + 1.41, tz - 0.05, tz + 0.05], [0.33, 0.77, -2, -1.4], [tx - 1.04, tx - 0.6, tz + 0.87, tz + 1.13], [0.6, 1.3, 1.5, 2.05]];
-  if (!suite) b.push([-2.6, -2.0, 1.75, 2.4]); // the plant (moved out of the way of the door in the suite)
   return b;
 }
 function keyMove(x, z, r) {
@@ -6671,7 +6627,7 @@ function keyDown(e) {
   if (k === ' ') { e.preventDefault(); if (ACT.at === 'bath') return; if (ACT.cur || ACT.at) actCancel(); actMotion('jump'); MSTART.jump = time; return; }
   if (KMOT[k]) { if (ACT.cur || ACT.at) actCancel(); actMotion(KMOT[k]); return; }
   if (k === 'e') { useNearest(); return; }
-  if (KACT[k] !== undefined) { if (!WASH.on) setWash(true); actGo(KACT[k]); }
+  if (KACT[k] !== undefined) { if (!WASH.on) { if (!SUITE.want) setSuite(true); if (!BED.on) setBed(true); } actGo(KACT[k]); }
 }
 addEventListener('keydown', keyDown);
 addEventListener('keyup', e => { KEYS[e.key.toLowerCase()] = false; if (e.key === 'Shift') KEYS.shift = false; });
@@ -7019,10 +6975,9 @@ function buildBed() {
 }
 function setBed(on) {
   if (on && poolOn()) setPool(false);
-  if (on && WASH.on && !WASH.suite) setWash(false);
   if (on && clubOn()) setClub(false);
   if (on && !BED.built) buildBed();
-  if (!on && (ACT.cur || ACT.at || ACT.q.length)) { actCancel(); }
+  if (!on && (ACT.cur || ACT.at || ACT.q.length)) { actCancel(); actMotion('idle'); }
   if (!on && GUEST.scene === 'bed') removeGuest();
   if (!on) { ROUT.list = null; PIGGY.C = null; PIGGY.k = 0; tvSet(false, true); for (const o of [BED.hug, BED.fightP, BED.laptop]) if (o) o.visible = false; }
   const was = BED.on;
@@ -7052,15 +7007,13 @@ function suiteApply() {
   if ($('suitetog')) $('suitetog').checked = SUITE.want;
 }
 function washShow(on) {
-  WASH.suite = on; WASH.wallL.visible = !on; WASH.suiteG.visible = on; for (const o of WASH.plant) o.visible = !on;
-  if (on) { WASH.on = true; WASH.grp.visible = true; }
-  else if (!$('washtog')?.checked) { WASH.on = false; WASH.grp.visible = false; WASH.rainOn = false; }
-  document.querySelectorAll('.washonly').forEach(e => e.hidden = !WASH.on);
+  WASH.suite = on; WASH.on = on; WASH.grp.visible = on; WASH.suiteG.visible = on; if (!on) WASH.rainOn = false;
+  document.querySelectorAll('.washonly').forEach(e => e.hidden = !on);
 }
 function setSuite(want) {
   SUITE.want = want; localStorage.setItem('bc_suite', want ? '1' : '0');
   if (!BED.on) return;
-  if (ACT.cur || ACT.at || ACT.q.length) actCancel(); if (GUEST.scene === 'bed') removeGuest(); ROUT.list = null; PIGGY.C = null; PIGGY.k = 0;
+  if (ACT.cur || ACT.at || ACT.q.length) { actCancel(); actMotion('idle'); } if (GUEST.scene === 'bed') removeGuest(); ROUT.list = null; PIGGY.C = null; PIGGY.k = 0;
   suiteApply(); ROOT.x = BED.ox; ROOT.z = 0.9 + BED.oz; ACT.yaw = 0; bedView();
 }
 // the way between the rooms: round the back of the sofa, down the passage and through the door (or back)
@@ -7282,15 +7235,13 @@ function bedGo(name) {
   if (!P[name]) return;
   ACT.q = (P[name].stay ? [] : q).concat(P[name]); ACT.cur = null;
 }
-const S2c = () => S.p.costume || 'none';
 function initBed() {
   $('bedtog')?.addEventListener('change', e => setBed(e.target.checked));
   $('bedacts')?.addEventListener('click', e => { const b = e.target.closest('[data-bed]'); if (b) bedGo(b.dataset.bed); });
   $('suitetog')?.addEventListener('change', e => setSuite(e.target.checked));
   // anything picked by hand ends a routine that is running
   for (const id of ['bedacts', 'washacts']) $(id)?.addEventListener('click', e => { if (e.target.closest('[data-bed], [data-act]') && !e.target.closest('[data-bed=rnight], [data-bed=rmorning]')) ROUT.list = null; }, true);
-  $('washtog')?.addEventListener('change', e => { if (e.target.checked && BED.on) setBed(false); });
-  if (localStorage.getItem('bc_bed') === '1' && localStorage.getItem('bc_wash') !== '1') setBed(true);
+  if (localStorage.getItem('bc_bed') === '1') setBed(true);
 }
 
 // ---------------- club ----------------
@@ -7479,7 +7430,6 @@ function clubLights() {
 }
 function setClub(on) {
   if (on && poolOn()) setPool(false);
-  if (on && WASH.on) setWash(false);
   if (on && BED.on) setBed(false);
   if (on && !CLUB.built) buildClub();
   if (!on && (ACT.cur || ACT.at || ACT.q.length)) actCancel();
@@ -7617,8 +7567,8 @@ function initClub() {
     const l = e.target.closest('[data-clublight]'); if (l) { CLUB.mode = l.dataset.clublight; for (const x of $('clubacts').querySelectorAll('[data-clublight]')) x.classList.toggle('on', x === l); }
   });
   $('clubexp')?.addEventListener('input', e => { CLUB.exp = +e.target.value; $('clubexp-o').textContent = Math.round(CLUB.exp * 100) + '%'; });
-  for (const id of ['washtog', 'bedtog']) $(id)?.addEventListener('change', e => { if (e.target.checked && CLUB.on) setClub(false); });
-  if (localStorage.getItem('bc_club') === '1' && localStorage.getItem('bc_wash') !== '1' && localStorage.getItem('bc_bed') !== '1') setClub(true);
+  for (const id of ['bedtog']) $(id)?.addEventListener('change', e => { if (e.target.checked && CLUB.on) setClub(false); });
+  if (localStorage.getItem('bc_club') === '1' && localStorage.getItem('bc_bed') !== '1') setClub(true);
 }
 
 // ---- dancers on the side poles: random women, each built once as a snapshot of a random look (body shape, skin,
@@ -8088,7 +8038,6 @@ function poolLights() {
   if (typeof STU !== 'undefined') STU.fillBase = fill.intensity;
 }
 function setPool(on) {
-  if (on && WASH.on) setWash(false);
   if (on && BED.on) setBed(false);
   if (on && clubOn()) setClub(false);
   if (on && !POOL.built) buildPool();
@@ -8302,8 +8251,8 @@ function initPool() {
   $('poolcrew')?.addEventListener('change', e => { PCREW.on = e.target.checked; localStorage.setItem('bc_pcrew', PCREW.on ? '1' : '0'); if (PCREW.on && !PCREW.list.length) PCREW.tried = false; });
   $('poolcrewnew')?.addEventListener('click', () => { if (!POOL.on) return; PCREW.on = true; if ($('poolcrew')) $('poolcrew').checked = true; localStorage.setItem('bc_pcrew', '1'); buildPoolCrew(); });
   if ($('poolcrew')) $('poolcrew').checked = PCREW.on;
-  for (const id of ['washtog', 'bedtog', 'clubtog']) $(id)?.addEventListener('change', e => { if (e.target.checked && POOL.on) setPool(false); });
-  if (localStorage.getItem('bc_pool') === '1' && !['bc_wash', 'bc_bed', 'bc_club'].some(k => localStorage.getItem(k) === '1')) setPool(true);
+  for (const id of ['bedtog', 'clubtog']) $(id)?.addEventListener('change', e => { if (e.target.checked && POOL.on) setPool(false); });
+  if (localStorage.getItem('bc_pool') === '1' && !['bc_bed', 'bc_club'].some(k => localStorage.getItem(k) === '1')) setPool(true);
 }
 
 // ---- the other women at the pool: one sunbathing, one sitting on the edge with her feet in, two swimming laps
@@ -8346,7 +8295,6 @@ async function buildPoolCrew() {
   });
   PCREW.busy = false;
 }
-const _pq = new THREE.Quaternion();
 function stepPoolCrew(dt) {
   if (POOL.on && PCREW.on && !PCREW.list.length && !PCREW.busy && !CREW.busy && !PCREW.tried && bodyMesh && !first && strands.length && performance.now() > (PCREW.at ??= performance.now() + 2500) && !ACT.cur && !ACT.q.length && !ACT.at) buildPoolCrew();
   for (const C of PCREW.list) C.g.visible = POOL.on && PCREW.on;
