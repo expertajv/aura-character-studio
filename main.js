@@ -7367,7 +7367,7 @@ async function buildCrew() {
   if (CREW.busy || (typeof PCREW !== 'undefined' && PCREW.busy) || !bodyMesh || !CLUB.built) return;
   CREW.tried = true; removeCrew();
   const bodies = ['Hourglass', 'Curvy', 'Plus size'].sort(() => Math.random() - 0.5);
-  const L = await crewLooks(CREW_POLES.length, bodies, () => { S.p.base = 'none'; S.p.top = 'none'; S.p.bottom = 'none'; }, 'Bringing the dancers in…');
+  const L = await crewLooks(CREW_POLES.length, bodies, () => { S.p.base = 'none'; S.p.top = 'none'; S.p.bottom = 'none'; }, 'Bringing her look-alike dancers in…', dupLooks(CREW_POLES.length));
   L.forEach((C, i) => {
     C.pole = CREW_POLES[i];
     C.order = [...POLEM].sort(() => Math.random() - 0.5); C.k = 0; C.m = C.order[0]; C.t0 = time - Math.random() * 3; C.prev = null; C.dur = 10 + Math.random() * 4;
