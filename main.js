@@ -8016,7 +8016,7 @@ function removeGuest() {
 }
 async function buildGuest(where, at, yaw, b) {
   GUEST.busy = true; GUEST.fail = false; removeGuest();
-  const L = await crewLooks(1, [choose(['Curvy', 'Hourglass', 'Ideal'])], () => { S.p.base = choose(['bikini', 'swim', 'sport']); S.p.top = 'none'; S.p.bottom = 'none'; }, 'Her friend is coming over…');
+  const L = await crewLooks(1, [choose(['Curvy', 'Hourglass', 'Ideal'])], () => { S.p.base = choose(['bikini', 'swim', 'sport']); S.p.top = 'none'; S.p.bottom = 'none'; }, 'Her look-alike friend is coming over…', dupLooks(1));
   const C = L[0], here = where === 'club' ? clubOn() : BED.on;
   if (!C || !here) { if (C) { for (const m of C.mats) m.dispose(); for (const g of C.geos) g.dispose(); } GUEST.fail = !C; GUEST.busy = false; return; }
   Object.assign(C, {x: at[0], z: at[1], yaw, b, m: 'guestsit', t0: time, prev: null});
