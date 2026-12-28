@@ -275,6 +275,13 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <label class="ctl" title="A night club: a stage with a dance pole, a lit dance floor, a bar and booths, moving lights"><input type="checkbox" id="clubtog"> Club</label>
       <label class="ctl" title="An open-air swimming pool on a sunny day: lanes, starting blocks, a springboard, loungers and umbrellas"><input type="checkbox" id="pooltog"> Swimming pool</label>
       <div class="bedonly acts" id="bedacts" hidden>
+        <label class="ctl" title="The bedroom and the bathroom made one suite: a dressing passage past the sofa, and the bathroom behind a glass wall with a sliding door"><input type="checkbox" id="suitetog" checked> Suite with the bathroom next door</label>
+        <span class="acth suiteonly" hidden>Suite routines</span>
+        <button class="pill suiteonly" data-bed="rnight" hidden title="A bath, drying off with a towel, the lamps off, and to sleep">Night routine</button><button class="pill suiteonly" data-bed="rmorning" hidden title="Waking up, washing her face at the basin, the mirror, and the wardrobe">Morning routine</button>
+        <span class="acth">TV</span>
+        <button class="pill" data-bed="tv">TV on / off</button><button class="pill" data-bed="tvch">Change channel</button><button class="pill" data-bed="watchtv">Watch TV on the sofa</button>
+        <span class="acth">With her friend</span>
+        <button class="pill" data-bed="movienight">Movie night</button><button class="pill" data-bed="sleepover">Sleepover in bed</button><button class="pill" data-bed="piggy">Piggyback ride</button><button class="pill" data-bed="backrub">Sunscreen on her back</button><button class="pill" data-bed="armwrestle">Arm wrestling</button>
         <span class="acth">Bed</span>
         <button class="pill" data-bed="lie">Lie on the bed</button><button class="pill" data-bed="wake">Wake up in bed</button>
         <button class="pill" data-bed="phone">Phone on the bed</button><button class="pill" data-bed="edge">Sit on the bed</button>

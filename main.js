@@ -2210,6 +2210,75 @@ const MOTIONS = {
     return {br: seat.br, gnd: 1, sw: swv, off: [0, 0, 0.55 * s3(Math.min(fa, 1 - up))], tilt: 0.7 * Math.sin(Math.min(1, fa) * Math.PI) * (1 - inW) + 0.12 * inW, r,
       laugh: 0.15 + 0.75 * w * inW + 0.3 * (fa > 0 && fa < 1 ? 1 : 0)};
   },
+  tvwatch(t) {
+    // on the sofa watching TV: settled back into the cushions, the remote resting on her thigh and now and then
+    // pointed at the screen, a laugh at something on it
+    const lt = pT('tvwatch', t), p = MOTIONS.sitpair(t), c = lt % 14, pt = kf(c, [[0, 0], [6, 0], [6.5, 1], [7.6, 1], [8.1, 0], [14, 0]]), la = kf(lt % 23, [[0, 0], [15, 0], [15.4, 1], [17.5, 1], [18.2, 0], [23, 0]]), bo = Math.abs(Math.sin(lt * 14));
+    mixInto(p.r, 1, {abdomen: [-0.12, 0, 0], chest: [-0.06, 0, 0], neck: [0.05, 0, 0], head: [0.06, 0.08 * Math.sin(lt * 0.2), 0]});
+    mixInto(p.r, pt, {upperArm_R: [-1.05, 0, 0.15], forearm_R: [-0.35, 0, 0], hand_R: [0.1, 0, 0]});
+    mixInto(p.r, la, {abdomen: [0.05 + 0.05 * bo, 0, 0], head: [0.1, 0.05, 0.08]});
+    p.laugh = 0.15 + 0.7 * la; p.br = p.br * (1 - la) + 0.3 * bo * la; return p;
+  },
+  movienight(t) { return movieP(pT('movienight', t), 1); },
+  movienight2(t) { return movieP(pT('movienight2', t), 0); },
+  piggy(t) {
+    // giving her friend a piggyback: a bend of the knees to take her up, then standing tall under her weight
+    const lt = pT('piggy', t), d = kf(lt, [[0, 0], [0.3, 1], [0.95, 1], [1.5, 0.12]]), br = Math.sin(t * TAU / 3.2), pel = 0.12 * d, th = -0.62 * d, kn = 1.0 * d;
+    return {br, off: [0, 0, 0], laugh: 0.35, r: {pelvis: [pel, 0, 0], abdomen: [0.12 + 0.15 * d, 0, 0], chest: [0.06, 0, 0], neck: [-0.08, 0, 0], head: [-0.06, 0, 0],
+      thigh_L: [th - pel, 0, 0.06], thigh_R: [th - pel, 0, -0.06], shin_L: [kn, 0, 0], shin_R: [kn, 0, 0], foot_L: [-(th + kn) * 0.85, 0, 0], foot_R: [-(th + kn) * 0.85, 0, 0]}};
+  },
+  piggyoff(t) {
+    // letting her down again: knees bending to set her on her feet, then straightening, laughing
+    const lt = pT('piggyoff', t), d = kf(lt, [[0, 0.12], [0.3, 1], [0.95, 1], [1.5, 0]]), pel = 0.12 * d, th = -0.62 * d, kn = 1.0 * d;
+    return {br: 0, off: [0, 0, 0], laugh: 0.5, r: {pelvis: [pel, 0, 0], abdomen: [0.12 + 0.15 * d, 0, 0], chest: [0.06, 0, 0], neck: [-0.08, 0, 0], head: [-0.06, 0, 0],
+      thigh_L: [th - pel, 0, 0.06], thigh_R: [th - pel, 0, -0.06], shin_L: [kn, 0, 0], shin_R: [kn, 0, 0], foot_L: [-(th + kn) * 0.85, 0, 0], foot_R: [-(th + kn) * 0.85, 0, 0]}};
+  },
+  piggy2(t) {
+    // riding on her back: a hop up, then knees round her waist and arms round her shoulders, cheek by her ear, laughing
+    const lt = pT('piggy2', t), on = s3(Math.min(1, Math.max(0, (lt - 0.25) / 0.6))), bo = Math.sin(lt * 1.3);
+    const r = mixInto({pelvis: [0, 0, 0], abdomen: [0, 0, 0], chest: [0, 0, 0], neck: [0, 0, 0], head: [0, 0, 0], thigh_L: [-0.3, 0, 0.05], thigh_R: [-0.3, 0, -0.05], shin_L: [0.6, 0, 0], shin_R: [0.6, 0, 0], foot_L: [0, 0, 0], foot_R: [0, 0, 0],
+      upperArm_L: [-0.8, 0, -0.2], upperArm_R: [-0.8, 0, 0.2], forearm_L: [-0.6, 0, 0], forearm_R: [-0.6, 0, 0]}, on, PIGR);
+    r.head = [PIGR.head[0] * on, (0.3 + 0.08 * bo) * on, PIGR.head[2] * on];
+    return {br: 0.3, off: [0, 0, 0], laugh: 0.4 + 0.3 * on * (0.5 + 0.5 * bo), r};
+  },
+  piggyoff2(t) {
+    // sliding down off her back onto her feet
+    const lt = pT('piggyoff2', t), on = 1 - s3(Math.min(1, Math.max(0, (lt - 0.1) / 0.7))), r = mixInto({pelvis: [0, 0, 0], abdomen: [0.05, 0, 0], chest: [0, 0, 0], neck: [0, 0, 0], head: [0, 0, 0], thigh_L: [-0.1, 0, 0.05], thigh_R: [-0.1, 0, -0.05], shin_L: [0.2, 0, 0], shin_R: [0.2, 0, 0],
+      upperArm_L: [-0.1, 0, 0.12], upperArm_R: [-0.1, 0, -0.12], forearm_L: [-0.3, 0, 0], forearm_R: [-0.3, 0, 0]}, on, PIGR);
+    return {br: 0.3, off: [0, 0, 0], laugh: 0.6, r};
+  },
+  backrub(t) {
+    // standing at the side of the bed, sunscreen pumped into her palm, then bending over her friend to smooth it on
+    // in slow circles: over her shoulders, down the middle of her back, over the small of her back
+    const lt = pT('backrub', t), c = lt % 16, r1 = Math.sin(lt * TAU * 0.55), r2 = Math.cos(lt * TAU * 0.55), br = Math.sin(t * TAU / 4.4);
+    const w = [kf(c, [[0, 1], [1.7, 1], [2.3, 0], [15.6, 0], [16, 1]]), kf(c, [[1.7, 0], [2.3, 1], [6.4, 1], [7, 0]]), kf(c, [[6.4, 0], [7, 1], [11.4, 1], [12, 0]]), kf(c, [[11.4, 0], [12, 1], [15.4, 1], [16, 0]])];
+    const pump = Math.max(0, Math.sin(lt * TAU * 1.6)) * w[0], R = {}, k = BRUB;
+    for (const [i, P] of [[0, k.pump], [1, k.sh], [2, k.mid], [3, k.arm]]) { if (w[i] < 1e-3) continue;
+      for (const n in P) { const v = P[n], a = R[n] ??= [0, 0, 0]; for (let j = 0; j < 3; j++) a[j] += v[j] * w[i]; } }
+    const rub = 1 - w[0]; for (const sd of ['L', 'R']) { const s = sd === 'L' ? 1 : -1, a = R['upperArm_' + sd], f = R['forearm_' + sd]; a[0] += 0.08 * rub * (sd === 'L' ? r1 : -r1); a[2] += 0.07 * rub * s * r2; f[0] += 0.12 * rub * (sd === 'L' ? r2 : -r2); }
+    R.forearm_R[0] -= 0.25 * pump; const pel = R.pelvis?.[0] ?? 0;
+    Object.assign(R, {thigh_L: [-pel, 0, 0.08], thigh_R: [-pel, 0, -0.08], shin_L: [0.06, 0, 0], shin_R: [0.06, 0, 0], foot_L: [0, 0, 0], foot_R: [0, 0, 0]});
+    return {br, off: [0, 0, 0], laugh: 0.2, r: R};
+  },
+  backrub2(t) {
+    // lying on her front on the bed while her back is done: head on her folded arms, turned to her, feet idly
+    // kicking up now and then, a contented laugh
+    const lt = pT('backrub2', t), p = MOTIONS.sunfront(t), k = lt * TAU / 5, kk = Math.max(0, Math.sin(lt * 0.4));
+    p.tilt = 1.5; p.r.head = [-0.1, -0.7, 0]; p.r.shin_L = [0.15 + 0.9 * kk * (0.5 + 0.5 * Math.sin(k)), 0, 0]; p.r.shin_R = [0.15 + 0.9 * kk * (0.5 + 0.5 * Math.sin(k + 2)), 0, 0];
+    p.r.thigh_L = [0.05, 0, 0.06]; p.r.thigh_R = [0.05, 0, -0.06]; p.laugh = 0.25 + 0.35 * Math.max(0, Math.sin(lt * 0.5) - 0.6) / 0.4; return p;
+  },
+  seiza(t) {
+    // kneeling sitting back on her heels at the low table, hands resting on her thighs
+    const br = Math.sin(t * TAU / 4.6);
+    return {br, flr: 1, gnd: 1, off: [0, 0, 0], r: {...SEIZA, upperArm_L: [-0.35, 0, 0.12], upperArm_R: [-0.35, 0, -0.12], forearm_L: [-0.9, 0, 0], forearm_R: [-0.9, 0, 0], hand_L: [0.1, 0, 0], hand_R: [0.1, 0, 0],
+      head: [0.05, 0.2 * Math.sin(t * 0.3), 0]}};
+  },
+  armwrestle(t) { return armP(pT('armwrestle', t), 1); },
+  armwrestle2(t) { return armP(pT('armwrestle2', t), -1); },
+  bedchat(t) { return chatP(pT('bedchat', t), 1); },
+  bedchat2(t) { return chatP(pT('bedchat2', t) + 4.3, -1); },
+  sleepover(t) { const p = MOTIONS.sleepside(t); p.laugh = 0.05; return p; },
+  sleepover2(t) { return mirrorP(MOTIONS.sleepside(t + 2.7)); },
   pillowfight(t) {
     // a pillow fight, standing on the bed: the pillow swung up over her head with both hands and brought down hard
     // (feathers burst out), side swipes, laughing, bouncing on the mattress
@@ -3152,6 +3221,18 @@ function poleCollide(yaw, arms) {
     turnChain(chain, TGT[a].p, from, to);
   }
 }
+// arm wrestling: her right hand keeps hold of her friend's, wherever the struggle takes the two of them: each
+// frame the gap between the hands (in the world) is folded into an offset her arm reaches by (the two-bone solve)
+const ARMC = {c: new THREE.Vector3()};
+function armClasp(yaw, dt) {
+  const C = KISS.C, w = Math.min(1, W.armwrestle ?? 0);
+  if (!C.bones?.hand_R || !bonesObj.hand_R || w < 0.3) { ARMC.c.set(0, 0, 0); return; }
+  const fh = C.bones.hand_R.getWorldPosition(_cA), mh = bonesObj.hand_R.getWorldPosition(_cB);
+  let dx = ROOT.x - C.x, dz = ROOT.z - C.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+  const ex = fh.x + dx * 0.07 - mh.x, ey = fh.y - mh.y, ez = fh.z + dz * 0.07 - mh.z, cy = Math.cos(yaw), sy = Math.sin(yaw), k = Math.min(1, dt * 8);
+  ARMC.c.x += (ex * cy - ez * sy) * k; ARMC.c.y += ey * k; ARMC.c.z += (ex * sy + ez * cy) * k; ARMC.c.clampLength(0, 0.45);
+  const H = TGT.hand_R.p; armIK('R', H.x + ARMC.c.x * w, H.y + ARMC.c.y * w, H.z + ARMC.c.z * w);
+}
 // hands that hold the pole: each one carried sideways onto it at the height the move holds it, the wrist set just
 // short of it so the palm wraps round the chrome
 function poleGrip(gL, gR, yaw) {
@@ -3288,7 +3369,7 @@ function plantFeet(dt, air, yaw = 0) {
   }
 }
 // dances are danced on the floor, even with Float in air on
-const NOFLOAT = new Set(['edgekiss', 'sitkiss', 'tickle', 'whisper', 'hairplay', 'slowdance', 'hugselfie', 'splashwar', 'pushin', 'swimfree', 'swimbreast', 'swimback', 'tread', 'floatback', 'splashplay', 'wallhang', 'pooledge', 'ladderout', 'dive', 'boarddive', 'cannonball', 'pencil', 'racewin', 'sunback', 'sunfront', 'mirrorball', 'neonpose', 'fanself', 'stagehype', 'twerk', 'bodyroll', 'hipsway', 'stepclap', 'singalong', 'shuffle', 'ravejump', 'shimmy', 'slowwine', 'salsa', 'droplow', 'vogue', 'toast', 'djdeck', 'barlean']);
+const NOFLOAT = new Set(['tvwatch', 'movienight', 'piggy', 'piggyoff', 'backrub', 'seiza', 'armwrestle', 'bedchat', 'sleepover', 'edgekiss', 'sitkiss', 'tickle', 'whisper', 'hairplay', 'slowdance', 'hugselfie', 'splashwar', 'pushin', 'swimfree', 'swimbreast', 'swimback', 'tread', 'floatback', 'splashplay', 'wallhang', 'pooledge', 'ladderout', 'dive', 'boarddive', 'cannonball', 'pencil', 'racewin', 'sunback', 'sunfront', 'mirrorball', 'neonpose', 'fanself', 'stagehype', 'twerk', 'bodyroll', 'hipsway', 'stepclap', 'singalong', 'shuffle', 'ravejump', 'shimmy', 'slowwine', 'salsa', 'droplow', 'vogue', 'toast', 'djdeck', 'barlean']);
 const FLT = {k: G.float ? 1 : 0, h: 0.4, y: 0, p: [0, 0, 0], v: [0, 0, 0], a: [0, 0, 0], al: [0, 0, 0]};
 // energy effects for the superpowers: a glow in each palm and an aura round her, additive sprites and one light
 const SKN = {k: 0, key: null}, FXA = [0, 0, 0, 0], FXS = [0, 0, 0, 0], MSTART = {}, PWR = {sw: 0, skin: null, gold: 0, lift: 0, g: 0, l: 0, tw: {}, hair: new THREE.Color(0xffd04a), fx: new THREE.Color(0xffe070), aura: new THREE.Color(0xffc22e), glow: 1.1, body: new THREE.Color(), bk: 0, mark: new THREE.Color(), mk: 0, pat: 0, horns: 'none', hw: 0, hornCol: new THREE.Color()};
@@ -3422,6 +3503,7 @@ function computePose(dt) {
     tilt += (p.tilt || 0) * w; roll += (p.roll || 0) * w; if (p.flr) flrW += w; lau += (p.laugh || 0) * w; pou += (p.pout || 0) * w; ywn += (p.yawn || 0) * w;
     PWR.gold += (p.gold || 0) * w; PWR.lift += (p.lift || 0) * w; if (p.trans) PWR.tw[p.trans] = (PWR.tw[p.trans] || 0) + (p.gold || 0) * w;
   }
+  if (PIGGY.k > 1e-3) { const k = PIGGY.k; for (const n in PIGA) { const a = ACC[n], r = PIGA[n]; for (let i = 0; i < 3; i++) a[i] += (r[i] * wSum - a[i]) * k; } ACC.abdomen[0] += 0.14 * k * wSum; ACC.chest[0] += 0.06 * k * wSum; ACC.head[0] -= 0.1 * k * wSum; }
   // a power-up form kept as her everyday skin: it sits under any transformation that is playing
   {
     const want = S.p.form && S.p.form !== 'none' && TRANS[S.p.form] ? S.p.form : null;
@@ -3519,6 +3601,7 @@ function computePose(dt) {
   if (CLUB.on && SK) poleCollide(rootYaw + ACT.yaw, null);
   if (ACT.at === 'pole' && gpL + gpR > 0.01) poleGrip(gpL, gpR, rootYaw + ACT.yaw);
   if (CLUB.on && SK) poleCollide(rootYaw + ACT.yaw, ACT.at === 'pole' ? [gpL > 0.5 ? 'L' : '', gpR > 0.5 ? 'R' : ''] : []);
+  if (G.motion === 'armwrestle' && ACT.at === 'kneel' && KISS.C && KISS.mot === 'armwrestle') armClasp(rootYaw + ACT.yaw, dt); else ARMC.c.set(0, 0, 0);
   ROOT.yaw = rootYaw + ACT.yaw;
   _ry.setFromAxisAngle(_Y, ROOT.yaw);
   for (const n of A.MAIN_BONES) { const T = TGT[n]; T.p.applyQuaternion(_ry); T.p.x += ROOT.x; T.p.z += ROOT.z; T.q.premultiply(_ry); }
@@ -3552,7 +3635,7 @@ const DYN = { // shapes that change over time (t), from a hand's height (lift, 0
   snap: t => { const k = Math.exp(-((t * 1.8) % 1) * 9); return [[0.45 + 0.25 * k, 0.3, 0.3, 0.12 - 0.1 * k], [0.4 + 0.5 * k, 0.5, 0.3, 0.05], [0.55 - 0.45 * k, 0.5 - 0.4 * k, 0.3, 0], [1.2, 1.3, 0.8, 0], [1.25, 1.35, 0.8, 0]]; }};
 HS.grip = [[0.5, 0.4, 0.5, 0.12], [1.15, 1.25, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.15, 1.25, 0.8, 0]];
 const mixHS = (a, b, k) => a.map((r, f) => r.map((v, i) => v + (b[f][i] - v) * k));
-const HANDS = {edgekiss: ['relaxed', 'flat'], sitkiss: ['relaxed', 'flat'], tickle: 'open', whisper: 'relaxed', hairplay: 'relaxed', slowdance: 'relaxed', hugselfie: 'relaxed', splashwar: 'flat', pushin: 'open', swimfree: 'flat', swimbreast: 'flat', swimback: 'flat', tread: 'flat', floatback: 'relaxed', splashplay: 'flat', wallhang: 'relaxed', pooledge: 'flat', ladderout: 'fist', dive: 'flat', boarddive: 'flat', cannonball: 'relaxed', pencil: 'flat', racewin: ['flat', 'fist'], sunback: 'relaxed', sunfront: 'relaxed', mirrorball: 'graceful', fanself: ['relaxed', 'flat'], boothsip: ['relaxed'], stagehype: 'fist', shuffle: 'fist', ravejump: 'fist', shimmy: 'relaxed', slowwine: 'graceful', salsa: 'graceful', droplow: 'relaxed', vogue: 'flat', barlean: ['relaxed', 'fist'], stoolsip: ['relaxed', 'fist'], toast: ['relaxed', 'fist'], djdeck: ['relaxed', 'relaxed'], ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
+const HANDS = {tvwatch: ['relaxed', 'fist'], movienight: ['relaxed', 'fist'], piggy: 'relaxed', piggyoff: 'relaxed', backrub: 'flat', seiza: 'relaxed', armwrestle: ['flat', 'fist'], bedchat: 'relaxed', sleepover: 'relaxed', edgekiss: ['relaxed', 'flat'], sitkiss: ['relaxed', 'flat'], tickle: 'open', whisper: 'relaxed', hairplay: 'relaxed', slowdance: 'relaxed', hugselfie: 'relaxed', splashwar: 'flat', pushin: 'open', swimfree: 'flat', swimbreast: 'flat', swimback: 'flat', tread: 'flat', floatback: 'relaxed', splashplay: 'flat', wallhang: 'relaxed', pooledge: 'flat', ladderout: 'fist', dive: 'flat', boarddive: 'flat', cannonball: 'relaxed', pencil: 'flat', racewin: ['flat', 'fist'], sunback: 'relaxed', sunfront: 'relaxed', mirrorball: 'graceful', fanself: ['relaxed', 'flat'], boothsip: ['relaxed'], stagehype: 'fist', shuffle: 'fist', ravejump: 'fist', shimmy: 'relaxed', slowwine: 'graceful', salsa: 'graceful', droplow: 'relaxed', vogue: 'flat', barlean: ['relaxed', 'fist'], stoolsip: ['relaxed', 'fist'], toast: ['relaxed', 'fist'], djdeck: ['relaxed', 'relaxed'], ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
   vogue: 'flat', robot: 'flat', tutting: 'flat', flamenco: 'floreo', belly: 'graceful', hula: 'graceful', bollywood: 'graceful', waltz: 'graceful', tango: 'graceful', ballet: 'graceful',
   contemporary: 'dance', jazz: 'jazzy', charleston: 'jazzy', cancan: 'jazzy', hiphop: 'loose', toprock: 'loose', disco: ['relaxed', 'point'], sultry: 'graceful', bodyroll: 'graceful',
   pose: 'graceful', snap: 'snap', bhangra: 'open', tease: 'graceful', lookback: 'graceful', blowkiss: ['relaxed', 'kiss'], shy: 'relaxed', hippop: 'graceful', hairflip: 'graceful', hairtwirl: ['graceful', 'relaxed'], beckon: ['graceful', 'beckon'], shoulders: 'relaxed',
@@ -4547,7 +4630,7 @@ function followCam(dt) {
   rim.position.set(fol.x + LDIR.r[0] * 5, LDIR.r[1] * 5, fol.z + LDIR.r[2] * 5); rim.target.position.set(fol.x, 1, fol.z);
 }
 function recentre() {
-  ROOT.x = 0; ROOT.z = 0;
+  ROOT.x = SUITE.on ? BED.ox : 0; ROOT.z = SUITE.on ? 0.9 + BED.oz : 0;
   if (world) { balance.ox = 0; balance.oz = 0; }
 }
 
@@ -5841,7 +5924,7 @@ function buildWash() {
   const floorM = wMat({color: '#ffffff', roughness: 1, clearcoat: 0.35, clearcoatRoughness: 0.25}, 'tiled_floor_001', Wd / 1.1, D / 1.1);
   const fl = wMesh(new THREE.PlaneGeometry(Wd, D), floorM, 0, 0, zc, g, false); fl.rotation.x = -Math.PI / 2;
   const wall = (w, x, z, ry) => { const m = wMesh(new THREE.PlaneGeometry(w, H), wMat({color: '#f1efea', roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.1, normalScale: new THREE.Vector2(1.4, 1.4)}, 'marble_tiles', w / 2.6, H / 2.6, true), x, H / 2, z, g, false); m.rotation.y = ry; return m; };
-  wall(Wd, 0, z0, 0); wall(Wd, 0, z1, Math.PI); wall(D, x0, zc, Math.PI / 2); wall(D, x1, zc, -Math.PI / 2);
+  wall(Wd, 0, z0, 0); wall(Wd, 0, z1, Math.PI); WASH.wallL = wall(D, x0, zc, Math.PI / 2); wall(D, x1, zc, -Math.PI / 2);
   const ceil = wMesh(new THREE.PlaneGeometry(Wd, D), wMat({color: '#f4f2ee', roughness: 1}, 'white_plaster_02', 3, 3), 0, H, zc, g, false); ceil.rotation.x = Math.PI / 2;
   // recessed ceiling lights, and one warm light filling the room
   const glow = new THREE.MeshStandardMaterial({color: '#fff', emissive: '#fff3dc', emissiveIntensity: 2.2});
@@ -5947,14 +6030,16 @@ function buildWash() {
     let pane;
     if (!PERF.on) pane = new Reflector(new THREE.PlaneGeometry(mw, mh), {textureWidth: 512, textureHeight: 1024, color: 0xc4c8cc, clipBias: 0.003});
     else pane = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), new THREE.MeshPhysicalMaterial({color: '#dfe6ea', metalness: 1, roughness: 0.04}));
-    pane.position.set(0, mh / 2 + 0.0175, 0.002); fm.add(pane); WASH.tall = pane; }
+    pane.position.set(0, mh / 2 + 0.0175, 0.002); fm.add(pane); WASH.tall = pane;
+    if (!PERF.on) { const fb = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), new THREE.MeshPhysicalMaterial({color: '#dfe6ea', metalness: 1, roughness: 0.06})); fb.position.set(0, mh / 2 + 0.0175, 0); fm.add(fb); } }
   // a tall plant by the front wall
   const pot = wLathe([[0.001, 0], [0.15, 0], [0.19, 0.05], [0.21, 0.4], [0.2, 0.42], [0.18, 0.41], [0.001, 0.38]], 40);
-  wMesh(pot, new THREE.MeshPhysicalMaterial({color: '#e9e4da', roughness: 0.6, clearcoat: 0.3}), PLX, 0, PLZ, g);
+  WASH.plant = [];
+  WASH.plant[0] = wMesh(pot, new THREE.MeshPhysicalMaterial({color: '#e9e4da', roughness: 0.6, clearcoat: 0.3}), PLX, 0, PLZ, g);
   { const leafG = new THREE.SphereGeometry(1, 12, 8); leafG.scale(0.035, 0.008, 0.16); leafG.translate(0, 0, 0.15); const N = 90, leaves = new THREE.InstancedMesh(leafG, new THREE.MeshStandardMaterial({color: '#3f7a3a', roughness: 0.65, side: THREE.DoubleSide}), N);
     const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), R = rng(31);
     for (let i = 0; i < N; i++) { const h = 0.45 + R() * 0.75, a = R() * TAU; e4.set(-0.25 - R() * 0.9, a, 0, 'YXZ'); q4.setFromEuler(e4); m4.compose(new THREE.Vector3(PLX + Math.cos(a) * 0.04, h, PLZ + Math.sin(a) * 0.04), q4, new THREE.Vector3(1, 1, 0.7 + R() * 0.6)); leaves.setMatrixAt(i, m4); leaves.setColorAt(i, new THREE.Color().setHSL(0.3 + R() * 0.04, 0.45, 0.22 + R() * 0.12)); }
-    leaves.castShadow = true; g.add(leaves); wMesh(new THREE.CylinderGeometry(0.012, 0.016, 1.1, 8), new THREE.MeshStandardMaterial({color: '#5b4a2e'}), PLX, 0.65, PLZ, g); }
+    leaves.castShadow = true; g.add(leaves); WASH.plant.push(leaves, wMesh(new THREE.CylinderGeometry(0.012, 0.016, 1.1, 8), new THREE.MeshStandardMaterial({color: '#5b4a2e'}), PLX, 0.65, PLZ, g)); }
   // a window sill with candles, their flames flickering
   wMesh(new THREE.BoxGeometry(1.2, 0.03, 0.14), new THREE.MeshPhysicalMaterial({color: '#f4f3f0', roughness: 0.2, clearcoat: 0.9}), -1.55, 1.66, z0 + 0.07, g);
   WASH.flames = [];
@@ -5981,6 +6066,7 @@ function buildWash() {
     const sh = new THREE.Shape(), w = 0.25, hb = -0.33, ht = 0.12; sh.moveTo(-w, hb); sh.lineTo(w, hb); sh.lineTo(w, ht); sh.absarc(0, ht, w, 0, Math.PI, false); sh.lineTo(-w, hb);
     const mir = new Reflector(new THREE.ShapeGeometry(sh, 24), {textureWidth: 512, textureHeight: 768, color: 0xb8bcc0, clipBias: 0.003});
     mir.rotation.y = Math.PI / 2; mir.position.set(x0 + 0.045, 1.75, vz); g.add(mir); WASH.mirror = mir;
+    const fb = new THREE.Mesh(new THREE.ShapeGeometry(sh, 24), new THREE.MeshPhysicalMaterial({color: '#d9dfe3', metalness: 1, roughness: 0.06})); fb.rotation.y = Math.PI / 2; fb.position.set(x0 + 0.043, 1.75, vz); g.add(fb);
   }
   // water: a rippling surface (a tiling wave normal map drifting over it) and steam when the shower runs
   WASH.ripple = rippleTex(); WASH.water.material.normalMap = WASH.ripple; WASH.water.material.normalScale.set(0.35, 0.35); WASH.water.material.needsUpdate = true;
@@ -5999,6 +6085,25 @@ function buildWash() {
   { const N = 120, ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3).fill(-10), 3));
     WASH.bsplash = new THREE.Points(ge, new THREE.PointsMaterial({color: '#eaf8ff', size: 0.018, transparent: true, opacity: 0.85, depthWrite: false})); WASH.bsplash.frustumCulled = false; g.add(WASH.bsplash);
     WASH.bsp = {v: new Float32Array(N * 3), life: new Float32Array(N), i: 0, prev: {L: 1, R: 1}}; }
+  // the suite: with the bedroom next door, this wall is glass from the floor to the ceiling on black frames, with
+  // a solid tiled stretch behind the basin and its mirror, and a sliding glass door at the front
+  { const sg = new THREE.Group(); sg.visible = false; g.add(sg); WASH.suiteG = sg;
+    const tile = wMat({color: '#f1efea', roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.1, normalScale: new THREE.Vector2(1.4, 1.4)}, 'marble_tiles', 0.5, H / 2.6, true);
+    const plaster = wMat({color: '#e8ddd2', roughness: 0.92}, 'white_plaster_02', 0.6, 1.2);
+    const pier = (z0_, z1_) => { const m = wMesh(new THREE.BoxGeometry(0.06, H, z1_ - z0_), [tile, plaster, plaster, plaster, plaster, plaster], x0 - 0.03, H / 2, (z0_ + z1_) / 2, sg); return m; };
+    pier(z0 - 0.6, z0); pier(0.3, 1.62);
+    const fr = (w, h, d, x, y, z) => wMesh(new THREE.BoxGeometry(w, h, d), frame, x, y, z, sg);
+    wMesh(new THREE.BoxGeometry(0.012, H - 0.06, 0.3 - z0), glass, x0, H / 2, (z0 + 0.3) / 2, sg, false);
+    for (const z of [z0 + 0.02, 0.3, 1.62, z1 - 0.02]) fr(0.035, H, 0.035, x0, H / 2, z);
+    fr(0.035, 0.035, 0.3 - z0, x0, 0.018, (z0 + 0.3) / 2); fr(0.035, 0.035, 0.3 - z0, x0, H - 0.018, (z0 + 0.3) / 2);
+    wMesh(new THREE.BoxGeometry(0.012, H - 2.12, z1 - 1.62), glass, x0, (H + 2.12) / 2, (1.62 + z1) / 2, sg, false);
+    fr(0.035, 0.035, z1 - 1.62, x0, 2.12, (1.62 + z1) / 2); fr(0.03, 0.03, 1.7, x0 - 0.075, 2.17, 1.55);
+    // the door: a glass leaf hung from a track on the passage side, sliding back in front of the tiled stretch
+    const dr = new THREE.Group(); dr.position.set(x0 - 0.075, 0, 2.01); sg.add(dr); WASH.door = dr; WASH.doorK = 0;
+    wMesh(new THREE.BoxGeometry(0.012, 2.1, 0.8), glass, 0, 1.06, 0, dr, false);
+    for (const [h, y] of [[0.03, 0.015], [0.03, 2.1]]) wMesh(new THREE.BoxGeometry(0.025, h, 0.8), frame, 0, y, 0, dr);
+    for (const z of [-0.4, 0.4]) wMesh(new THREE.BoxGeometry(0.025, 2.1, 0.025), frame, 0, 1.06, z, dr);
+    wMesh(new THREE.CylinderGeometry(0.011, 0.011, 0.5, 12), ch, -0.035, 1.05, -0.3, dr); }
   g.visible = false; scene.add(g);
 }
 function setWash(on) {
@@ -6313,7 +6418,7 @@ function stepBubbles(dt) {
 // ---- things held in her right hand while a motion that uses them plays: a sponge, a razor, a towel
 const PROPOF = {scrub: 'sponge', shave: 'razor', towel: 'towel', bathshave: 'razor', bathwash: 'sponge', bathsoap: 'soap'}, PROPM = {};
 // [motion, prop, hand, when (seconds since the motion started) or null]
-const PROPS = [['hugselfie', 'phone', 'R'], ['hairplay', 'hairbrush', 'R'], ['boothsip', 'glass', 'R'], ['barlean', 'glass', 'R'], ['stoolsip', 'glass', 'R'], ['toast', 'glass', 'R'], ['lotion', 'lotion', 'L', lt => (lt % 10) < 1.9], ['bubbles', 'wand', 'R'], ['bubbles', 'bottle', 'L'], ['bathbubbles', 'wand', 'R'], ['bathbubbles', 'bottle', 'L'], ['selfie', 'phone', 'R'],
+const PROPS = [['tvwatch', 'remote', 'R'], ['movienight', 'remote', 'R'], ['backrub', 'lotion', 'R', lt => (lt % 16) < 1.9], ['hugselfie', 'phone', 'R'], ['hairplay', 'hairbrush', 'R'], ['boothsip', 'glass', 'R'], ['barlean', 'glass', 'R'], ['stoolsip', 'glass', 'R'], ['toast', 'glass', 'R'], ['lotion', 'lotion', 'L', lt => (lt % 10) < 1.9], ['bubbles', 'wand', 'R'], ['bubbles', 'bottle', 'L'], ['bathbubbles', 'wand', 'R'], ['bathbubbles', 'bottle', 'L'], ['selfie', 'phone', 'R'],
   ['nails', 'brush', 'R', lt => lt < 13.4], ['nails', 'polish', 'L', lt => lt < 13.4], ['bathbomb', 'bomb', 'R', lt => (lt % 11) < 11 * 0.42], ['bathboat', 'boat', 'L', lt => (lt % 14) < 14 * 0.6], ['dmaskon', 'jar', 'L', lt => lt < 3.4], ['lipstick', 'lipstick', 'R', lt => (lt % 14) < 14 * 0.5], ['phonelie', 'phone', 'R'], ['readbed', 'book', 'R'], ['sofalounge', 'phone', 'R'], ['phonecall', 'phone', 'R'], ['singalong', 'hairbrush', 'R']];
 function propMesh(k) {
   if (PROPM[k]) return PROPM[k];
@@ -6334,6 +6439,8 @@ function propMesh(k) {
   if (k === 'lipstick') { const cs = new THREE.Mesh(new THREE.CylinderGeometry(0.0105, 0.0105, 0.055, 20), PM('#c9a24a', {metalness: 1, roughness: 0.25})); cs.position.y = 0.0;
     const bu = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0078, 0.02, 18), PM('#b3263e', {roughness: 0.35})); bu.position.y = 0.037; bu.rotation.z = 0.25; g.add(cs, bu); }
   if (k === 'phone') { const m = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.155, 0.009), PM('#1b1c22', {metalness: 0.4})); m.position.set(0, 0.06, 0.012); const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.004, 14), new THREE.MeshStandardMaterial({color: '#05060a', emissive: '#ffffff', emissiveIntensity: 0})); cam.rotation.x = Math.PI / 2; cam.position.set(0.02, 0.12, 0.018); g.userData.flash = cam.material; g.add(m, cam); }
+  if (k === 'remote') { const m = new THREE.Mesh(new RoundedBoxGeometry(0.045, 0.17, 0.018, 3, 0.008), PM('#1c1d22', {roughness: 0.5})); m.position.set(0, 0.05, 0.01); g.add(m);
+    for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.004, 10), PM(i ? '#55575e' : '#d33', {roughness: 0.6})); b.rotation.x = Math.PI / 2; b.position.set((i % 2 - 0.5) * 0.016, 0.1 - Math.floor(i / 2) * 0.02, 0.02); g.add(b); } }
   if (k === 'brush') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.08, 10), PM('#222')); m.position.y = 0.03; const tip = new THREE.Mesh(new THREE.ConeGeometry(0.004, 0.012, 8), PM('#c41a3b')); tip.position.y = 0.075; g.add(m, tip); }
   if (k === 'polish') { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, 0.035, 14), PM('#c41a3b', {transmission: 0.3})); m.position.y = 0.01; const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 10), PM('#111')); cap.position.y = 0.04; g.add(m, cap); }
   if (k === 'bomb') { const m = new THREE.Mesh(new THREE.SphereGeometry(0.032, 20, 14), new THREE.MeshStandardMaterial({color: BOMBC[BOMB.n % BOMBC.length], roughness: 0.95})); m.position.y = 0.02; g.add(m); g.userData.m = m; }
@@ -6386,10 +6493,9 @@ function actGo(name, how) {
   const S = WASH.spots, [tx, tz] = S.tub, [hx, hz] = S.shower, [vx, vz] = S.vanity, [rx, rz] = S.rail, [sx, sz] = S.stool, q = [];
   if (name === 'shower' && ACT.at === 'shower') { how ??= Object.keys(SHOWERS)[(Object.keys(SHOWERS).indexOf(G.motion) + 1) % 4]; ACT.q = [{face: SHOWERS[how]}, {play: how, fx: {rain: 1, wet: 1}}]; ACT.cur = null; return; }
   if (name === 'bath' && ACT.at === 'bath') { how ??= Object.keys(BATHS)[(Object.keys(BATHS).indexOf(G.motion) + 1) % Object.keys(BATHS).length]; ACT.q = [{move: [tx - 0.6 + BATHS[how], tz], t: 1.2, motion: how}, {play: how, fx: {wet: 1}}]; ACT.cur = null; return; }
-  // first leave wherever she is
-  if (ACT.at === 'bath') q.push({play: 'still', t: 0.6}, {move: [tx + 0.1, tz], t: 1.0, motion: 'still'}, {face: 0}, {move: [tx + 0.1, tz + 0.9], t: 1.6, motion: 'stepin', fy: 0, at: null});
-  if (ACT.at === 'shower') q.push({walk: [2.35, -1.1]}, {walk: [2.35, -0.3]});
-  if (ACT.at === 'edge') q.push({move: [tx + 0.1, tz + 0.95], t: 1.1, motion: 'idle', seat: 0, at: null});
+  // first leave wherever she is (in the suite, coming over from the bedroom through the door)
+  washLeave(q);
+  if (SUITE.on && !washSide(ROOT.x)) { bedLeave(q); q.push(...suiteWay(true)); }
   const sh = how && SHOWERS[how] !== undefined ? how : 'shower', bt = how && BATHS[how] !== undefined ? how : 'bathe';
   const P = {
     shower: [{walk: [2.35, -0.3]}, {walk: [2.35, -1.1]}, {walk: [hx, hz], at: 'shower'}, {face: SHOWERS[sh]}, {play: sh, fx: {rain: 1, wet: 1}}],
@@ -6487,10 +6593,20 @@ function stepPOV(dt) {
 function blockers() {
   if (poolOn() && POOL.blk) return {lim: [-7.3, 7.3, -8.35, 7.8], box: POOL.blk};
   if (CLUB.on && CLUB.built) return {lim: [-4.6, 4.6, -3.6, 3.7], box: [[-1.5, 1.5, -3.25, -0.15], [3.1, 5, -2.75, 2.75], [-5, -3.05, -2.0, 3.0], [-3.35, -1.85, -3.1, -2.4], [1.65, 2.85, -3.6, -2.35], [-3.05, -1.85, -1.45, -0.25], [-3.6, -2.4, 2.6, 3.8]]};
-  if (BED.on && BED.spots) return {lim: [-2.75, 2.75, -2.15, 2.4], box: [[-1.5, 0.3, -2.4, -0.2], [-2.0, -1.45, -2.4, -1.95], [0.25, 0.8, -2.4, -1.95], [2.0, 3, -0.15, 2.05], [1.15, 1.95, 0.55, 1.35], [-3, -2.38, -2.4, -1.18], [2.1, 3, -2.4, -1.6], [-3, -2.4, 2.0, 2.6]]};
+  if (BED.on && BED.spots) {
+    const o = BED.ox, w = BED.oz, b = BED_BLK.map(([a, c, d, e]) => [a + o, c + o, d + w, e + w]);
+    if (!SUITE.on || !WASH.spots) return {lim: [-2.75 + o, 2.75 + o, -2.15 + w, 2.4 + w], box: b};
+    // the suite: the bedroom, the passage with its console, and the bathroom behind its glass wall, open at the door
+    return {lim: [-2.75 + o, 2.35, -2.15 + w, 2.15], box: b.concat(washBlk(true), [[3.2 + o, 4.0 + o, -2.4 + w, -2.1 + w], [-2.68, -2.58, -2.7, 1.62], [-2.68, -2.58, 2.38, 2.6], [-2.6, 2.7, -2.7, -2.0]])};
+  }
   if (!WASH.on || !WASH.spots) return {box: [], lim: [-4, 4, -4, 4]};
-  const [tx, tz] = WASH.spots.tub;
-  return {lim: [-2.35, 2.35, -1.75, 2.15], box: [[tx - 1.18, tx + 1.18, tz - 0.52, tz + 0.52], [1.33, 2.12, -0.74, -0.7], [1.33, 1.37, -2, -0.72], [-2.6, -2.08, 0.33, 1.57], [tx + 1.31, tx + 1.41, tz - 0.05, tz + 0.05], [0.33, 0.77, -2, -1.4], [tx - 1.04, tx - 0.6, tz + 0.87, tz + 1.13], [-2.6, -2.0, 1.75, 2.4], [0.6, 1.3, 1.5, 2.05]]};
+  return {lim: [-2.35, 2.35, -1.75, 2.15], box: washBlk(false)};
+}
+const BED_BLK = [[-1.5, 0.3, -2.4, -0.2], [-2.0, -1.45, -2.4, -1.95], [0.25, 0.8, -2.4, -1.95], [2.0, 3, -0.15, 2.05], [1.15, 1.95, 0.55, 1.35], [-3, -2.38, -2.4, -1.18], [2.1, 3, -2.4, -1.6], [-3, -2.4, 2.0, 2.6], [-3, -2.68, -1.2, -0.12]];
+function washBlk(suite) {
+  const [tx, tz] = WASH.spots.tub, b = [[tx - 1.18, tx + 1.18, tz - 0.52, tz + 0.52], [1.33, 2.12, -0.74, -0.7], [1.33, 1.37, -2, -0.72], [-2.6, -2.08, 0.33, 1.57], [tx + 1.31, tx + 1.41, tz - 0.05, tz + 0.05], [0.33, 0.77, -2, -1.4], [tx - 1.04, tx - 0.6, tz + 0.87, tz + 1.13], [0.6, 1.3, 1.5, 2.05]];
+  if (!suite) b.push([-2.6, -2.0, 1.75, 2.4]); // the plant (moved out of the way of the door in the suite)
+  return b;
 }
 function keyMove(x, z, r) {
   const B = blockers();
@@ -6756,9 +6872,9 @@ function buildBed() {
   const fl = M(new THREE.PlaneGeometry(Wd, D), wood, 0, 0, zc, false); fl.rotation.x = -Math.PI / 2;
   const wallM = c => wMat({color: c, roughness: 0.92}, 'white_plaster_02', 2.5, 1.2);
   const wall = (w, x, z, ry, c) => { const m = M(new THREE.PlaneGeometry(w, H), wallM(c), x, H / 2, z, false); m.rotation.y = ry; return m; };
-  wall(Wd, 0, z0, 0, '#8d9e93'); wall(D, x1, zc, -Math.PI / 2, '#e8ddd2'); wall(Wd, 0, z1, Math.PI, '#e8ddd2');
+  wall(Wd, 0, z0, 0, '#8d9e93'); BED.wallR = wall(D, x1, zc, -Math.PI / 2, '#e8ddd2'); wall(Wd, 0, z1, Math.PI, '#e8ddd2');
   const ceil = M(new THREE.PlaneGeometry(Wd, D), wMat({color: '#f6f3ee', roughness: 1}, 'white_plaster_02', 3, 3), 0, H, zc, false); ceil.rotation.x = Math.PI / 2;
-  for (const [w, x, z, ry] of [[Wd, 0, z0 + 0.01, 0], [D, x0 + 0.01, zc, Math.PI / 2], [D, x1 - 0.01, zc, -Math.PI / 2]]) M(new THREE.BoxGeometry(w, 0.1, 0.018), white, x, 0.05, z, false).rotation.y = ry;
+  for (const [w, x, z, ry] of [[Wd, 0, z0 + 0.01, 0], [D, x0 + 0.01, zc, Math.PI / 2], [D, x1 - 0.01, zc, -Math.PI / 2]]) { const m = M(new THREE.BoxGeometry(w, 0.1, 0.018), white, x, 0.05, z, false); m.rotation.y = ry; BED.skirtR = m; }
   // the bed: a channel-tufted velvet headboard, a frame on low legs, mattress, a soft duvet, pillows and a throw
   const bx = -0.6, bw = 1.7, bl = 2.1, bz = z0 + 0.06 + bl / 2, top = 0.6;
   const hb = velvet('#d8c3b0');
@@ -6806,8 +6922,7 @@ function buildBed() {
   M(new THREE.CylinderGeometry(0.4, 0.4, 0.03, 48), new THREE.MeshPhysicalMaterial({color: '#f1efea', roughness: 0.15, clearcoat: 1}), ctx, 0.42, ctz);
   M(new THREE.TorusGeometry(0.38, 0.008, 8, 48), gold, ctx, 0.2, ctz).rotation.x = Math.PI / 2;
   for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + 0.4, l = M(new THREE.CylinderGeometry(0.008, 0.008, 0.42, 8), gold, ctx + Math.cos(a) * 0.3, 0.21, ctz + Math.sin(a) * 0.3); l.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25); }
-  M(new THREE.BoxGeometry(0.26, 0.04, 0.2), velvet('#2d3440'), ctx - 0.08, 0.455, ctz - 0.05).rotation.y = 0.3;
-  M(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 20), white, ctx + 0.14, 0.485, ctz + 0.1);
+  BED.decor = [M(new THREE.BoxGeometry(0.26, 0.04, 0.2), velvet('#2d3440'), ctx - 0.08, 0.455, ctz - 0.05), M(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 20), white, ctx + 0.14, 0.485, ctz + 0.1)]; BED.decor[0].rotation.y = 0.3;
   // the window on the left wall: frame, glass, sill, a sky outside, sheer curtains on a rod
   const wz = 1.0, wy = 1.5, ww = 1.7, wh = 1.5;
   BED.skyDay = skyTex(false); BED.skyNight = skyTex(true);
@@ -6852,7 +6967,8 @@ function buildBed() {
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.2, 8), gold); leg.position.set(0, 0.6, -0.33); leg.rotation.x = 0.55; fm.add(leg);
   let pane; if (!PERF.on) pane = new Reflector(new THREE.PlaneGeometry(mw, mh), {textureWidth: 512, textureHeight: 1280, color: 0xc4c8cc, clipBias: 0.003});
   else pane = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), new THREE.MeshPhysicalMaterial({color: '#dfe6ea', metalness: 1, roughness: 0.04}));
-  pane.position.set(0, mh / 2 + 0.02, 0.002); fm.add(pane);
+  pane.position.set(0, mh / 2 + 0.02, 0.002); fm.add(pane); BED.mirror = pane;
+  if (!PERF.on) { const fb = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), new THREE.MeshPhysicalMaterial({color: '#dfe6ea', metalness: 1, roughness: 0.06})); fb.position.set(0, mh / 2 + 0.02, 0); fm.add(fb); }
   BED.hug = RB(0.42, 0.16, 0.32, 0.07, cotton('#ffffff'), 0, 0, 0); BED.hug.visible = false;
   BED.fightP = RB(0.5, 0.12, 0.34, 0.06, cotton('#a7685a'), 0, 0, 0); BED.fightP.visible = false;
   const fg = new THREE.PlaneGeometry(0.03, 0.012); BED.feathers = new THREE.InstancedMesh(fg, new THREE.MeshStandardMaterial({color: '#fbfaf6', side: THREE.DoubleSide, roughness: 1}), 120); BED.feathers.count = 0; BED.feathers.frustumCulled = false; g.add(BED.feathers);
@@ -6862,25 +6978,170 @@ function buildBed() {
   const lid = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.21, 0.008), al); lid.position.y = 0.105; scr.add(lid);
   const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.18), new THREE.MeshStandardMaterial({color: '#0b0d12', emissive: '#9db8ff', emissiveIntensity: 0.7})); sc.position.set(0, 0.105, -0.0045); sc.rotation.y = Math.PI; scr.add(sc);
   g.add(lpg); lpg.visible = false; BED.laptop = lpg;
+  // the things she holds go with her hands, wherever the room is: kept in the scene, not in the room
+  for (const o of [BED.hug, BED.fightP, BED.feathers, BED.laptop]) scene.add(o);
+  // a big TV on the wall beside the window: a slim black panel on a wall mount, a floating walnut shelf with a
+  // soundbar under it, and a screen that plays a few channels and throws a little of their light into the room
+  { const tz = -0.68, ty = 1.42, tw = 1.0, th = 0.5625, tv = new THREE.Group(); tv.position.set(x0 + 0.045, ty, tz); tv.rotation.y = Math.PI / 2; g.add(tv);
+    const blk = new THREE.MeshPhysicalMaterial({color: '#0d0e11', roughness: 0.35, metalness: 0.4, clearcoat: 0.6});
+    const body = new THREE.Mesh(new RoundedBoxGeometry(tw + 0.024, th + 0.024, 0.035, 3, 0.008), blk); body.position.z = -0.012; body.castShadow = true; tv.add(body);
+    const mount = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.03), blk); mount.position.z = -0.04; tv.add(mount);
+    const cv = document.createElement('canvas'); cv.width = 448; cv.height = 252; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(tw, th), new THREE.MeshPhysicalMaterial({color: '#060709', roughness: 0.1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0}));
+    scr.position.z = 0.0066; tv.add(scr);
+    const led = new THREE.Mesh(new THREE.CircleGeometry(0.004, 10), new THREE.MeshBasicMaterial({color: '#ff3b30'})); led.position.set(tw / 2 - 0.03, -th / 2 - 0.005, 0.0062); tv.add(led);
+    const L = new THREE.PointLight('#9fc4ff', 0, 4.5, 1.8); L.position.set(0, 0, 0.7); tv.add(L);
+    BED.tv = {on: false, ch: 0, cv, x: cv.getContext('2d'), tex, scr, led, L, last: -1, chT: -9, k: 0};
+    M(new THREE.BoxGeometry(0.3, 0.035, 1.1), walnut, x0 + 0.15, 0.62, tz);
+    RB(0.09, 0.07, 0.8, 0.02, new THREE.MeshStandardMaterial({color: '#1b1c20', roughness: 0.9}), x0 + 0.1, 0.675, tz);
+    for (const s of [-1, 1]) M(new THREE.CylinderGeometry(0.05, 0.04, 0.16, 20), white, x0 + 0.15, 0.72, tz + s * 0.47); }
+  // the suite: past the sofa, where the right wall stood, a dressing passage runs the depth of the room to the
+  // bathroom's glass wall: its own floor, ceiling and walls, a runner, a slim console with a vase, a downlight
+  { const sg = new THREE.Group(); sg.visible = false; g.add(sg); BED.suiteG = sg; const pw = 1.2, px = x1 + pw / 2;
+    const w2 = wood.clone(); w2.map = wood.map.clone(); w2.map.repeat.set(3 * pw / Wd, 3); w2.map.needsUpdate = true;
+    const f2 = M(new THREE.PlaneGeometry(pw, D), w2, px, 0, zc, false, sg); f2.rotation.x = -Math.PI / 2;
+    const c2 = M(new THREE.PlaneGeometry(pw, D), ceil.material, px, H, zc, false, sg); c2.rotation.x = Math.PI / 2;
+    const pwall = (c, z, ry) => { const m = M(new THREE.PlaneGeometry(pw, H), wMat({color: c, roughness: 0.92}, 'white_plaster_02', 2.5 * pw / Wd, 1.2), px, H / 2, z, false, sg); m.rotation.y = ry; };
+    pwall('#8d9e93', z0, 0); pwall('#e8ddd2', z1, Math.PI);
+    M(new THREE.BoxGeometry(pw, 0.1, 0.018), white, px, 0.05, z0 + 0.01, false, sg);
+    const run = M(new THREE.PlaneGeometry(0.62, 3.4), new THREE.MeshPhysicalMaterial({roughness: 1, sheen: 1, sheenColor: '#fff4e8', map: cvTex(128, 512, (x, w, h) => {
+      x.fillStyle = '#3f5a52'; x.fillRect(0, 0, w, h); x.fillStyle = '#e9dccb'; x.fillRect(10, 10, w - 20, h - 20); x.fillStyle = '#b5654a';
+      for (let i = 0; i < 12; i++) x.fillRect(22, 28 + i * 40, w - 44, 10); })}), px, 0.006, 0.35, false, sg); run.rotation.x = -Math.PI / 2;
+    RB(0.8, 0.04, 0.28, 0.01, walnut, px, 0.82, z0 + 0.16, sg); for (const s of [-1, 1]) M(new THREE.BoxGeometry(0.03, 0.8, 0.24), gold, px + s * 0.37, 0.4, z0 + 0.16, true, sg);
+    M(wLathe([[0.001, 0], [0.06, 0], [0.08, 0.08], [0.05, 0.22], [0.035, 0.26], [0.04, 0.28], [0.001, 0.28]], 32), new THREE.MeshPhysicalMaterial({color: '#e9e4da', roughness: 0.3, clearcoat: 0.8}), px + 0.18, 0.84, z0 + 0.16, true, sg);
+    for (let i = 0; i < 5; i++) { const l = M(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshStandardMaterial({color: '#4f7a45', roughness: 0.6}), px + 0.18 + Math.cos(i * 1.3) * 0.06, 1.18 + 0.05 * (i % 2), z0 + 0.16 + Math.sin(i * 1.3) * 0.05, true, sg); l.scale.set(0.8, 1.6, 0.4); }
+    RB(0.26, 0.05, 0.2, 0.01, velvet('#7d2a3a'), px - 0.2, 0.865, z0 + 0.16, sg);
+    const dl = M(new THREE.CircleGeometry(0.07, 24), new THREE.MeshStandardMaterial({color: '#fff', emissive: '#fff3dc', emissiveIntensity: 2.2}), px, H - 0.003, 0.4, false, sg); dl.rotation.x = Math.PI / 2;
+    const pl = new THREE.PointLight('#ffe6c8', 2.4, 5.5, 1.5); pl.position.set(px, H - 0.3, 0.4); sg.add(pl); }
   // where she goes to use each thing
-  BED.spots = {wardrobe: [x0 + 1.15, z0 + 0.62], lampR: [bx + bw / 2 + 0.33, z0 + 0.85], bed: [bx, bz + 0.1], side: [bx + bw / 2 + 0.35, bz + 0.15], sofa: [sxw - 0.05, 0.95], mirror: [mx - 0.85, mz + 0.85], win: [x0 + 0.55, wz], rug: [0.45, 1.05], top, bw};
+  BED.spots = {wardrobe: [x0 + 1.15, z0 + 0.62], lampR: [bx + bw / 2 + 0.33, z0 + 0.85], bed: [bx, bz + 0.1], side: [bx + bw / 2 + 0.35, bz + 0.15], sofa: [sxw - 0.05, 0.95], mirror: [mx - 0.85, mz + 0.85], win: [x0 + 0.55, wz], rug: [0.45, 1.05], table: [1.55, 0.95], top, bw}; BED.spots0 = BED.spots; BED.ox = 0; BED.oz = 0;
   g.traverse(m => { if (m.isMesh && m.castShadow) m.receiveShadow = true; });
 }
 function setBed(on) {
   if (on && poolOn()) setPool(false);
-  if (on && WASH.on) setWash(false);
+  if (on && WASH.on && !WASH.suite) setWash(false);
   if (on && clubOn()) setClub(false);
   if (on && !BED.built) buildBed();
   if (!on && (ACT.cur || ACT.at || ACT.q.length)) { actCancel(); }
   if (!on && GUEST.scene === 'bed') removeGuest();
-  if (!on || !BED.on) { ROOT.x = 0; ROOT.z = 0.9; ACT.yaw = 0; }
-  if (!on) { ROOT.z = 0; }
+  if (!on) { ROUT.list = null; PIGGY.C = null; PIGGY.k = 0; tvSet(false, true); for (const o of [BED.hug, BED.fightP, BED.laptop]) if (o) o.visible = false; }
+  const was = BED.on;
   BED.on = on; if (BED.grp) BED.grp.visible = on; localStorage.setItem('bc_bed', on ? '1' : '0');
+  if (BED.built) suiteApply();
+  if (!on || !was) { ROOT.x = on ? BED.ox : 0; ROOT.z = on ? 0.9 + BED.oz : 0; ACT.yaw = 0; }
   document.querySelectorAll('.bedonly').forEach(e => e.hidden = !on);
   Object.assign(key.shadow.camera, on ? {left: -3.6, right: 3.6, top: 3.6, bottom: -3.6, near: 0.3, far: 16} : {left: -2, right: 2, top: 2.6, bottom: -1, near: 0.5, far: 12}); key.shadow.camera.updateProjectionMatrix();
   key.shadow.radius = on ? 4 : 1; key.shadow.normalBias = on ? 0.025 : 0.015;
   if ($('bedtog')) $('bedtog').checked = on;
-  if (on) { controls.target.set(0, 0.9, 0.2); camera.position.set(0.9, 1.6, 4.6); controls.update(); }
+  if (on) bedView();
+}
+function bedView() { fol.x = ROOT.x; fol.z = ROOT.z; fol.vx = fol.vz = 0; controls.target.set(BED.ox, 0.9, 0.2 + BED.oz); camera.position.set(0.9 + BED.ox, 1.6, 4.6 + BED.oz); controls.update(); }
+// ---- the suite: the bedroom moved over to the left of the bathroom, a dressing passage between them where the
+// bedroom's right wall stood, and the bathroom's glass wall with its sliding door. Both rooms are live at once: she
+// walks between them through the door, and everything in each works as it does on its own
+const SUITE = {want: localStorage.getItem('bc_suite') !== '0', on: false, ox: -6.8, oz: -0.2};
+const washSide = x => x > -2.6;
+function suiteApply() {
+  const on = BED.on && SUITE.want; SUITE.on = on;
+  BED.ox = on ? SUITE.ox : 0; BED.oz = on ? SUITE.oz : 0; BED.grp.position.set(BED.ox, 0, BED.oz);
+  const S0 = BED.spots0, S = {}; for (const k in S0) S[k] = Array.isArray(S0[k]) ? [S0[k][0] + BED.ox, S0[k][1] + BED.oz] : S0[k]; BED.spots = S;
+  BED.wallR.visible = BED.skirtR.visible = !on; BED.suiteG.visible = on;
+  if (on) { if (!WASH.built) buildWash(); washShow(true); } else if (WASH.suite) washShow(false);
+  for (const o of [BED.mirror, WASH.mirror, WASH.tall]) if (o) o.visible = true;
+  document.querySelectorAll('.suiteonly').forEach(e => e.hidden = !on);
+  if ($('suitetog')) $('suitetog').checked = SUITE.want;
+}
+function washShow(on) {
+  WASH.suite = on; WASH.wallL.visible = !on; WASH.suiteG.visible = on; for (const o of WASH.plant) o.visible = !on;
+  if (on) { WASH.on = true; WASH.grp.visible = true; }
+  else if (!$('washtog')?.checked) { WASH.on = false; WASH.grp.visible = false; WASH.rainOn = false; }
+  document.querySelectorAll('.washonly').forEach(e => e.hidden = !WASH.on);
+}
+function setSuite(want) {
+  SUITE.want = want; localStorage.setItem('bc_suite', want ? '1' : '0');
+  if (!BED.on) return;
+  if (ACT.cur || ACT.at || ACT.q.length) actCancel(); if (GUEST.scene === 'bed') removeGuest(); ROUT.list = null; PIGGY.C = null; PIGGY.k = 0;
+  suiteApply(); ROOT.x = BED.ox; ROOT.z = 0.9 + BED.oz; ACT.yaw = 0; bedView();
+}
+// the way between the rooms: round the back of the sofa, down the passage and through the door (or back)
+function suiteWay(toWash) {
+  const x = ROOT.x, q = [];
+  if (toWash) { if (x < -3.8) q.push({walk: [-5.0, -1.1]}, {walk: [-3.2, -1.1]}); q.push({walk: [-3.2, 2.0]}, {walk: [-1.9, 2.0]}); }
+  else { if (washSide(x)) q.push({walk: [-1.6, 1.95]}, {walk: [-3.2, 2.0]}); q.push({walk: [-3.2, -1.1]}, {walk: [-5.0, -1.1]}); }
+  return q;
+}
+// getting up from whatever she is on, in each room
+function bedLeave(q) {
+  const S = BED.spots, [sx, sz] = S.side;
+  if (ACT.at === 'onbed') q.push({play: 'still', t: 0.4}, {move: [sx, sz], t: 1.4, motion: 'still', fy: 0, at: null}, {face: Math.PI / 2});
+  if (ACT.at === 'bededge') q.push({move: [sx, sz], t: 1.0, motion: 'idle', seat: 0, at: null});
+  if (ACT.at === 'sofa') q.push({move: ACT.from || [S.sofa[0] - 0.55, S.sofa[1]], t: 1.0, motion: 'idle', seat: 0, at: null});
+  if (ACT.at === 'onsofa') q.push({play: 'still', t: 0.4}, {move: [S.sofa[0] - 0.55, S.sofa[1]], t: 1.2, motion: 'still', fy: 0, at: null});
+  if (ACT.at === 'kneel') q.push({play: 'idle', t: 1.0, at: null});
+}
+function washLeave(q) {
+  const [tx, tz] = WASH.spots.tub;
+  if (ACT.at === 'bath') q.push({play: 'still', t: 0.6}, {move: [tx + 0.1, tz], t: 1.0, motion: 'still'}, {face: 0}, {move: [tx + 0.1, tz + 0.9], t: 1.6, motion: 'stepin', fy: 0, at: null});
+  if (ACT.at === 'shower') q.push({walk: [2.35, -1.1]}, {walk: [2.35, -0.3]});
+  if (ACT.at === 'edge') q.push({move: [tx + 0.1, tz + 0.95], t: 1.1, motion: 'idle', seat: 0, at: null});
+}
+// the TV: four channels drawn as they play, its light thrown into the room in the picture's colour
+const TVCH = [['Ocean at sunset', '#ff9a62'], ['City at night', '#7b93ff'], ['Hills and birds', '#a6dd9a'], ['Music show', '#ff6fd8']], _tvc = new THREE.Color();
+function tvSet(on, quiet) { const T = BED.tv; if (!T) return; if (on && !T.on) T.chT = time; T.on = on; if (!quiet) SFX.click?.(); }
+function tvNext() { const T = BED.tv; if (!T) return; if (!T.on) return tvSet(true); T.ch = (T.ch + 1) % TVCH.length; T.chT = time; SFX.click?.(); }
+function tvDraw(T, t) {
+  const x = T.x, w = T.cv.width, h = T.cv.height;
+  if (T.ch === 0) { // the sun going down over the sea, its light on the water, a sailing boat crossing
+    let g = x.createLinearGradient(0, 0, 0, h * 0.6); g.addColorStop(0, '#2a1b4a'); g.addColorStop(0.55, '#d9557a'); g.addColorStop(1, '#ffb46b'); x.fillStyle = g; x.fillRect(0, 0, w, h * 0.6 + 1);
+    const sx = w * 0.62, sy = h * 0.5 + 10 * Math.sin(t * 0.04); g = x.createRadialGradient(sx, sy, 4, sx, sy, 90); g.addColorStop(0, 'rgba(255,240,200,1)'); g.addColorStop(0.3, 'rgba(255,214,150,0.9)'); g.addColorStop(1, 'rgba(255,170,110,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h * 0.6);
+    g = x.createLinearGradient(0, h * 0.6, 0, h); g.addColorStop(0, '#b4506a'); g.addColorStop(1, '#1b2550'); x.fillStyle = g; x.fillRect(0, h * 0.6, w, h * 0.4);
+    for (let i = 0; i < 16; i++) { const y = h * 0.61 + i * i * 0.4, a = 0.5 + 0.5 * Math.sin(t * (1.1 + i * 0.13) + i * 1.9), hw = 18 + i * 7 * a; x.fillStyle = `rgba(255,225,170,${0.6 - i * 0.03})`; x.fillRect(sx - hw, y, hw * 2, 1.5 + i * 0.12); }
+    const bx = ((t * 9) % (w + 120)) - 60, by = h * 0.6 + 4; x.fillStyle = '#1a1420'; x.beginPath(); x.moveTo(bx - 18, by); x.lineTo(bx + 18, by); x.lineTo(bx + 12, by + 6); x.lineTo(bx - 12, by + 6); x.fill();
+    x.beginPath(); x.moveTo(bx, by - 34); x.lineTo(bx, by - 1); x.lineTo(bx + 16, by - 4); x.closePath(); x.fill(); x.beginPath(); x.moveTo(bx - 2, by - 30); x.lineTo(bx - 2, by - 2); x.lineTo(bx - 14, by - 3); x.closePath(); x.fill();
+  } else if (T.ch === 1) { // a city at night: towers with lit windows, a moon, traffic streaming along the river road
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#050816'); g.addColorStop(0.75, '#1c2550'); g.addColorStop(1, '#2b2140'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#f3eedc'; x.beginPath(); x.arc(w * 0.8, h * 0.2, 16, 0, TAU); x.fill();
+    T.bld ??= Array.from({length: 22}, (_, i) => [i * 21 + (i * 37 % 9), 70 + (i * 53 % 110), 16 + (i * 29 % 12)]);
+    for (const [i, [bx, bh, bw]] of T.bld.entries()) { x.fillStyle = '#0b0f22'; x.fillRect(bx, h * 0.82 - bh, bw, bh);
+      for (let yy = h * 0.82 - bh + 6; yy < h * 0.82 - 6; yy += 8) for (let xx = bx + 3; xx < bx + bw - 3; xx += 5) { const k = Math.sin(xx * 12.9898 + yy * 78.233 + Math.floor(t * 0.3 + i) * 0.7) * 43758.5; if (k - Math.floor(k) > 0.55) { x.fillStyle = (k * 7 % 1) > 0.5 ? '#ffd98a' : '#9fd0ff'; x.fillRect(xx, yy, 2, 3); } } }
+    x.fillStyle = '#10142a'; x.fillRect(0, h * 0.82, w, h * 0.18);
+    for (let i = 0; i < 14; i++) { const q = ((t * (30 + i * 4) + i * 61) % (w + 40)) - 20, dir = i % 2; x.fillStyle = dir ? '#ffefc2' : '#ff4a4a'; x.fillRect(dir ? q : w - q, h * 0.86 + dir * 6, 4, 2); }
+  } else if (T.ch === 2) { // hills in the morning: a soft sky, drifting clouds, three ridges of green, birds going over
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#7fb6ea'); g.addColorStop(0.7, '#d6ecf7'); g.addColorStop(1, '#f6f2df'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 5; i++) { const cx = ((t * (5 + i) + i * 97) % (w + 160)) - 80, cy = 30 + i * 17; x.fillStyle = 'rgba(255,255,255,0.75)'; for (let k = 0; k < 4; k++) { x.beginPath(); x.ellipse(cx + k * 18 - 27, cy + (k % 2) * 4, 24, 10, 0, 0, TAU); x.fill(); } }
+    for (const [j, c, y0, a] of [[0, '#8cbf88', 0.55, 18], [1, '#5f9e5c', 0.68, 22], [2, '#3f7a3a', 0.82, 16]]) { x.fillStyle = c; x.beginPath(); x.moveTo(0, h);
+      for (let xx = 0; xx <= w; xx += 8) x.lineTo(xx, h * y0 - a * Math.sin(xx * (0.012 + j * 0.006) + j * 2 + t * 0.01 * (j + 1)) - a * 0.5 * Math.sin(xx * 0.031 + j)); x.lineTo(w, h); x.fill(); }
+    x.strokeStyle = '#2a2a33'; x.lineWidth = 1.5; for (let i = 0; i < 7; i++) { const bx = ((t * 22 + i * 23) % (w + 60)) - 30, by = 50 + 12 * Math.sin(i * 1.7) + 4 * Math.sin(t * 2 + i), f = 4 * Math.sin(t * 9 + i * 1.3);
+      x.beginPath(); x.moveTo(bx - 6, by - f); x.lineTo(bx, by); x.lineTo(bx + 6, by - f); x.stroke(); }
+  } else { // a music show: a stage glow, a ring pulsing to the beat, light beams, an equaliser across the bottom
+    x.fillStyle = '#12061f'; x.fillRect(0, 0, w, h); const beat = Math.pow(Math.max(0, Math.sin(t * TAU * 2)), 6), hue = (t * 30) % 360;
+    const g = x.createRadialGradient(w / 2, h * 0.45, 10, w / 2, h * 0.45, 160); g.addColorStop(0, `hsla(${hue},90%,65%,0.9)`); g.addColorStop(1, 'rgba(20,0,40,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 6; i++) { const a = t * 0.7 + i; x.strokeStyle = `hsla(${(hue + i * 60) % 360},90%,70%,0.35)`; x.lineWidth = 3; x.beginPath(); x.moveTo(w / 2, -10); x.lineTo(w / 2 + Math.sin(a) * 260, h); x.stroke(); }
+    x.strokeStyle = `hsl(${(hue + 180) % 360},90%,70%)`; x.lineWidth = 6; x.beginPath(); x.arc(w / 2, h * 0.45, 40 + 14 * beat, 0, TAU); x.stroke();
+    for (let i = 0; i < 28; i++) { const v = Math.abs(Math.sin(t * (2.1 + i * 0.37) + i)) * (0.5 + 0.5 * beat), bh = 8 + v * 70; x.fillStyle = `hsl(${(hue + i * 9) % 360},85%,60%)`; x.fillRect(12 + i * 15, h - 8 - bh, 10, bh); }
+  }
+  // the channel's name in the corner for a few seconds after switching
+  const lt = time - T.chT; if (lt < 3) { x.globalAlpha = Math.min(1, 3 - lt); x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(14, 14, 200, 30); x.fillStyle = '#fff'; x.font = '600 16px system-ui, sans-serif'; x.fillText(`${T.ch + 1}  ${TVCH[T.ch][0]}`, 24, 35); x.globalAlpha = 1; }
+}
+function stepTV(dt, night) {
+  const T = BED.tv; if (!T) return;
+  T.k += ((T.on ? 1 : 0) - T.k) * Math.min(1, dt * (T.on ? 5 : 8));
+  T.scr.material.emissiveIntensity = 1.1 * T.k; T.led.material.color.set(T.on ? '#2a2a2a' : '#ff3b30');
+  if (T.k < 0.01) { T.L.intensity = 0; return; }
+  if (time - T.last > 1 / 15) { T.last = time; tvDraw(T, time); T.tex.needsUpdate = true; }
+  const c = T.ch === 3 ? _tvc.setHSL((time * 30 % 360) / 360, 0.8, 0.6) : _tvc.set(TVCH[T.ch][1]);
+  T.L.color.copy(c); T.L.intensity = T.k * (night ? 2.4 : 0.9) * (0.85 + 0.15 * Math.sin(time * 3.1) * Math.sin(time * 1.7));
+}
+// routines that use both rooms of the suite, one thing after another, each held a while once she gets there
+const ROUTINES = {night: [['act', 'bath', 24], ['act', 'towel', 9], ['bed', 'lampsoff', 3], ['bed', 'sleep', 0]],
+  morning: [['bed', 'wake', 10], ['act', 'sink', 9], ['act', 'mirror', 8], ['bed', 'wardrobe', 0]]};
+const ROUT = {list: null, i: 0, t: null};
+function routGo(k) { ROUT.list = ROUTINES[k]; ROUT.i = -1; routNext(); }
+function routNext() { ROUT.i++; const st = ROUT.list?.[ROUT.i]; if (!st) { ROUT.list = null; return; } ROUT.t = null; const L = ROUT.list; (st[0] === 'act' ? actGo : bedGo)(st[1]); ROUT.list = L; }
+function stepRoutine() {
+  const st = ROUT.list?.[ROUT.i]; if (!st || !(st[2] > 0)) return;
+  if (ROUT.t === null && !ACT.q.length && ACT.cur?.play && ACT.cur.t === undefined) ROUT.t = time;
+  if (ROUT.t !== null && time - ROUT.t > st[2]) routNext();
 }
 function stepBed(dt) {
   if (!BED.on) return;
@@ -6900,7 +7161,7 @@ function stepBed(dt) {
       const c = ((time - (MSTART.pillowfight ?? 0)) % 1.6) / 1.6; if (BED.lastC < 0.68 && c >= 0.68) for (let i = 0; i < 14; i++) { const f = BED.fe[BED.fi++ % BED.fe.length]; f.p.copy(fp.position); f.v.set((Math.random() - 0.5) * 1.6, 0.4 + Math.random() * 1.2, (Math.random() - 0.5) * 1.6); f.life = 3 + Math.random() * 2; f.rot = Math.random() * 6; }
       BED.lastC = c; } }
   if (BED.feathers) { const F = BED.feathers; let n = 0;
-    for (const f of BED.fe) { if (f.life <= 0) continue; f.life -= dt; f.v.y -= dt * 0.6; f.v.multiplyScalar(1 - dt * 2.2); f.p.addScaledVector(f.v, dt); f.p.x += Math.sin(time * 2 + f.rot) * dt * 0.08; if (f.p.y < 0.62 && Math.abs(f.p.x + 0.6) < 0.85 && f.p.z < -0.3) f.p.y = 0.62; if (f.p.y < 0.01) f.p.y = 0.01; f.rot += dt * 2;
+    for (const f of BED.fe) { if (f.life <= 0) continue; f.life -= dt; f.v.y -= dt * 0.6; f.v.multiplyScalar(1 - dt * 2.2); f.p.addScaledVector(f.v, dt); f.p.x += Math.sin(time * 2 + f.rot) * dt * 0.08; if (f.p.y < 0.62 && Math.abs(f.p.x - BED.ox + 0.6) < 0.85 && f.p.z - BED.oz < -0.3) f.p.y = 0.62; if (f.p.y < 0.01) f.p.y = 0.01; f.rot += dt * 2;
       _fm.compose(f.p, _fq2.setFromEuler(new THREE.Euler(f.rot, f.rot * 0.7, f.rot * 1.3)), _fs.setScalar(Math.min(1, f.life))); F.setMatrixAt(n++, _fm); }
     F.count = n; F.instanceMatrix.needsUpdate = true; }
   const lp = BED.laptop; if (lp) { const on = (W.laptop ?? 0) > 0.5; lp.visible = on; if (on) { const a = TGT.thigh_L.p, b = TGT.thigh_R.p, k1 = TGT.shin_L.p, k2 = TGT.shin_R.p; lp.position.set((a.x + b.x + k1.x + k2.x) / 4, (a.y + b.y + k1.y + k2.y) / 4 + 0.08, (a.z + b.z + k1.z + k2.z) / 4); lp.rotation.set(0, ACT.yaw, 0); } }
@@ -6908,7 +7169,17 @@ function stepBed(dt) {
   const hp = BED.hug; if (hp) { const on = (W.sleepside ?? 0) > 0.5; hp.visible = on; if (on) { const L = TGT.hand_L.p, Rr = TGT.hand_R.p, C = TGT.chest.p; hp.position.set((L.x + Rr.x + C.x) / 3, (L.y + Rr.y + C.y) / 3, (L.z + Rr.z + C.z) / 3); hp.quaternion.copy(TGT.chest.q); } }
   // the curtains stir a little in a draught
   const ck = s3(BED.curtK), wz = 1.0, ww = 1.7;
-  BED.curtains.forEach((c, i) => { const s = i ? 1 : -1; c.rotation.z = 0.012 * Math.sin(time * 0.7 + i * 2); c.position.x = -3 + 0.12 + 0.01 * Math.sin(time * 0.5 + i); c.position.z = wz + s * ((ww / 2 + 0.12) * (1 - ck) + (ww / 4 + 0.02) * ck); c.scale.x = 1 + 0.2 * ck; });
+  BED.curtains.forEach((c, i) => { const s = i ? 1 : -1; c.rotation.z = 0.012 * Math.sin(time * 0.7 + i * 2); c.position.x = -3 + 0.12 + 0.01 * Math.sin(time * 0.5 + i); c.position.z = wz + s * ((ww / 2 + 0.05) * (1 - ck) + (ww / 4 + 0.02) * ck); c.scale.x = 0.72 + 0.48 * ck; });
+  stepTV(dt, night);
+  if (BED.decor) { const show = !(G.motion === 'armwrestle' && ACT.at === 'kneel'); for (const o of BED.decor) o.visible = show; }
+  if (SUITE.on && WASH.door) {
+    // the bathroom door slides open as she (or her friend) comes up to it, and closes behind
+    const near = (x, z) => Math.hypot(x + 2.6, z - 2.0) < 1.25, want = near(ROOT.x, ROOT.z) || (GUEST.C && near(GUEST.C.x, GUEST.C.z)) ? 1 : 0;
+    WASH.doorK += (want - WASH.doorK) * Math.min(1, dt * 2.5); WASH.door.position.z = 2.01 - 0.78 * s3(WASH.doorK);
+    // a live mirror draws the whole scene again: only those in the room she is in stay live, the others shine plainly
+    if (!PERF.on) { const w = fol.x > -3.2; BED.mirror.visible = !w; if (WASH.mirror) WASH.mirror.visible = w; if (WASH.tall) WASH.tall.visible = w; }
+  }
+  stepRoutine();
 }
 // she walks to the bed, the sofa, the mirror or the window and uses it
 // ---- the dance pole: while she is on it, her place and facing follow the move's pole: [angle, distance, facing]
@@ -6939,20 +7210,45 @@ function bedGo(name) {
   if (!BED.on || !SK) return;
   if (world) exitPhysics();
   const S = BED.spots, [bx, bz] = S.bed, [sx, sz] = S.side, q = [], top = S.top;
-  // first get off whatever she is on
-  if (ACT.at === 'onbed') q.push({play: 'still', t: 0.4}, {move: [sx, sz], t: 1.4, motion: 'still', fy: 0, at: null}, {face: Math.PI / 2});
-  if (ACT.at === 'bededge') q.push({move: [sx, sz], t: 1.0, motion: 'idle', seat: 0, at: null});
-  if (ACT.at === 'sofa') q.push({move: ACT.from || [S.sofa[0] - 0.55, S.sofa[1]], t: 1.0, motion: 'idle', seat: 0, at: null});
+  if (name === 'tv') { tvSet(!BED.tv.on); return; }
+  if (name === 'tvch') { tvNext(); return; }
+  if (name === 'rnight' || name === 'rmorning') { routGo(name === 'rnight' ? 'night' : 'morning'); return; }
+  // first get off whatever she is on (in the suite, coming back from the bathroom through the door)
+  bedLeave(q);
+  if (SUITE.on && washSide(ROOT.x)) { washLeave(q); q.push(...suiteWay(false)); }
   // sitting side by side with her friend on the sofa, for a pair move
   const sofaPair = mot => { const [x, z] = S.sofa, m = [x, z - 0.25]; return [...guestSteps('bed', [x, z + 0.25], -Math.PI / 2, 0.47), {walk: [x - 0.6, z - 0.25]}, {face: -Math.PI / 2}, {fn: () => { ACT.from = [x - 0.55, z - 0.25]; }},
     {move: m, t: 1.2, motion: 'sit', seat: 1, seatY: 0.47, at: 'sofa'}, {play: 'sit', t: 0.8}, {fn: () => kissSet(GUEST.C, m, [0, -1], mot, 'sofa')}, {play: mot}]; };
-  const onBed = m => [{walk: [sx, sz]}, {face: -Math.PI / 2}, {move: [bx, bz], t: 1.6, motion: 'still', fy: top, at: 'onbed'}, ...m];
+  // a move on the bed when she is lying there already: done where she lies, without getting off and back on
+  const was = ACT.at === 'onbed' && !KISS.C, onBed = m => was ? Object.assign([...m], {stay: 1}) : [{walk: [sx, sz]}, {face: -Math.PI / 2}, {move: [bx, bz], t: 1.6, motion: 'still', fy: top, at: 'onbed'}, ...m];
   const P = {
     lie: onBed([{play: 'lie'}]),
     wake: onBed([{play: 'wakeup'}]),
     phone: [{walk: [sx, sz]}, {face: -Math.PI / 2}, {move: [bx, bz], t: 1.6, motion: 'still', fy: top, at: 'onbed'}, {face: Math.PI / 2}, {play: 'phonelie'}],
     edge: [{walk: [sx + 0.25, sz]}, {face: Math.PI / 2}, {move: [sx - 0.15, sz], t: 1.2, motion: 'sit', seat: 1, seatY: top - 0.02, at: 'bededge'}, {play: 'sit'}],
     kiss: sofaPair('sitkiss'), tickle: sofaPair('tickle'), whisper: sofaPair('whisper'),
+    // the TV: on the sofa with the remote; and a film with her friend beside her
+    watchtv: [{walk: [S.sofa[0] - 0.6, S.sofa[1] - 0.25]}, {face: -Math.PI / 2}, {fn: () => { ACT.from = [S.sofa[0] - 0.55, S.sofa[1] - 0.25]; }}, {move: [S.sofa[0], S.sofa[1] - 0.25], t: 1.2, motion: 'sit', seat: 1, seatY: 0.47, at: 'sofa'},
+      {fn: () => tvSet(true)}, {play: 'tvwatch'}],
+    movienight: [...sofaPair('movienight').slice(0, -1), {fn: () => tvSet(true)}, {play: 'movienight'}],
+    // a piggyback ride: her friend behind her climbs on, two laps round the carpet, and down again
+    piggy: (() => { const [rx, rz] = S.rug, cx = rx - 0.55, cz = rz, R0 = 0.62, A = [cx - R0, cz], lap = [];
+      for (let k = 1; k <= 16; k++) { const a = k * Math.PI / 4; lap.push({walk: [cx - R0 * Math.cos(a), cz + R0 * Math.sin(a)]}); }
+      return [...guestSteps('bed', [A[0], A[1] - 0.42], 0, 0, 'idle'), {walk: [A[0] + 0.5, A[1] + 0.35]}, {walk: A}, {face: 0}, {play: 'idle', t: 0.5},
+        {fn: piggyStart}, {play: 'piggy', t: 1.6}, ...lap, {face: 0}, {play: 'idle', t: 0.4}, {fn: piggyEnd}, {play: 'piggyoff', t: 1.6}, {fn: () => { ACT.at = null; }}, {play: 'idle'}]; })(),
+    // sunscreen on her friend's back: her friend lying on her front on the bed, she kneels beside it
+    backrub: (() => { const [bx_, bz_] = S.bed, f = [bx_ + 0.55, bz_ + 0.15], m = [bx_ + 1.2, bz_ - 0.25];
+      return [...guestSteps('bed', f, Math.PI, S.top, 'backrub2'), {walk: [m[0] + 0.3, m[1]]}, {face: -Math.PI / 2}, {move: m, t: 0.6, motion: 'idle'},
+        {fn: () => { ACT.at = 'kneel'; kissSet(GUEST.C, m, null, 'backrub', 'kneel'); }}, {play: 'backrub'}]; })(),
+    // arm wrestling, kneeling either side of the coffee table (across it between its legs)
+    armwrestle: (() => { const [cx, cz] = S.table, dx = 0.375, dz = 0.927, a = Math.atan2(dx, dz), D = 0.51, R = 0.117, m = [cx - dx * D + dz * R, cz - dz * D - dx * R], f = [cx + dx * D - dz * R, cz + dz * D + dx * R];
+      return [...guestSteps('bed', f, a + Math.PI, 0, 'seiza'), {walk: [m[0] - dx * 0.45, m[1] - dz * 0.45]}, {face: a}, {move: m, t: 0.7, motion: 'idle'},
+        {fn: () => { ACT.at = 'kneel'; }}, {play: 'seiza', t: 1.4}, {fn: () => kissSet(GUEST.C, m, null, 'armwrestle', 'kneel')}, {play: 'armwrestle'}]; })(),
+    // a sleepover: both in the bed, chatting and giggling, then the lights go out and they sleep
+    sleepover: (() => { const [bx_, bz_] = S.bed, m = [bx_ + 0.4, bz_], f = [bx_ - 0.4, bz_];
+      return [...guestSteps('bed', f, Math.PI / 2, S.top, 'bedchat2'), {walk: [sx, sz]}, {face: -Math.PI / 2}, {move: m, t: 1.6, motion: 'still', fy: top, at: 'onbed'},
+        {play: 'still', t: 0.3}, {fn: () => kissSet(GUEST.C, m, null, 'bedchat', 'onbed')}, {play: 'bedchat', t: 18},
+        {fn: () => { BED.lampOn = false; tvSet(false, true); SFX.click?.(); kissSet(GUEST.C, m, null, 'sleepover', 'onbed'); }}, {play: 'sleepover'}]; })(),
     // on the edge of the bed, her friend sitting on the floor in front of her, between her knees
     hairplay: (() => { const m = [sx - 0.15, sz]; return [...guestSteps('bed', [sx + 0.38, sz], Math.PI / 2, 0, 'floorsit'), {walk: [sx + 0.05, sz - 0.7]}, {face: Math.PI / 2}, {fn: () => { ACT.from = [sx + 0.05, sz - 0.7]; }},
       {move: m, t: 1.5, motion: 'sit', seat: 1, seatY: top - 0.02, at: 'bededge'}, {play: 'sit', t: 0.6}, {fn: () => kissSet(GUEST.C, m, null, 'hairplay', 'bededge')}, {play: 'hairplay'}]; })(),
@@ -6962,7 +7258,7 @@ function bedGo(name) {
     window: [{walk: S.win}, {face: -Math.PI / 2}, {play: 'window'}],
     rug: [{walk: S.rug}, {face: 0}, {play: 'lie'}],
     rugphone: [{walk: S.rug}, {face: 0}, {play: 'phonelie'}],
-    centre: [{walk: [0.2, 1.4]}, {face: 0}, {play: 'idle', t: 0.1}],
+    centre: [{walk: [0.2 + BED.ox, 1.4 + BED.oz]}, {face: 0}, {play: 'idle', t: 0.1}],
     pillow: [{walk: [sx, sz]}, {face: -Math.PI / 2}, {move: [S.bed[0], S.bed[1] + 0.25], t: 1.4, motion: 'still', fy: top, at: 'onbed'}, {face: 0}, {play: 'pillowfight'}],
     laptop: [{walk: [sx, S.bed[1] - 0.45]}, {face: -Math.PI / 2}, {move: [S.bed[0], S.bed[1] - 0.45], t: 1.6, motion: 'still', fy: top, at: 'onbed'}, {face: 0}, {play: 'laptop'}],
     call: onBed([{play: 'phonecall'}]),
@@ -6978,18 +7274,21 @@ function bedGo(name) {
       {walk: S.mirror}, {face: 3 * Math.PI / 4}, {play: 'fitcheck'}],
     curtains: [{walk: S.win}, {face: -Math.PI / 2}, {fn: () => { BED.curtGoal = BED.curtGoal > 0.5 ? 0 : 1; BED.curtMove = time + 2.6; }}, {play: 'curtains', t: 3}, {play: 'window'}],
     lamps: [{walk: S.lampR}, {face: Math.PI}, {play: 'lampswitch', t: 0.8}, {fn: () => { BED.lampOn = !BED.lampOn; SFX.click?.(); }}, {play: 'lampswitch', t: 0.9}, {play: 'idle'}],
+    lampsoff: [{walk: S.lampR}, {face: Math.PI}, {play: 'lampswitch', t: 0.8}, {fn: () => { BED.lampOn = false; SFX.click?.(); }}, {play: 'lampswitch', t: 0.9}, {play: 'idle'}],
     lounge: [{walk: [S.sofa[0] - 0.6, S.sofa[1] + 0.3]}, {face: -Math.PI / 2}, {move: [S.sofa[0] + 0.05, S.sofa[1] + 0.25], t: 1.6, motion: 'sofalounge', fy: 0.46, at: 'onsofa'}, {play: 'sofalounge'}]};
   // she lies along the whole sofa, so her friend goes; sitting on it, she takes the other cushion
   if (name === 'lounge' && GUEST.scene === 'bed') removeGuest();
   if (name === 'sofa' && GUEST.scene === 'bed' && GUEST.C?.idle === 'guestsit') P.sofa = P.kiss.slice(2, -2).concat({play: 'sit'});
-  if (ACT.at === 'onsofa') q.unshift({play: 'still', t: 0.4}, {move: [S.sofa[0] - 0.55, S.sofa[1]], t: 1.2, motion: 'still', fy: 0, at: null});
   if (!P[name]) return;
-  ACT.q = q.concat(P[name]); ACT.cur = null;
+  ACT.q = (P[name].stay ? [] : q).concat(P[name]); ACT.cur = null;
 }
 const S2c = () => S.p.costume || 'none';
 function initBed() {
   $('bedtog')?.addEventListener('change', e => setBed(e.target.checked));
   $('bedacts')?.addEventListener('click', e => { const b = e.target.closest('[data-bed]'); if (b) bedGo(b.dataset.bed); });
+  $('suitetog')?.addEventListener('change', e => setSuite(e.target.checked));
+  // anything picked by hand ends a routine that is running
+  for (const id of ['bedacts', 'washacts']) $(id)?.addEventListener('click', e => { if (e.target.closest('[data-bed], [data-act]') && !e.target.closest('[data-bed=rnight], [data-bed=rmorning]')) ROUT.list = null; }, true);
   $('washtog')?.addEventListener('change', e => { if (e.target.checked && BED.on) setBed(false); });
   if (localStorage.getItem('bc_bed') === '1' && localStorage.getItem('bc_wash') !== '1') setBed(true);
 }
@@ -8171,9 +8470,80 @@ function splashP(lt) {
   mixInto(r, d, {chest: [0.05, 0.35, 0], neck: [0, 0.35, 0], head: [0.1, 0.6, 0.1], upperArm_R: [-2.1, 0, 0.45], forearm_R: [-2.0, 0, 0], hand_R: [0.2, 0, 0]});
   return {br: 0.6 * Math.sin(lt * 3), gnd: 1, sw: -0.52 + 0.02 * Math.sin(lt * TAU / 0.55), tilt: 0.12, off: [0, 0, 0], r, laugh: 0.4 + 0.5 * Math.max(d, e)};
 }
-const PAIR2 = {edgekiss: 'edgekiss2', sitkiss: 'sitkiss2', tickle: 'tickle2', whisper: 'whisper2', hairplay: 'hairplay2', slowdance: 'slowdance2', hugselfie: 'hugselfie2', splashwar: 'splashwar2', pushin: 'pushin2'};
+// movie night on the sofa: watching side by side; after a while her friend's head comes to rest on her shoulder and
+// hers leans on it; they laugh at the film together, then sit up again (me 1: her, on the right of her friend)
+const movieK = lt => Math.min(1, lt / 2) * kf(lt % 24, [[0, 0], [7, 0], [8.4, 1], [16, 1], [17.4, 0], [24, 0]]);
+function movieP(lt, me) {
+  const p = MOTIONS.sitpair(time + (me ? 0 : 2)), k = movieK(lt), la = kf(lt % 24, [[0, 0], [18, 0], [18.4, 1], [21, 1], [21.6, 0], [24, 0]]), bo = Math.abs(Math.sin(lt * 13));
+  mixInto(p.r, 1, {abdomen: [-0.1, 0, 0], chest: [-0.05, 0, 0]});
+  if (me) mixInto(p.r, k, {neck: [0.02, 0, -0.12], head: [0.04, 0.05, -0.22]});
+  else mixInto(p.r, k, {abdomen: [-0.05, 0, 0.12], chest: [-0.02, 0.05, 0.16], neck: [0.05, 0.1, 0.25], head: [0.08, 0.15, 0.3]});
+  mixInto(p.r, la, {abdomen: [0.08 + 0.05 * bo, 0, 0], head: [0.12, me ? -0.2 : 0.2, 0]});
+  p.laugh = 0.15 + 0.75 * la; p.br = p.br * (1 - la) + 0.3 * bo * la; if (!me) p.sw = 0.12;
+  return p;
+}
+// the piggyback rider's pose, and the carrier's arms hooked back under her knees
+const PIGR = {pelvis: [0.1, 0, 0], abdomen: [0.2, 0, 0], chest: [0.15, 0, 0], neck: [-0.15, 0, 0], head: [-0.1, 0.3, 0.12],
+  thigh_L: [-1.35, 0, 0.6], thigh_R: [-1.35, 0, -0.6], shin_L: [1.45, 0, 0], shin_R: [1.45, 0, 0], foot_L: [0.4, 0, 0], foot_R: [0.4, 0, 0],
+  upperArm_L: [-1.1, 0, -0.75], upperArm_R: [-1.1, 0, 0.75], forearm_L: [-2.1, 0, 0], forearm_R: [-2.1, 0, 0], hand_L: [0.2, 0, 0], hand_R: [0.2, 0, 0]};
+const PIGA = {upperArm_L: [0.3, 0, 0.22], upperArm_R: [0.3, 0, -0.22], forearm_L: [-0.45, 0, 0], forearm_R: [-0.45, 0, 0], hand_L: [0.2, 0, 0], hand_R: [0.2, 0, 0]};
+const PIG = {back: 0.24, up: 0.1};
+// the back rub: kneeling tall, leaning in over the bed; the pump, the shoulders, the middle of the back, the arms
+const BRUB = {pump: {pelvis: [0.1, 0, 0], abdomen: [0.1, 0, 0], chest: [0.05, 0, 0], head: [0.35, 0, 0], upperArm_L: [-0.55, 0, -0.05], forearm_L: [-1.5, 0, 0], hand_L: [0.2, 0, 0], upperArm_R: [-0.62, 0, 0.05], forearm_R: [-1.25, 0, 0]},
+  sh: {pelvis: [0.4, 0, 0], abdomen: [0.25, -0.2, 0], chest: [0.15, -0.15, 0], head: [0.1, -0.2, 0], upperArm_L: [-1.4, 0, -0.4], upperArm_R: [-1.4, 0, 0.4], forearm_L: [-0.2, 0, 0], forearm_R: [-0.2, 0, 0], hand_L: [-0.3, 0, 0], hand_R: [-0.3, 0, 0]},
+  mid: {pelvis: [0.4, 0, 0], abdomen: [0.3, 0, 0], chest: [0.2, 0, 0], head: [0.1, 0, 0], upperArm_L: [-1.35, 0, -0.4], upperArm_R: [-1.35, 0, 0.4], forearm_L: [-0.2, 0, 0], forearm_R: [-0.2, 0, 0], hand_L: [-0.3, 0, 0], hand_R: [-0.3, 0, 0]},
+  arm: {pelvis: [0.4, 0, 0], abdomen: [0.25, 0.1, 0], chest: [0.15, 0.08, 0], head: [0.1, 0.1, 0], upperArm_L: [-1.3, 0, -0.4], upperArm_R: [-1.3, 0, 0.4], forearm_L: [-0.25, 0, 0], forearm_R: [-0.25, 0, 0], hand_L: [-0.3, 0, 0], hand_R: [-0.3, 0, 0]}};
+// kneeling sitting back on her heels
+const SEIZA = {pelvis: [0.05, 0, 0], abdomen: [0.08, 0, 0], chest: [0.02, 0, 0], thigh_L: [-1.4, 0, 0.12], thigh_R: [-1.4, 0, -0.12], shin_L: [2.85, 0, 0], shin_R: [2.85, 0, 0], foot_L: [1.0, 0, 0], foot_R: [1.0, 0, 0]};
+// arm wrestling across the low table, kneeling (s 1: her; -1: her friend, the other way round): right hands
+// clasped, elbows down, a long shaking struggle, then one forces the other's hand down to the table, a cheer, a
+// laugh, and again; they win by turns. The pin swings each forearm sideways about its elbow, which stays on the
+// table; W shapes the winner's arm (upper arm x, y, z, forearm swing, elbow bend) so it meets the loser's hand
+const ARMW = {lean: [0.1, 0.25, 0.15], up: [-1.8, -0.3, 0.97], fa: -1.58, rot: 1, tw: 0, fz: 1, pin: 1.2, W: [0.06, -0.07, -0.35, 0.87, 1.24], L: [0.14, 0, -0.3], fL: -1.52};
+function armP(lt, s) {
+  const c = lt % 12, rnd = Math.floor(lt / 12), win = rnd % 2 ? -1 : 1, g = kf(c, [[0, 0], [0.8, 1], [11.2, 1], [11.8, 0]]);
+  const str = 0.22 * Math.sin(lt * 1.7) * Math.sin(lt * 0.63 + 1) + 0.05 * Math.sin(lt * 17), push = kf(c, [[0, 0], [7.6, 0], [8.6, 1], [10.6, 1], [11.4, 0], [12, 0]]);
+  const th = (str * (1 - push) + ARMW.pin * win * push) * g, iwin = win * s > 0, cheer = kf(c, [[0, 0], [8.7, 0], [9.1, 1], [10.5, 1], [11, 0], [12, 0]]) * (iwin ? 1 : 0), bo = Math.abs(Math.sin(lt * 15));
+  const A = ARMW, a = th * s * A.rot, p = Math.max(0, a) / A.pin, wn = A.W;
+  const r = {...SEIZA, pelvis: [SEIZA.pelvis[0] + A.lean[0], 0, 0], abdomen: [A.lean[1], 0.1 * a, 0], chest: [A.lean[2], 0.08 * a, 0], neck: [-0.2, 0, 0], head: [-0.15, 0, 0],
+    upperArm_R: [A.up[0] + wn[0] * p, A.up[1] + A.tw * a + wn[1] * p, A.up[2] + wn[2] * p], forearm_R: [A.fa + wn[4] * p, 0, A.fz * a * (a > 0 ? wn[3] : 1)], hand_R: [0.1, 0, 0],
+    upperArm_L: [A.L[0] - 1.6 * cheer, 0, A.L[2] + 0.2 * cheer], forearm_L: [A.fL + 0.6 * cheer, 0, 0], hand_L: [0.1, 0, 0]};
+  const la = (push > 0.5 ? 0.9 : 0.25 + 0.2 * Math.abs(str) * 4) * g;
+  return {br: 0.3 * bo * push, flr: 1, gnd: 1, off: [0, 0, 0], laugh: Math.min(1, la), grip: [cheer, 1], r};
+}
+// chatting lying side by side in bed before sleeping: on their backs, heads turned to each other, a hand waving as
+// she talks, giggling now and then (s 1: her, her friend on her right; -1: her friend)
+function chatP(lt, s) {
+  const p = MOTIONS.lie(time + (s > 0 ? 0 : 3)), g = kf(lt % 11, [[0, 0], [6.5, 0], [7, 1], [9, 1], [9.6, 0], [11, 0]]), tk = Math.max(0, Math.sin(lt * 0.9)), bo = Math.abs(Math.sin(lt * 14));
+  Object.assign(p.r, {neck: [0.12, -0.2, 0], head: [0.18, -0.85, 0], thigh_L: [-0.75, 0, 0.06], shin_L: [1.4, 0, 0], foot_L: [-0.2, 0, 0], thigh_R: [-0.2, 0, -0.04], shin_R: [0.35, 0, 0],
+    upperArm_L: [-0.5 - 0.7 * tk, 0, 0.35], forearm_L: [-1.4 + 0.3 * Math.sin(lt * 3), 0, 0], hand_L: [0.2, 0, 0]});
+  p.r.abdomen = [0.04 * bo * g, 0, 0]; p.laugh = 0.2 + 0.7 * g; p.br = p.br * (1 - g) + 0.5 * bo * g;
+  return s > 0 ? p : mirrorP(p);
+}
+// the piggyback, managed from her friend's side: up onto her back, carried round, let down (or let down at once if
+// anything else is started meanwhile)
+const PIGGY = {C: null, ph: null, t0: 0, k: 0, x0: 0, z0: 0, x1: undefined, z1: undefined};
+const _pg = new THREE.Vector3();
+function piggyStart() { const C = GUEST.C; if (!C) return; Object.assign(PIGGY, {C, ph: 'up', t0: time, k: 0, x0: C.x, z0: C.z, x1: undefined}); guestSet(C, 'piggy2'); ACT.at = 'piggy'; }
+function piggyEnd() { const C = PIGGY.C; if (!C || PIGGY.ph === 'down') return; PIGGY.ph = 'down'; PIGGY.t0 = time; PIGGY.x1 = undefined; guestSet(C, 'piggyoff2'); }
+function piggyPlace(C, P) {
+  if (!SK || !bonesObj.pelvis) return;
+  if (PIGGY.ph !== 'down' && ACT.at !== 'piggy') piggyEnd();
+  const lt = time - PIGGY.t0, u = SK.pelvis.u, cl = v => Math.min(1, Math.max(0, v));
+  const e = PIGGY.ph === 'up' ? s3(cl((lt - 0.3) / 0.6)) : PIGGY.ph === 'down' ? 1 - s3(cl((lt - 0.15) / 0.8)) : 1;
+  if (PIGGY.ph === 'up' && lt > 0.9) PIGGY.ph = 'ride';
+  PIGGY.k = e;
+  const mp = bonesObj.pelvis.getWorldPosition(_pg), fx = Math.sin(ACT.yaw), fz = Math.cos(ACT.yaw);
+  const tx = mp.x - fx * PIG.back * u, tz = mp.z - fz * PIG.back * u, ty = mp.y + PIG.up * u;
+  if (PIGGY.ph === 'down' && PIGGY.x1 === undefined) { PIGGY.x1 = tx - fx * 0.3 * u; PIGGY.z1 = tz - fz * 0.3 * u; }
+  const gx = PIGGY.ph === 'down' ? PIGGY.x1 : PIGGY.x0, gz = PIGGY.ph === 'down' ? PIGGY.z1 : PIGGY.z0;
+  C.x = gx + (tx - gx) * e; C.z = gz + (tz - gz) * e; if (e > 0.02) C.yaw = ACT.yaw;
+  C.b = e * (ty - P.pelvis.y * C.s);
+  if (PIGGY.ph === 'down' && lt > 1.1) { PIGGY.C = null; PIGGY.k = 0; C.b = 0; C.idle = 'idle'; guestSet(C, 'idle'); }
+}
+const PAIR2 = {movienight: 'movienight2', backrub: 'backrub2', armwrestle: 'armwrestle2', bedchat: 'bedchat2', sleepover: 'sleepover2', edgekiss: 'edgekiss2', sitkiss: 'sitkiss2', tickle: 'tickle2', whisper: 'whisper2', hairplay: 'hairplay2', slowdance: 'slowdance2', hugselfie: 'hugselfie2', splashwar: 'splashwar2', pushin: 'pushin2'};
 // moves where she eases along the seat toward her friend until their heads just meet, and how close
-const PAIRGAP = {edgekiss: lt => 0.155 + 0.2 * (1 - kissK(lt)), sitkiss: lt => 0.155 + 0.2 * (1 - kissK(lt)), whisper: lt => 0.17 + 0.3 * (1 - whisperK(lt))};
+const PAIRGAP = {movienight: lt => 0.17 + 0.3 * (1 - movieK(lt)), edgekiss: lt => 0.155 + 0.2 * (1 - kissK(lt)), sitkiss: lt => 0.155 + 0.2 * (1 - kissK(lt)), whisper: lt => 0.17 + 0.3 * (1 - whisperK(lt))};
 // the friend's side: her half of the move while it plays, back to what she was doing once it stops
 function pairStep(C, idleM) {
   if (KISS.C !== C) return;
@@ -8253,13 +8623,17 @@ function stepGuest(dt) {
   } else pairStep(C, C.idle);
   const p = crewSample(C.m, C.t0); if (!p) return;
   const bl = C.prev ? s3(Math.min(1, (time - C.t0) / 0.8)) : 1, q = bl < 1 ? crewSample(C.prev.m, C.prev.t0) : null; if (bl >= 1) C.prev = null;
-  crewFK(C, p, q, bl);
+  // a lying move turns her about the hips first and then round on the spot (the group's yaw), as it does for her: turned
+  // first, the lie would roll her onto her side
+  const tl = p.tilt || p.roll || (q && (q.tilt || q.roll)), py = p.yaw, qy = q?.yaw;
+  if (tl) { p.yaw = 0; if (q) q.yaw = 0; } crewFK(C, p, q, bl); if (tl) { p.yaw = py; if (q) q.yaw = qy; }
   // sitting (hips held on the seat) or standing / on the floor (lowest point resting on it); the height eased so
   // that getting up or sitting down never jumps
   const P = C.P, u = C.u;
   if (p.sw !== undefined) { const sw = q && q.sw !== undefined ? q.sw + (p.sw - q.sw) * bl : p.sw, d = sw * u - P.pelvis.y; for (const n of A.BONES) P[n].y += d; }
   else { let low = Infinity; for (const n of A.MAIN_BONES) low = Math.min(low, P[n].y - (n.startsWith('foot') ? 0.065 : n === 'head' ? 0.1 : 0.05) * u); for (const n of A.BONES) P[n].y -= low; }
-  const T = C.b + P.pelvis.y * C.s; C.pw = C.pw == null ? T : C.pw + (T - C.pw) * Math.min(1, dt * 6); const sh = (C.pw - T) / C.s; for (const n of A.BONES) P[n].y += sh;
+  if (PIGGY.C === C) piggyPlace(C, P);
+  const T = C.b + P.pelvis.y * C.s; C.pw = C.pw == null || PIGGY.C === C ? T : C.pw + (T - C.pw) * Math.min(1, dt * 6); const sh = (C.pw - T) / C.s; for (const n of A.BONES) P[n].y += sh;
   const yw = (q ? (q.yaw || 0) + ((p.yaw || 0) - (q.yaw || 0)) * bl : p.yaw || 0);
   C.g.position.set(C.x, C.b, C.z); C.g.rotation.set(0, C.yaw + yw, 0);
   for (const n of A.BONES) { const bn = C.bones[n]; bn.position.copy(P[n]); bn.quaternion.copy(C.D[n]).multiply(C.RQ[n]); }
