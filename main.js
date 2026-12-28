@@ -7338,20 +7338,22 @@ function removeCrew() {
   CREW.list = [];
 }
 // build the dancers: the main figure briefly takes on each random look, then is put back as she was
-async function crewLooks(n, bodies, dress, msg) {
+async function crewLooks(n, bodies, dress, msg, look) {
   CREW.busy = true; syncCrew();
   const keep = JSON.stringify(S), ld = $('loading'), txt = ld.textContent, mot = G.motion, out = [];
   ld.textContent = msg; ld.hidden = false; rig.visible = false; if (typeof hairRoot !== 'undefined' && hairRoot) hairRoot.visible = false;
   try {
     const faces = [...CREW_FACE].sort(() => Math.random() - 0.5);
     for (let i = 0; i < n; i++) {
-      const s = JSON.parse(keep); S = s; randomizeS(); crewLook(bodies[i % bodies.length], faces[i % faces.length]); dress();
-      const hs = choose(CREW_HAIR); S.att = S.att.filter(a => !A.LIB[a.type]?.scalp); S.att.push({id: S.nid++, type: hs, bone: 'head', p: [0, 0.2, 0], n: [0, 1, 0], size: 1, spin: 0, d: 0});
+      const s = JSON.parse(keep); S = s;
+      if (look) { look(i); dress(); }
+      else { randomizeS(); crewLook(bodies[i % bodies.length], faces[i % faces.length]); dress();
+        const hs = choose(CREW_HAIR); S.att = S.att.filter(a => !A.LIB[a.type]?.scalp); S.att.push({id: S.nid++, type: hs, bone: 'head', p: [0, 0.2, 0], n: [0, 1, 0], size: 1, spin: 0, d: 0}); }
       eyeMat.map.dispose(); eyeMat.map = eyeTexture(S.p.eyes); eyeMat.needsUpdate = true;
       G.motion = 'still'; paint(); requestLive(); requestBuild();
       // let her hair fall and settle for a moment, however fast or slow the device draws
       { const t0 = time; let k = 0; while ((time - t0 < 0.9 || k < 14) && k < 90) { await nFrames(1); k++; } }
-      const C = crewSnapshot(); C.body = bodies[i % bodies.length]; C.s = 0.97 + Math.random() * 0.06; C.g.scale.setScalar(C.s); C.ht = performance.now(); out.push(C);
+      const C = crewSnapshot(); if (look && C.U.uPaint) C.U.uPaint.value = U.uPaint.value; C.body = look ? 'copy' : bodies[i % bodies.length]; C.s = look ? 1 : 0.97 + Math.random() * 0.06; C.g.scale.setScalar(C.s); C.ht = performance.now(); out.push(C);
     }
   } catch (e) { console.error(e); showHint?.('Could not bring them in.', 2500); for (const C of out) { for (const m of C.mats) m.dispose(); for (const g of C.geos) g.dispose(); } out.length = 0; }
   S = JSON.parse(keep); eyeMat.map.dispose(); eyeMat.map = eyeTexture(S.p.eyes); eyeMat.needsUpdate = true;
@@ -7927,13 +7929,26 @@ function poolRoles() {
     {k: 'swim', lane: 0.6, m: 'swimfree', v: 1.0}];
   return PERF.on ? A.slice(0, 2) : A;
 }
+// copies of her: the same body, height, hair style, make-up and drawing on the skin (the Draw layer is one texture,
+// shared); only the skin tone, the hair colour and the shape of the face are different for each
+function dupLooks(n) {
+  const sk = [...SWATCH.skin].filter(c => c !== S.p.skin).sort(() => Math.random() - 0.5), hc = [...SWATCH.hair].filter(c => c !== S.p.hair).sort(() => Math.random() - 0.5);
+  const fc = [...CREW_FACE, 'Soft', 'Sharp', 'Elfin', 'Doll-like', 'Fresh-faced', 'Full lips'].filter(f => FACE_PRESETS[f]).sort(() => Math.random() - 0.5);
+  return i => {
+    S.p.skin = sk[i % sk.length]; S.p.hair = hc[i % hc.length];
+    for (const k of FACE_KEYS()) S.p[k] = MHB.MH_P[k];
+    S.p.face = 'none'; S.p.faceAmt = MHB.MH_P.faceAmt; Object.assign(S.p, FACE_PRESETS[fc[i % fc.length]]);
+    for (const k of FACE_KEYS()) if (typeof S.p[k] === 'number') S.p[k] = clampF(S.p[k] + gauss() * 0.05);
+    S.p.faceAge = Math.max(-0.2, S.p.faceAge ?? 0);
+  };
+}
 async function buildPoolCrew() {
   if (CREW.busy || PCREW.busy || !bodyMesh || !POOL.built) return;
   PCREW.busy = true; PCREW.tried = true;
   for (const C of PCREW.list) { C.g.parent?.remove(C.g); for (const m of C.mats) m.dispose(); for (const g of C.geos) g.dispose(); } PCREW.list = [];
   // base layer off for everyone at the pool, except the friend on the edge who sits and kisses her (she keeps a swimsuit on)
   const roles = poolRoles(); let ri = 0;
-  const looks = await crewLooks(roles.length, [...PCREW_BODY].sort(() => Math.random() - 0.5), () => { S.p.base = roles[ri++]?.k === 'edge' ? choose(['bikini', 'swim', 'sport']) : 'none'; S.p.top = 'none'; S.p.bottom = 'none'; }, 'The others are coming to the pool…');
+  const looks = await crewLooks(roles.length, [...PCREW_BODY], () => { S.p.base = roles[ri++]?.k === 'edge' ? choose(['bikini', 'swim', 'sport']) : 'none'; S.p.top = 'none'; S.p.bottom = 'none'; }, 'Her look-alikes are coming to the pool…', dupLooks(roles.length));
   looks.forEach((C, i) => {
     const R = roles[i]; C.role = R; C.m = R.m; C.t0 = time - Math.random() * 20; C.prev = null;
     if (R.k === 'swim') { C.x = R.lane; C.z = POOL.Z0 + 1 + Math.random() * (POOL.Z1 - POOL.Z0 - 2); C.dir = Math.random() < 0.5 ? 1 : -1; C.yaw = C.dir > 0 ? 0 : Math.PI; C.v = R.v * (0.92 + Math.random() * 0.16); C.turn = 0; if (C.U?.uWet) C.U.uWet.value = 1; }
