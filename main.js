@@ -1504,6 +1504,57 @@ function kf(x, K) {
   }
   return K[n][1];
 }
+// ---- yoga. Each pose is a set of joint angles (YOGA), held with slow, deep breaths: the ribs widen and the spine
+// lengthens on the in-breath. Every yoga move rests on the floor by its lowest point, so the flow can pass from
+// standing down to the mat and back up without a jump. A flow eases from one pose to the next.
+const YOGA = {
+  prayer: {r: {upperArm_L: [-0.55, 0, 0.1], upperArm_R: [-0.55, 0, -0.1], forearm_L: [-1.6, -1.45, 0], forearm_R: [-1.6, 1.45, 0], hand_L: [0, 0, 1.3], hand_R: [0, 0, -1.3]}},
+  armsup: {r: {chest: [-0.06, 0, 0], neck: [-0.08, 0, 0], head: [-0.15, 0, 0], upperArm_L: [-2.95, 0, 0.08], upperArm_R: [-2.95, 0, -0.08], forearm_L: [-0.05, 0, 0], forearm_R: [-0.05, 0, 0]}},
+  fold: {r: {pelvis: [1.55, 0, 0], abdomen: [0.3, 0, 0], chest: [0.25, 0, 0], neck: [0.1, 0, 0], head: [0.1, 0, 0], thigh_L: [-1.55, 0, 0.03], thigh_R: [-1.55, 0, -0.03],
+    upperArm_L: [-2.1, 0, 0.12], upperArm_R: [-2.1, 0, -0.12], forearm_L: [-0.1, 0, 0], forearm_R: [-0.1, 0, 0]}},
+  // hands under the shoulders, the body one straight line down to the toes
+  plank: {r: {pelvis: [1.3, 0, 0], neck: [-0.15, 0, 0], head: [-0.15, 0, 0], upperArm_L: [-1.3, 0, 0.1], upperArm_R: [-1.3, 0, -0.1], hand_L: [-1.3, 0, 0], hand_R: [-1.3, 0, 0], foot_L: [-0.3, 0, 0], foot_R: [-0.3, 0, 0]}},
+  cobra: {r: {pelvis: [1.57, 0, 0], abdomen: [-0.45, 0, 0], chest: [-0.5, 0, 0], neck: [-0.2, 0, 0], head: [-0.2, 0, 0], upperArm_L: [0.1, 0, 0.25], upperArm_R: [0.1, 0, -0.25],
+    forearm_L: [-1.3, 0, 0], forearm_R: [-1.3, 0, 0], hand_L: [-1.0, 0, 0], hand_R: [-1.0, 0, 0], foot_L: [1.3, 0, 0], foot_R: [1.3, 0, 0]}},
+  // hips high, heels reaching for the floor, arms in one line with the back
+  dog: {r: {pelvis: [2.45, 0, 0], abdomen: [0.05, 0, 0], head: [0.1, 0, 0], thigh_L: [-1.75, 0, 0.04], thigh_R: [-1.75, 0, -0.04], foot_L: [-0.7, 0, 0], foot_R: [-0.7, 0, 0],
+    upperArm_L: [-2.95, 0, 0.12], upperArm_R: [-2.95, 0, -0.12], hand_L: [-0.8, 0, 0], hand_R: [-0.8, 0, 0]}},
+  chair: {r: {pelvis: [0.45, 0, 0], abdomen: [0.05, 0, 0], head: [-0.15, 0, 0], thigh_L: [-1.4, 0, 0.03], thigh_R: [-1.4, 0, -0.03], shin_L: [1.25, 0, 0], shin_R: [1.25, 0, 0], foot_L: [-0.3, 0, 0], foot_R: [-0.3, 0, 0],
+    upperArm_L: [-2.6, 0, 0.1], upperArm_R: [-2.6, 0, -0.1]}},
+  // the right foot pressed to the inside of the left thigh, knee out to the side, palms together overhead
+  tree: {r: {thigh_R: [-0.9, -1.6, 0], shin_R: [2.4, 0, 0], foot_R: [0.6, 0, 0], thigh_L: [0, 0, -0.04], head: [-0.05, 0, 0],
+    upperArm_L: [-2.95, 0, -0.3], upperArm_R: [-2.95, 0, 0.3], forearm_L: [-0.15, 0, -0.4], forearm_R: [-0.15, 0, 0.4]}},
+  warrior1: {r: {pelvis: [0.05, 0, 0], chest: [-0.12, 0, 0], head: [-0.2, 0, 0], thigh_L: [-1.15, 0, 0.05], shin_L: [1.0, 0, 0], foot_L: [-0.1, 0, 0], thigh_R: [0.75, 0, -0.05], shin_R: [0.05, 0, 0], foot_R: [-0.6, 0, 0],
+    upperArm_L: [-2.95, 0, 0.1], upperArm_R: [-2.95, 0, -0.1]}},
+  // legs wide, the left knee bent out over the left foot, arms stretched out level, looking past the left hand
+  warrior2: {r: {thigh_L: [-1.2, 1.45, 0], shin_L: [1.0, 0, 0], foot_L: [0, 0, 0], thigh_R: [0, 0, -0.8], foot_R: [0, 0, 0.8], head: [0, 0.9, 0],
+    upperArm_L: [0, 0, 1.15], upperArm_R: [0, 0, -1.15], forearm_L: [-0.05, 0, 0], forearm_R: [-0.05, 0, 0]}},
+  child: {r: {pelvis: [1.35, 0, 0], abdomen: [0.25, 0, 0], chest: [0.2, 0, 0], neck: [0.1, 0, 0], thigh_L: [-2.75, 0, 0.18], thigh_R: [-2.75, 0, -0.18], shin_L: [2.85, 0, 0], shin_R: [2.85, 0, 0], foot_L: [1.0, 0, 0], foot_R: [1.0, 0, 0],
+    upperArm_L: [-2.9, 0, 0.1], upperArm_R: [-2.9, 0, -0.1]}},
+  table: {r: {pelvis: [1.57, 0, 0], thigh_L: [-1.57, 0, 0.04], thigh_R: [-1.57, 0, -0.04], shin_L: [1.57, 0, 0], shin_R: [1.57, 0, 0], foot_L: [1.4, 0, 0], foot_R: [1.4, 0, 0],
+    upperArm_L: [-1.57, 0, 0.08], upperArm_R: [-1.57, 0, -0.08], head: [-0.2, 0, 0]}},
+  // cross-legged: each thigh flexed, turned out about its own length and spread (as one rotation), so the knees
+  // drop out to the sides and the shins cross in front; the wrists rest out over the knees
+  lotus: {r: {pelvis: [-0.05, 0, 0], abdomen: [0.12, 0, 0], thigh_L: [-0.27, 2.247, -1.551], thigh_R: [-0.27, -2.247, 1.551], shin_L: [2.6, 0, 0], shin_R: [2.6, 0, 0], foot_L: [0.4, 0, 0], foot_R: [0.4, 0, 0],
+    upperArm_L: [-0.45, 0, 0.32], upperArm_R: [-0.45, 0, -0.32], forearm_L: [-0.1, 0, 0], forearm_R: [-0.1, 0, 0], hand_L: [0.4, 0, 0], hand_R: [0.4, 0, 0], head: [0.05, 0, 0]}},
+};
+// a yoga pose with its breath: the chest rises and the spine lengthens a little on each slow in-breath
+function yogaP(name, t, mirror) {
+  const br = Math.sin(t * TAU / 6.5), P = YOGA[name], r = {};
+  for (const n in P.r) r[n] = P.r[n].slice();
+  const c = r.chest ??= [0, 0, 0]; c[0] -= 0.025 * br; const h = r.head ??= [0, 0, 0]; h[0] += 0.015 * br;
+  const p = {br: 1.4 * br, gnd: 1, flr: 1, off: [0, 0, 0], r};
+  return mirror ? mirrorP(p) : p;
+}
+// a sequence: each step [pose, seconds held]; the poses blend into each other over the last part of each step
+function yogaSeq(seq, lt, ease = 1.2) {
+  let T = 0; for (const [, d] of seq) T += d;
+  let x = ((lt % T) + T) % T, i = 0; while (x >= seq[i][1]) { x -= seq[i][1]; i++; }
+  const [a, d] = seq[i], b = seq[(i + 1) % seq.length][0], k = s3((x - (d - ease)) / ease);
+  const A = YOGA[a].r, B = YOGA[b].r, r = {}, Z = [0, 0, 0];
+  for (const n of new Set([...Object.keys(A), ...Object.keys(B)])) { const u = A[n] ?? Z, v = B[n] ?? Z; r[n] = [u[0] + (v[0] - u[0]) * k, u[1] + (v[1] - u[1]) * k, u[2] + (v[2] - u[2]) * k]; }
+  return r;
+}
 const MOTIONS = {
   still: () => null,
   idle(t) {
@@ -2987,6 +3038,32 @@ const MOTIONS = {
       upperArm_L: [-0.6 * arms + 0.3 * crouch, 0, 0.15 + 2.3 * arms], upperArm_R: [-0.6 * arms + 0.3 * crouch, 0, -0.15 - 2.3 * arms],
       forearm_L: [-0.2, 0, 0], forearm_R: [-0.2, 0, 0], hand_L: [0, 0, 0.2 * arms], hand_R: [0, 0, -0.2 * arms]}};
   },
+  // ---- yoga poses (YOGA), each held with slow breathing
+  ymountain(t) {
+    // mountain pose: standing tall, palms together at her heart, then the arms sweep up overhead and back down
+    const lt = t - (MSTART.ymountain ?? 0), p = yogaP('prayer', t); p.r = yogaSeq([['prayer', 5], ['armsup', 5]], lt, 1.6); p.r.chest[0] -= 0.025 * Math.sin(t * TAU / 6.5); return p;
+  },
+  ytree(t) { return yogaP('tree', t); },
+  ywarrior1(t) { return yogaP('warrior1', t); },
+  ywarrior2(t) { return yogaP('warrior2', t); },
+  ychair(t) { return yogaP('chair', t); },
+  yfold(t) { return yogaP('fold', t); },
+  ydog(t) { return yogaP('dog', t); },
+  yplank(t) { return yogaP('plank', t); },
+  ycobra(t) { return yogaP('cobra', t); },
+  ychild(t) { return yogaP('child', t); },
+  ylotus(t) { const p = yogaP('lotus', t); p.r.head[1] = 0; return p; },
+  ycatcow(t) {
+    // cat and cow on hands and knees: breathing in, the belly drops and the head lifts; breathing out, the back
+    // rounds up and the head drops
+    const lt = t - (MSTART.ycatcow ?? 0), w = Math.sin(lt * TAU / 6), p = yogaP('table', t);
+    p.r.abdomen = [0.28 * w, 0, 0]; p.r.chest = [0.3 * w, 0, 0]; p.r.neck = [0.25 * w, 0, 0]; p.r.head = [-0.2 + 0.35 * w, 0, 0]; p.r.pelvis[0] -= 0.12 * w; p.br = 1.4 * w; return p;
+  },
+  yflow(t) {
+    // a sun salutation: prayer, arms up, fold, plank, cobra, downward dog, fold, arms up, back to prayer
+    const lt = t - (MSTART.yflow ?? 0), p = yogaP('prayer', t);
+    p.r = yogaSeq([['prayer', 4], ['armsup', 4], ['fold', 4.5], ['plank', 4], ['cobra', 4.5], ['dog', 5], ['fold', 4], ['armsup', 4]], lt, 1.8); return p;
+  },
 };
 // ---- dances and more fitness moves. flat() keeps a foot level on the floor: its pitch cancels the pelvis, thigh and knee above it.
 const s3 = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
@@ -3481,7 +3558,7 @@ const DYN = { // shapes that change over time (t), from a hand's height (lift, 0
   snap: t => { const k = Math.exp(-((t * 1.8) % 1) * 9); return [[0.45 + 0.25 * k, 0.3, 0.3, 0.12 - 0.1 * k], [0.4 + 0.5 * k, 0.5, 0.3, 0.05], [0.55 - 0.45 * k, 0.5 - 0.4 * k, 0.3, 0], [1.2, 1.3, 0.8, 0], [1.25, 1.35, 0.8, 0]]; }};
 HS.grip = [[0.5, 0.4, 0.5, 0.12], [1.15, 1.25, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.15, 1.25, 0.8, 0]];
 const mixHS = (a, b, k) => a.map((r, f) => r.map((v, i) => v + (b[f][i] - v) * k));
-const HANDS = {tvwatch: ['relaxed', 'fist'], movienight: ['relaxed', 'fist'], piggy: 'relaxed', piggyoff: 'relaxed', backrub: 'flat', seiza: 'relaxed', armwrestle: ['flat', 'fist'], bedchat: 'relaxed', sleepover: 'relaxed', edgekiss: ['relaxed', 'flat'], sitkiss: ['relaxed', 'flat'], tickle: 'open', whisper: 'relaxed', hairplay: 'relaxed', slowdance: 'relaxed', hugselfie: 'relaxed', splashwar: 'flat', pushin: 'open', swimfree: 'flat', swimbreast: 'flat', swimback: 'flat', tread: 'flat', floatback: 'relaxed', splashplay: 'flat', wallhang: 'relaxed', pooledge: 'flat', ladderout: 'fist', dive: 'flat', boarddive: 'flat', cannonball: 'relaxed', pencil: 'flat', racewin: ['flat', 'fist'], sunback: 'relaxed', sunfront: 'relaxed', mirrorball: 'graceful', fanself: ['relaxed', 'flat'], boothsip: ['relaxed'], stagehype: 'fist', shuffle: 'fist', ravejump: 'fist', shimmy: 'relaxed', slowwine: 'graceful', salsa: 'graceful', droplow: 'relaxed', vogue: 'flat', barlean: ['relaxed', 'fist'], stoolsip: ['relaxed', 'fist'], toast: ['relaxed', 'fist'], djdeck: ['relaxed', 'relaxed'], ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
+const HANDS = {ymountain: 'flat', ytree: 'flat', ywarrior1: 'flat', ywarrior2: 'flat', ychair: 'flat', yfold: 'flat', ydog: 'flat', yplank: 'flat', ycobra: 'flat', ychild: 'flat', ylotus: 'graceful', ycatcow: 'flat', yflow: 'flat', tvwatch: ['relaxed', 'fist'], movienight: ['relaxed', 'fist'], piggy: 'relaxed', piggyoff: 'relaxed', backrub: 'flat', seiza: 'relaxed', armwrestle: ['flat', 'fist'], bedchat: 'relaxed', sleepover: 'relaxed', edgekiss: ['relaxed', 'flat'], sitkiss: ['relaxed', 'flat'], tickle: 'open', whisper: 'relaxed', hairplay: 'relaxed', slowdance: 'relaxed', hugselfie: 'relaxed', splashwar: 'flat', pushin: 'open', swimfree: 'flat', swimbreast: 'flat', swimback: 'flat', tread: 'flat', floatback: 'relaxed', splashplay: 'flat', wallhang: 'relaxed', pooledge: 'flat', ladderout: 'fist', dive: 'flat', boarddive: 'flat', cannonball: 'relaxed', pencil: 'flat', racewin: ['flat', 'fist'], sunback: 'relaxed', sunfront: 'relaxed', mirrorball: 'graceful', fanself: ['relaxed', 'flat'], boothsip: ['relaxed'], stagehype: 'fist', shuffle: 'fist', ravejump: 'fist', shimmy: 'relaxed', slowwine: 'graceful', salsa: 'graceful', droplow: 'relaxed', vogue: 'flat', barlean: ['relaxed', 'fist'], stoolsip: ['relaxed', 'fist'], toast: ['relaxed', 'fist'], djdeck: ['relaxed', 'relaxed'], ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
   vogue: 'flat', robot: 'flat', tutting: 'flat', flamenco: 'floreo', belly: 'graceful', hula: 'graceful', bollywood: 'graceful', waltz: 'graceful', tango: 'graceful', ballet: 'graceful',
   contemporary: 'dance', jazz: 'jazzy', charleston: 'jazzy', cancan: 'jazzy', hiphop: 'loose', toprock: 'loose', disco: ['relaxed', 'point'], sultry: 'graceful', bodyroll: 'graceful',
   pose: 'graceful', snap: 'snap', bhangra: 'open', tease: 'graceful', lookback: 'graceful', blowkiss: ['relaxed', 'kiss'], shy: 'relaxed', hippop: 'graceful', hairflip: 'graceful', hairtwirl: ['graceful', 'relaxed'], beckon: ['graceful', 'beckon'], shoulders: 'relaxed',
