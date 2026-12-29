@@ -346,13 +346,6 @@ export const LIB = {
   nose_hooked: {name: 'Aquiline nose', cat: 'Face', kind: 'flesh', d: -0.004, k: 0.008, build: () => nose(2), desc: 'Bridge with a bump'},
   lips: {name: 'Lips', cat: 'Face', kind: 'flesh', d: -0.005, k: 0.006, tint: [0.93, 0.7, 0.68], build: lips, desc: 'Upper and lower lip'},
   brow: {name: 'Eyebrow', cat: 'Face', kind: 'strand', d: 0, desc: 'Fine arched strands'},
-  hair_long: {name: 'Long hair', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Past the shoulders'},
-  hair_waves: {name: 'Long waves', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Long, soft waves'},
-  hair_xlong: {name: 'Very long', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Straight, to the waist'},
-  hair_curly: {name: 'Curly hair', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Springy curls'},
-  hair_curlylong: {name: 'Long curls', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Long spiral curls'},
-  hair_afro: {name: 'Afro', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Full, rounded coils'},
-  hair_shortcurly: {name: 'Short curls', cat: 'Hair', kind: 'strand', scalp: true, desc: 'Close, tight curls'},
   finger: {name: 'Finger', cat: 'Limbs', kind: 'flesh', d: -0.004, k: 0.006, build: finger, desc: 'Three joints and a nail'},
   hand: {name: 'Hand', cat: 'Limbs', kind: 'flesh', d: -0.008, k: 0.012, build: hand, desc: 'Palm, fingers, thumb'},
   arm: {name: 'Arm', cat: 'Limbs', kind: 'flesh', d: -0.025, k: 0.03, build: arm, desc: 'Full arm with hand'},
@@ -390,20 +383,11 @@ export const DEFAULT_ATT = [
   {id: 6, type: 'lips', bone: 'head', p: [0, 0.05, 0.092], n: [0, 0, 1], size: 0.9},
   {id: 7, type: 'brow', bone: 'head', p: [0.032, 0.126, 0.086], n: [0.22, 0.3, 1]},
   {id: 8, type: 'brow', bone: 'head', p: [-0.032, 0.126, 0.086], n: [-0.22, 0.3, 1]},
-  {id: 9, type: 'hair_curly', bone: 'head', p: [0, 0.2, 0], n: [0, 1, 0]},
 ].map(a => ({size: 1, spin: 0, d: 0, ...a}));
 
 // ---------- hair strands ----------
 export const STRANDS = {
-  // stiff: [hold at the scalp, overall]; bend: how firmly each strand keeps its own shape, [root, tip]; curl: radius
-  // of the curl (m) and curlStep its turn per point (radians: small for waves, large for tight curls)
-  hair_long: {len: 0.36, n: 14, count: 9000, fall: 5, stiff: [0.5, 0.01], bend: [0.45, 0.06], flow: 'down', scalpTint: 1, collide: true},
-  hair_waves: {len: 0.36, n: 18, count: 8500, fall: 5, stiff: [0.5, 0.01], bend: [0.5, 0.25], flow: 'down', curl: 0.011, curlStep: 0.75, scalpTint: 1, collide: true},
-  hair_xlong: {len: 0.56, n: 18, count: 9000, fall: 5, stiff: [0.5, 0.01], bend: [0.45, 0.05], flow: 'down', scalpTint: 1, collide: true},
-  hair_curly: {len: 0.2, n: 18, count: 6500, fall: 2, stiff: [0.55, 0.05], bend: [0.75, 0.6], flow: 'side', curl: 0.013, curlStep: 1.25, scalpTint: 1, collide: true},
-  hair_curlylong: {len: 0.32, n: 22, count: 7000, fall: 4, stiff: [0.5, 0.02], bend: [0.7, 0.5], flow: 'down', curl: 0.015, curlStep: 1.3, scalpTint: 1, collide: true},
-  hair_afro: {len: 0.1, n: 12, count: 7500, fall: 0.25, stiff: [0.9, 0.5], bend: [0.92, 0.85], flow: 'out', curl: 0.006, curlStep: 2.1, scalpTint: 1, collide: true, low: 1},
-  hair_shortcurly: {len: 0.07, n: 10, count: 8000, fall: 0.8, stiff: [0.8, 0.4], bend: [0.9, 0.8], flow: 'out', curl: 0.005, curlStep: 1.9, scalpTint: 1, low: 1},
+  // stiff: [hold at the root, overall]; fall: how soon each hair turns from lying on the skin to its own direction
   brow: {len: 0.0064, n: 4, count: 620, fall: 1, lenVar: 0.4, stiff: [1, 0.95], flow: 'brow', scalpTint: 0.14, shade: 0.75, w: 0.00016},
   lash: {len: 0.008, n: 4, count: 0, fall: 0.9, stiff: [1, 0.85], flow: 'given', scalpTint: 0, color: '#120c0a'},
 };
@@ -413,13 +397,11 @@ export const chestColl = P => [
   {c: [-0.14 * P.shoulders, 0.205, -0.01], r: [0.065, 0.07, 0.07]},
   {c: [0, 0.12, -0.01], r: [0.135 * P.shoulders, 0.165, 0.095]}];
 
-const HAIRLINE = [[-0.13, 0.02], [-0.1, 0.03], [-0.06, 0.08], [-0.03, 0.122], [0.02, 0.13], [0.05, 0.148], [0.1, 0.168], [0.14, 0.17]];
-const HAIRLINE_LOW = [[-0.13, 0.015], [-0.1, 0.025], [-0.06, 0.06], [-0.03, 0.095], [0.02, 0.112], [0.05, 0.142], [0.1, 0.166], [0.14, 0.17]];
+export const HAIRLINE = [[-0.13, 0.015], [-0.1, 0.025], [-0.06, 0.06], [-0.03, 0.095], [0.02, 0.112], [0.05, 0.142], [0.1, 0.166], [0.14, 0.17]];
 const lerpT = (T, x) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, b] = [T[i - 1], T[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return T[T.length - 1][1]; };
 
 // eyebrow shapes: half length (m), arch height, where the arch peaks (-1 inner to 1 tail), thickness at the inner end
 // and at the tail, angular (a peaked arch) or round, and how steeply the hairs grow upward
-const TAU = Math.PI * 2;
 export const BROWS = {
   natural: {name: 'Natural', w: 0.023, h: 0.0042, pk: 0.25, ti: 0.0032, to: 0.0016, up: 0.22},
   arched: {name: 'High arch', w: 0.023, h: 0.0068, pk: 0.35, ti: 0.0028, to: 0.0013, up: 0.25},
@@ -449,113 +431,47 @@ export function strandRegion(a) {
     if (Math.abs(b.ax) > 1) return 0;
     return Math.abs(q[1] - b.cy) < b.th ? 1 : 0;
   };
-  if (a.bone === 'head' && LIB[a.type]?.scalp) return p => {
-    // tied-up and very short styles show the whole hairline, so it comes down round the ears and nape like a real one
-    const low = STRANDS[a.type]?.low;
-    if (Math.abs(p[0]) > 0.056 && p[1] < (low ? 0.112 : 0.13) && p[2] > -0.035 && p[2] < 0.028) return 0;
-    const y0 = lerpT(low ? HAIRLINE_LOW : HAIRLINE, p[2]);
-    return sstep(y0 - 0.003, y0 + 0.009, p[1]);
-  };
   return (p, q) => Math.hypot(q[0], q[1], q[2]) < 0.035 ? 1 : 0;
 }
+// the skin round her ears that stays bare (head units): in front of and under the ear, and the top of the ear itself.
+// main.js draws the same shape per pixel; keep the two alike.
+export function earBare(p) {
+  const ax = Math.abs(p[0]);
+  const a = sstep(0.052, 0.06, ax) * (1 - sstep(0.106, 0.116, p[1])) * sstep(-0.042, -0.03, p[2]) * (1 - sstep(0.022, 0.032, p[2]));
+  const b = sstep(0.068, 0.0725, ax) * (1 - sstep(0.114, 0.122, p[1])) * sstep(-0.04, -0.03, p[2]) * (1 - sstep(0.02, 0.03, p[2]));
+  return Math.max(a, b);
+}
+// how much of the scalp her hair covers at a point (head units): hair pulled back into a braid shows the whole
+// hairline, low round the ears and at the nape, with a soft edge. pad lowers the line (to find what may hold hair).
+export function scalpW(p, pad = 0) {
+  const y0 = lerpT(HAIRLINE, p[2]) - pad;
+  return sstep(y0 - 0.003, y0 + 0.009, p[1]) * (pad ? 1 : 1 - earBare(p));
+}
 function flowDir(type, p, n) {
-  const sx = Math.sign(p[0]) || 1;
-  switch (STRANDS[type].flow) {
-    case 'back': return norm([sx * 0.1 + p[0] * 2, -0.45, -0.85]);
-    case 'curtain':
-    // falls through: the rest is long and straight
-    case 'tie':
-    case 'bangs':
-    case 'down': {
-      const pt = STRANDS[type].part ?? 1;
-      return norm([Math.tanh(p[0] / 0.012) * 0.25 * pt + sx * pt * (1.5 * Math.max(0, p[2]) + 6 * Math.max(0, p[2] - 0.03)), -1, -0.12 - 7 * Math.max(0, p[2] - 0.01)]);
-    }
-    case 'side': return norm([sx * 0.45, -0.6, -0.35 - 5 * Math.max(0, p[2] - 0.02)]);
-    case 'brow': return norm([sx, 0.22, -0.05]);
-    case 'slick': return norm([p[0] * 2, -0.25 - 4 * Math.max(0, 0.02 - p[2]), -1]);
-    case 'sweep': return norm([0.35 + Math.tanh(p[0] / 0.012) * 0.15 + 5 * Math.max(0, p[2]), -1, -0.12 - 6 * Math.max(0, p[2] - 0.01)]);
-    case 'out': return norm(add(n, [0, 0.35, 0]));
-    case 'spike': return norm(add(mul(n, 0.55), [0, 0.85, -0.15]));
-  }
-  return n;
+  return STRANDS[type].flow === 'brow' ? norm([Math.sign(p[0]) || 1, 0.22, -0.05]) : n;
 }
-function pushOut(q, cols) {
-  for (const c of cols) {
-    const d = [(q[0] - c.c[0]) / c.r[0], (q[1] - c.c[1]) / c.r[1], (q[2] - c.c[2]) / c.r[2]], l = len(d);
-    if (l < 1 && l > 1e-9) q = [c.c[0] + d[0] / l * c.r[0], c.c[1] + d[1] / l * c.r[1], c.c[2] + d[2] / l * c.r[2]];
-  }
-  return q;
-}
-export function growStrands(type, roots, u, onHead, lenMul, seed, colsIn) {
+// brows and lashes: each hair leaves the skin lying almost flat along its direction, then turns to it
+export function growStrands(type, roots, u, lenMul, seed) {
   const S = STRANDS[type], N = S.n, cnt = roots.length, rest = new Float32Array(cnt * N * 3), sl = new Float32Array(cnt * (N - 1)), R = rng(seed);
-  const cols = onHead && type !== 'lash' && type !== 'brow' ? (colsIn ? colsIn.map(c => ({c: c.c, r: mul(c.r, 1.03)})) : HEAD_COLL.map(c => ({c: mul(c.c, u), r: mul(c.r, u * 1.03)}))) : null;
-  // tied styles: every strand runs over the scalp to one tie point (its first pin+1 points, held to the head), then
-  // hangs from there as a tail, or coils into a bun
-  // one tie, or two mirrored ones (buns, pigtails) where each half of the head goes to its own side
-  const onEll = d => { const c = cols[0]; d = norm(d); return [c.c[0] + d[0] * c.r[0] * 1.02, c.c[1] + d[1] * c.r[1] * 1.02, c.c[2] + d[2] * c.r[2] * 1.02]; };
-  const pinS = S.tie ? new Uint8Array(cnt) : null;
-  const ties = S.tie && cols ? (S.two ? [onEll(S.tie), onEll([-S.tie[0], S.tie[1], S.tie[2]])] : [onEll(S.tie)]) : null;
   for (let i = 0; i < cnt; i++) {
-    const {p, n} = roots[i], lv = S.lenVar ?? 0.25, ph = R() * 6.28;
-    let L = S.len * u * lenMul * (1 - lv + 2 * lv * R()), f = roots[i].f || flowDir(type, p, n);
-    const side = p[0] >= 0 ? 0 : 1;
-    // half-up styles leave the lower hair loose; messy styles let a few strands slip out of the tie
-    const loose = ties && ((S.half && p[1] < S.half * u) || (S.loose && p[1] < 0.125 * u && R() < S.loose));
-    if (loose) { L *= S.looseLen ?? 1; f = flowDir(type, p, n); }
-    const tieP = ties && !loose ? ties[S.two ? side : 0] : null;
-    if (tieP) {
-      pinS[i] = Math.min(S.pin, N - 1);
-      const M = Math.min(S.path ?? S.pin, N - 1), o = [R() - 0.5, R() - 0.5, R() - 0.5];
-      rest.set(p, i * N * 3);
-      let prev = p;
-      const put = (j, q) => { rest.set(q, (i * N + j) * 3); sl[i * (N - 1) + j - 1] = len(sub(q, prev)); prev = q; };
-      const tgt = add(tieP, mul(o, 0.014 * u));
-      for (let j = 1; j <= M; j++) { const t = j / M; let q = add(mul(p, 1 - t), mul(tgt, t)); q = pushOut(q, cols); put(j, add(q, mul(sub(q, cols[0].c), 0.012 * (1 - Math.abs(2 * t - 1))))); }
-      if (S.bun) { // coil round a ball just outside the tie point
-        const out = norm(sub(tieP, cols[0].c)), C = add(tieP, mul(out, S.bun * u * 0.9)), e1 = norm(cross(out, [1, 0, 0])), e2 = cross(out, e1), rr = S.bun * u * (0.55 + 0.45 * R());
-        for (let j = M + 1; j < N; j++) { const a = ph + (j - M) * 0.9, z = Math.sin((j - M) * 0.5 + ph) * 0.6; put(j, add(C, add(add(mul(e1, Math.cos(a) * rr * Math.sqrt(1 - z * z)), mul(e2, Math.sin(a) * rr * Math.sqrt(1 - z * z))), mul(out, z * rr)))); }
-      } else {
-        const d = norm(S.two && side ? [-S.tail[0], S.tail[1], S.tail[2]] : S.tail), seg = L / (N - 1 - M);
-        if (S.braid) { // three strands crossing over each other down the tail, ending in a small loose tuft
-          const e1 = norm(cross(d, [1, 0, 0])), e2 = cross(d, e1), g = Math.floor(R() * 3) * 2.094, jx = (R() - 0.5) * 0.004 * u, jy = (R() - 0.5) * 0.004 * u;
-          for (let j = M + 1; j < N; j++) {
-            const t = (j - M) / (N - 1 - M), a = g + t * TAU * S.braid, rb = (t < 0.88 ? 0.011 * (1 - 0.35 * t) : 0.008 + 0.05 * (t - 0.88)) * u;
-            put(j, add(add(tgt, mul(d, seg * (j - M))), add(add(mul(e1, Math.cos(a) * rb + jx), mul(e2, Math.sin(2 * a) * rb * 0.5 + jy)), mul(o, 0.006 * u))));
-          }
-        } else for (let j = M + 1; j < N; j++) { const t = (j - M) / (N - 1 - M); put(j, add(add(tgt, mul(d, seg * (j - M))), mul(o, (0.02 + 0.075 * Math.sin(Math.min(1, t * 1.4) * 1.57)) * u))); }
-      }
-      continue;
-    }
-    if (S.flow === 'curtain' && p[2] > 0.06 * u && Math.abs(p[0]) < 0.04 * u && p[1] > 0.1 * u) { // a parted fringe swept out to each side, ending at the cheekbones
-      L = (0.09 + 0.6 * Math.max(0, 0.1 * u - p[2]) / u) * u * lenMul * (0.85 + 0.3 * R());
-      f = norm([(Math.sign(p[0]) || 1) * 1.2, -0.85, 0.12]);
-    }
-    if (S.flow === 'bangs' && p[2] > 0.055 * u && Math.abs(p[0]) < 0.05 * u && p[1] > 0.1 * u) { // a fringe: short strands combed forward and down
-      // roots further back need more length to reach the forehead; the fringe ends just above the brows
-      L = (S.bang + 0.9 * Math.max(0, 0.1 * u - p[2]) / u) * u * lenMul * (0.9 + 0.2 * R());
-      f = norm([p[0] * 3, -1, 0.3]);
-    }
-    const seg = L / (N - 1);
-    const e1 = norm(cross(f, n)), e2 = cross(f, e1);
-    // scalp hair leaves the skin almost flat, combed along the scalp in its flow direction (a little lift for volume),
-    // and only turns to fall once it has left the skull; standing roots read as spikes at the crown
-    const ft = sub(f, mul(n, dot(f, n)));
-    if (S.flow === 'brow' && len(ft) > 0.05) f = norm(add(norm(ft), mul(n, -0.04)));
-    const lie = S.flow === 'out' || S.flow === 'spike' ? f : S.flow === 'brow' && len(ft) > 0.05 ? norm(add(norm(ft), mul(n, 0.14))) : cols && len(ft) > 0.05 ? norm(add(norm(ft), mul(n, 0.1))) : n;
+    const {p, n} = roots[i], lv = S.lenVar ?? 0.25;
+    R(); // keeps the random sequence, so the brows look as they always have
+    const L = S.len * u * lenMul * (1 - lv + 2 * lv * R()), seg = L / (N - 1);
+    let f = roots[i].f || flowDir(type, p, n);
+    const ft = sub(f, mul(n, dot(f, n))), flat = S.flow === 'brow' && len(ft) > 0.05;
+    if (flat) f = norm(add(norm(ft), mul(n, -0.04)));
+    const lie = flat ? norm(add(norm(ft), mul(n, 0.14))) : n;
     rest.set(p, i * N * 3);
     let back = p, prev = p;
     for (let j = 1; j < N; j++) {
-      const a = Math.min(1, S.fall * (cols ? 0.55 : 1) * j / (N - 1)), d = norm(add(mul(lie, 1 - a), mul(f, a)));
+      const a = Math.min(1, S.fall * j / (N - 1)), d = norm(add(mul(lie, 1 - a), mul(f, a)));
       back = add(back, mul(d, seg));
-      if (cols) back = pushOut(back, cols);
-      let q = back;
-      if (S.curl) q = add(q, add(mul(e1, Math.cos(ph + j * (S.curlStep ?? 1.9)) * S.curl * u), mul(e2, Math.sin(ph + j * (S.curlStep ?? 1.9)) * S.curl * u)));
-      rest.set(q, (i * N + j) * 3);
-      sl[i * (N - 1) + j - 1] = len(sub(q, prev));
-      prev = q;
+      rest.set(back, (i * N + j) * 3);
+      sl[i * (N - 1) + j - 1] = len(sub(back, prev));
+      prev = back;
     }
   }
-  return {rest, sl, N, cnt, pinS};
+  return {rest, sl, N, cnt, pinS: null};
 }
 // Eyelash roots along the lid margins, in bone space. F is the eye's frame (unit eye space -> bone space).
 export function lashRoots(F, seed) {

@@ -16,8 +16,8 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const KEY = 'female-body-creator-v3';
 // the shape values are MakeHuman's (mhbody.js); colours and clothing carry over from the earlier figure
-const DEFP = {...Object.fromEntries(['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'base', 'top', 'bottom'].map(k => [k, A.DEFAULT_P[k]])), ...MHB.MH_P, baseUnder: 'hide', hairOp: 0.9, hairThick: 1, browStyle: 'natural', browThick: 1, browLen: 1, browArch: 0, browDens: 1, browDark: 1, hairFric: 1, hairVol: 1, hairInter: 1, weapon: 'none', horns: 'none', form: 'none', formHair: 1, formHorns: 1, formAura: 0, hornSize: 1, hornTilt: 0, hornSpread: 0, horn: '#2a2220', seg: {}};
-const DEFAULT = {p: DEFP, att: clone(A.DEFAULT_ATT.filter(a => a.type === 'brow' || A.LIB[a.type].scalp)), nid: 20};
+const DEFP = {...Object.fromEntries(['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'base', 'top', 'bottom'].map(k => [k, A.DEFAULT_P[k]])), ...MHB.MH_P, baseUnder: 'hide', braidLen: 0.55, browStyle: 'natural', browThick: 1, browLen: 1, browArch: 0, browDens: 1, browDark: 1, weapon: 'none', horns: 'none', form: 'none', formHair: 1, formHorns: 1, formAura: 0, hornSize: 1, hornTilt: 0, hornSpread: 0, horn: '#2a2220', seg: {}};
+const DEFAULT = {p: DEFP, att: clone(A.DEFAULT_ATT.filter(a => a.type === 'brow')), nid: 20};
 let S = clone(DEFAULT);
 const G = {float: localStorage.getItem('bc_float') !== '0', grav: 1, wind: 0, eyesFollow: true, mirror: true, motion: 'idle', hold: true, stiff: 0.55, follow: true};
 
@@ -25,7 +25,7 @@ const G = {float: localStorage.getItem('bc_float') !== '0', grav: 1, wind: 0, ey
 const stage = $('stage'), canvas = $('view');
 const renderer = new THREE.WebGLRenderer({canvas, antialias: true});
 // Resolution adapts to keep motion smooth: start at up to 1.5x, step down when frames run slow, back up when there is room.
-// Performance mode (phones and slow tablets): lower resolution, smaller shadows, half the hair strands, lighter physics.
+// Performance mode (phones and slow tablets): lower resolution, smaller shadows, lighter physics.
 // It starts on by itself on touch devices with a small screen; the switch in Scene overrides that and is remembered.
 const PERF = {on: (() => {
   const v = localStorage.getItem('bc_perf'); if (v === '1' || v === '0') return v === '1';
@@ -776,7 +776,7 @@ function mhUpdate(full) {
       ...['browY', 'browAngle', 'browStyle', 'browThick', 'browLen', 'browArch', 'browDens', 'eyeY', 'eyeGap', 'eyeSize', 'headW', 'headL', 'foreH', 'face', 'faceAmt'].map(k => S.p[k])].join('|');
     if (hk !== hairKey) { hairKey = hk; buildStrands(); paint(); }
     else if (['mkLip', 'mkShadow', 'mkLiner', 'mkBlush', 'mkHi', 'mkCont'].some(k => S.p[k] > 0.001)) paint();
-    toeTips(); measureLimbs(r.pos); for (const st of strands) st.mask = null; HW.w?.postMessage({t: 'mask'});
+    toeTips(); measureLimbs(r.pos);
   }
   for (const s of strands) s.bone = bonesObj[s.a.bone];
 }
@@ -846,7 +846,7 @@ function showMeasure(M) {
     `<span class="sub">${inch(X.bust)}-${inch(X.waist)}-${inch(X.hips)} in · waist to hip ${(X.waist / X.hips).toFixed(2)}</span>`;
 }
 
-// ---------------- hair strands ----------------
+// ---------------- brows and lashes ----------------
 class Strands {
   constructor(a, data) {
     Object.assign(this, data);
@@ -905,116 +905,37 @@ class Strands {
     }
     this.lit = new Float32Array(ng * N * 2); // per guide vertex: diffuse light and highlight, shared by its followers
   }
-  step(dt, wind, cols) {
-    // Verlet strands. Each point keeps the strand's own shape locally (its rest segment, turned with the head) rather
-    // than being pulled to a fixed place, so hair swings, falls and drapes freely and still keeps its curl or wave;
-    // only the first few points near the scalp also hold the hairstyle's volume. Lengths are kept with
-    // follow-the-leader plus its velocity correction (no energy gain, no stretching); collisions push out along the
-    // shapes of her head, shoulders, back, chest and arms, with friction, and never add speed.
-    const e = this.bone.matrixWorld.elements, N = this.N, P = this.P, Q = this.Q, Rr = this.rest, K = this.k, sl = this.sl;
-    // energy lifts the hair: gravity turns upward and each strand holds its own shape less, so it rises and streams
-    const lift = this.spec.len > 0.03 && this.a.type !== 'brow' ? PWR.l : 0, dt2 = dt * dt, gy = -9.8 * G.grav * dt2 * (1 - 2.3 * lift), damp = 0.975 - 0.02 * lift, B = this.bend, bk = 1 - 0.75 * lift;
-    if (cols.length && (!this.mask || this.maskN !== cols.length)) this.mask = this.restMask(cols), this.maskN = cols.length;
-    const mask = this.mask, near = Math.max(2, Math.ceil(N * 0.3)), wl = Math.hypot(wind[0], wind[1], wind[2]);
-    // hair is carried with her: most of the head's travel through the room is passed straight on to every point of
-    // the hair (as the air around a walking person moves with her), and only the rest acts as inertia, so walking
-    // or running gives a natural trail and bounce instead of a gale; turning the head still swings it fully
-    if (this.ht && (e[12] !== this.ht[0] || e[13] !== this.ht[1] || e[14] !== this.ht[2])) {
-      const dx = e[12] - this.ht[0], dy = e[13] - this.ht[1], dz = e[14] - this.ht[2];
-      if (dx * dx + dy * dy + dz * dz < 0.09 && this.init) {
-        const cx = dx * 0.85, cy = dy * 0.75, cz = dz * 0.85, n = this.ng * N * 3;
-        for (let j = 0; j < n; j += 3) { P[j] += cx; P[j + 1] += cy; P[j + 2] += cz; Q[j] += cx; Q[j + 1] += cy; Q[j + 2] += cz; }
-      }
-    }
-    this.ht = [e[12], e[13], e[14]];
+  step(dt, wind) {
+    // Verlet: each point keeps the hair's own shape locally (its rest segment, turned with the head) and the first
+    // ones are held near their rest place; lengths are kept follow-the-leader with its velocity correction. Brows and
+    // lashes are short and firm, so this mostly lets them settle and quiver a little.
+    const e = this.bone.matrixWorld.elements, N = this.N, P = this.P, Q = this.Q, Rr = this.rest, K = this.k, sl = this.sl, B = this.bend;
+    const dt2 = dt * dt, gy = -9.8 * G.grav * dt2, damp = 0.975;
     for (let s = 0; s < this.ng; s++) {
-      const b = s * N * 3;
-      // gusts: each strand catches the wind a little differently, and it flutters
-      const gust = 0.65 + 0.35 * Math.sin(time * 2.3 + s * 1.7) + 0.25 * Math.sin(time * 7.1 + s * 0.61), pinned = this.pinS ? this.pinS[s] : 0;
+      const b = s * N * 3, gust = 0.65 + 0.35 * Math.sin(time * 2.3 + s * 1.7) + 0.25 * Math.sin(time * 7.1 + s * 0.61);
       for (let i = 0; i < N; i++) {
         const j = b + i * 3, rx = Rr[j], ry = Rr[j + 1], rz = Rr[j + 2];
         const tx = e[0] * rx + e[4] * ry + e[8] * rz + e[12], ty = e[1] * rx + e[5] * ry + e[9] * rz + e[13], tz = e[2] * rx + e[6] * ry + e[10] * rz + e[14];
-        if (i <= pinned || !this.init) { P[j] = Q[j] = tx; P[j + 1] = Q[j + 1] = ty; P[j + 2] = Q[j + 2] = tz; continue; }
+        if (i === 0 || !this.init) { P[j] = Q[j] = tx; P[j + 1] = Q[j + 1] = ty; P[j + 2] = Q[j + 2] = tz; continue; }
         const j0 = j - 3, rl = sl[s * (N - 1) + i - 1];
         let px = P[j], py = P[j + 1], pz = P[j + 2];
         let vx = (px - Q[j]) * damp, vy = (py - Q[j + 1]) * damp, vz = (pz - Q[j + 2]) * damp;
-        const vv = vx * vx + vy * vy + vz * vz, vmax = 0.06;
-        if (vv > vmax * vmax) { const f = vmax / Math.sqrt(vv); vx *= f; vy *= f; vz *= f; }
+        const vv = vx * vx + vy * vy + vz * vz;
+        if (vv > 0.0036) { const f = 0.06 / Math.sqrt(vv); vx *= f; vy *= f; vz *= f; }
         Q[j] = px; Q[j + 1] = py; Q[j + 2] = pz;
-        // wind is air moving past the hair: it pushes by how much faster than the strand it flows (drag), and the
-        // inner layers sit in the outer ones' wind shadow
-        const sh = wl > 0.01 ? 1 - 0.7 * hairShield(px, py, pz) : 1, ws = (0.35 + 0.65 * i / (N - 1)) * gust * dt2 * sh, fl = wl * 0.15 * sh * Math.sin(time * 11 + s * 2.3 + i * 0.9) * dt2;
-        if (wl > 0.01) { const ad = 0.04 * sh; vx -= (vx - wind[0] * 0.02 * gust) * ad * (i / (N - 1)); vz -= (vz - wind[2] * 0.02 * gust) * ad * (i / (N - 1)); }
-        px += vx + wind[0] * ws; py += vy + gy + wind[1] * ws + fl + (lift ? lift * 0.004 * Math.sin(time * 23 + s * 1.3 + i) * dt2 * 60 : 0); pz += vz + wind[2] * ws + fl;
-        // local shape: where the rest segment, turned with the head, would put this point from the one before it
+        const ws = (0.35 + 0.65 * i / (N - 1)) * gust * dt2;
+        px += vx + wind[0] * ws; py += vy + gy + wind[1] * ws; pz += vz + wind[2] * ws;
         const sx = rx - Rr[j0], sy = ry - Rr[j0 + 1], sz = rz - Rr[j0 + 2];
         const lx = P[j0] + e[0] * sx + e[4] * sy + e[8] * sz, ly = P[j0 + 1] + e[1] * sx + e[5] * sy + e[9] * sz, lz = P[j0 + 2] + e[2] * sx + e[6] * sy + e[10] * sz;
-        const kb = B[i] * bk; px += (lx - px) * kb; py += (ly - py) * kb; pz += (lz - pz) * kb;
-        // the hairstyle's volume, near the scalp only
+        const kb = B[i]; px += (lx - px) * kb; py += (ly - py) * kb; pz += (lz - pz) * kb;
         const k = K[i]; if (k > 0.002) { px += (tx - px) * k; py += (ty - py) * k; pz += (tz - pz) * k; }
-        // length (follow the leader)
-        let dx = px - P[j0], dy = py - P[j0 + 1], dz = pz - P[j0 + 2], f = rl / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9);
+        const dx = px - P[j0], dy = py - P[j0 + 1], dz = pz - P[j0 + 2], f = rl / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9);
         const fx = P[j0] + dx * f, fy = P[j0 + 1] + dy * f, fz = P[j0 + 2] + dz * f;
-        if (i > 1) { Q[j0] += (fx - px) * 0.9; Q[j0 + 1] += (fy - py) * 0.9; Q[j0 + 2] += (fz - pz) * 0.9; } // the leader's share of the correction
-        px = fx; py = fy; pz = fz;
-        const cx0 = px, cy0 = py, cz0 = pz, mk = mask && i < near ? mask[s * N + i] : 0;
-        let hit = false;
-        for (let pass = 0; pass < 2; pass++) {
-          for (let ci = 0; ci < cols.length; ci++) {
-            if (mk & (1 << ci)) continue;
-            const c = cols[ci], ox = px - c.bx, oy = py - c.by, oz = pz - c.bz;
-            if (ox * ox + oy * oy + oz * oz > c.bR2) continue;
-            if (c.a) {
-              const ax = c.a[0], ay = c.a[1], az = c.a[2], bx = c.b[0] - ax, by = c.b[1] - ay, bz = c.b[2] - az;
-              const qx = px - ax, qy = py - ay, qz = pz - az, t = Math.min(1, Math.max(0, (qx * bx + qy * by + qz * bz) / (bx * bx + by * by + bz * bz)));
-              const ex = qx - bx * t, ey = qy - by * t, ez = qz - bz * t, d = Math.sqrt(ex * ex + ey * ey + ez * ez);
-              if (d < c.r && d > 1e-9) { const g = c.r / d; px = ax + bx * t + ex * g; py = ay + by * t + ey * g; pz = az + bz * t + ez * g; hit = true; }
-              continue;
-            }
-            const ie = c.ie, me = c.me;
-            const ux = ie[0] * px + ie[4] * py + ie[8] * pz + ie[12] - c.c[0], uy = ie[1] * px + ie[5] * py + ie[9] * pz + ie[13] - c.c[1], uz = ie[2] * px + ie[6] * py + ie[10] * pz + ie[14] - c.c[2];
-            const qx = ux / c.r[0], qy = uy / c.r[1], qz = uz / c.r[2], q2 = qx * qx + qy * qy + qz * qz;
-            if (q2 < 1 && q2 > 1e-12) {
-              const m = 1 / Math.sqrt(q2), nx = c.c[0] + qx * m * c.r[0], ny = c.c[1] + qy * m * c.r[1], nz = c.c[2] + qz * m * c.r[2];
-              px = me[0] * nx + me[4] * ny + me[8] * nz + me[12]; py = me[1] * nx + me[5] * ny + me[9] * nz + me[13]; pz = me[2] * nx + me[6] * ny + me[10] * nz + me[14]; hit = true;
-            }
-          }
-          if (!hit) break; // nothing touched: no second pass needed
-          if (pass === 0) { // keep the length after a push, then collide once more
-            const ex = px - P[j0], ey = py - P[j0 + 1], ez = pz - P[j0 + 2], g = rl / (Math.sqrt(ex * ex + ey * ey + ez * ez) || 1e-9);
-            px = P[j0] + ex * g; py = P[j0 + 1] + ey * g; pz = P[j0 + 2] + ez * g;
-          }
-        }
-        if (hit) { // the push adds no speed, and friction slows sliding over skin
-          const kx = px - cx0, ky = py - cy0, kz = pz - cz0;
-          Q[j] += kx + (px - kx - Q[j]) * 0.35; Q[j + 1] += ky + (py - ky - Q[j + 1]) * 0.35; Q[j + 2] += kz + (pz - kz - Q[j + 2]) * 0.35;
-        }
-        P[j] = px; P[j + 1] = py; P[j + 2] = pz;
+        if (i > 1) { Q[j0] += (fx - px) * 0.9; Q[j0 + 1] += (fy - py) * 0.9; Q[j0 + 2] += (fz - pz) * 0.9; }
+        P[j] = fx; P[j + 1] = fy; P[j + 2] = fz;
       }
     }
     this.init = true;
-  }
-  restMask(cols) {
-    const e = this.bone.matrixWorld.elements, N = this.N, R = this.rest, m = new Uint32Array(this.ng * N);
-    for (let s = 0; s < this.ng; s++) for (let i = 1; i < N; i++) {
-      const k = (s * N + i) * 3, rx = R[k], ry = R[k + 1], rz = R[k + 2];
-      const px = e[0] * rx + e[4] * ry + e[8] * rz + e[12], py = e[1] * rx + e[5] * ry + e[9] * rz + e[13], pz = e[2] * rx + e[6] * ry + e[10] * rz + e[14];
-      let bits = 0;
-      cols.forEach((c, ci) => {
-        let inside;
-        if (c.a) {
-          const bx = c.b[0] - c.a[0], by = c.b[1] - c.a[1], bz = c.b[2] - c.a[2], qx = px - c.a[0], qy = py - c.a[1], qz = pz - c.a[2];
-          const t = Math.min(1, Math.max(0, (qx * bx + qy * by + qz * bz) / (bx * bx + by * by + bz * bz)));
-          inside = Math.hypot(qx - bx * t, qy - by * t, qz - bz * t) < c.r;
-        } else {
-          const ie = c.ie, lx = (ie[0] * px + ie[4] * py + ie[8] * pz + ie[12] - c.c[0]) / c.r[0], ly = (ie[1] * px + ie[5] * py + ie[9] * pz + ie[13] - c.c[1]) / c.r[1], lz = (ie[2] * px + ie[6] * py + ie[10] * pz + ie[14] - c.c[2]) / c.r[2];
-          inside = lx * lx + ly * ly + lz * lz < 1;
-        }
-        if (inside) bits |= 1 << ci;
-      });
-      m[s * N + i] = bits;
-    }
-    return m;
   }
   // followers ride on their guide: their own rest shape carried by the head, plus the guide's swing
   follow() {
@@ -1053,8 +974,9 @@ function buildStrands() {
   for (const g in cache) cache[g].hairW = null;
   for (const [k, id] of [['L', 1], ['R', 2]]) {
     const F = eyeFrame(k), la = {id: 5000 + id, type: 'lash', bone: 'head'};
-    strands.push(new Strands(la, A.growStrands('lash', A.lashRoots(F, id * 31 + 7), F.s, false, 1, id * 53 + 1)));
+    strands.push(new Strands(la, A.growStrands('lash', A.lashRoots(F, id * 31 + 7), F.s, 1, id * 53 + 1)));
   }
+  buildBraid();
   for (const a of S.att) {
     const L = A.LIB[a.type];
     if (!L || L.kind !== 'strand' || !act[a.bone]) continue;
@@ -1069,7 +991,7 @@ function buildStrands() {
       local[3 * v] = p[0]; local[3 * v + 1] = p[1]; local[3 * v + 2] = p[2];
       wv[v] = region(mul(p, 1 / b.u), ap(Fi, p));
     }
-    // darken the skin under the hair so no bare scalp shows between strands
+    // tint the skin under the brow hairs
     ce.hairW ??= new Float32Array(nv);
     for (let v = 0; v < nv; v++) ce.hairW[v] = Math.max(ce.hairW[v], wv[v] * spec.scalpTint);
     // area-weighted random roots on triangles inside the region
@@ -1084,7 +1006,7 @@ function buildStrands() {
       tris.push(t); cum.push(tot);
     }
     if (!tris.length) continue;
-    const R = rng(a.id * 131 + 17), count = Math.round(spec.count * (a.amt ?? 1) * (a.type === 'brow' ? S.p.browThick * S.p.browLen * S.p.browDens : 1) * (PERF.on && a.type !== 'brow' && a.type !== 'lash' ? 0.5 : 1)), roots = [];
+    const R = rng(a.id * 131 + 17), count = Math.round(spec.count * (a.amt ?? 1) * (a.type === 'brow' ? S.p.browThick * S.p.browLen * S.p.browDens : 1)), roots = [];
     const ba = a.type === 'brow' ? {...a, bs: S.p.browStyle, bl: S.p.browLen, bh: S.p.browArch, bt: S.p.browThick} : null;
     for (let i = 0; i < count; i++) {
       const r = R() * tot; let lo = 0, hi = cum.length - 1;
@@ -1103,14 +1025,308 @@ function buildStrands() {
         roots.push({p: P, n: norm(n), f: norm(rot(F.R, norm(dl)))});
       } else roots.push({p: P, n: norm(n)});
     }
-    const data = A.growStrands(a.type, roots, b.u * (L.scalp || L.face ? 1 : F.s / b.u), a.bone === 'head', a.len ?? 1, a.id * 977 + 5, b === HV ? HCOLL : null);
+    const data = A.growStrands(a.type, roots, b.u * (L.face ? 1 : F.s / b.u), a.len ?? 1, a.id * 977 + 5);
     if (b === HV) for (let i = 0; i < data.rest.length; i += 3) { data.rest[i] += HOFF[0]; data.rest[i + 1] += HOFF[1]; data.rest[i + 2] += HOFF[2]; }
     const st = new Strands(a, data);
-    st.collide = !!spec.collide;
     if (a.type === 'brow') st.mat.uniforms.uShade.value = (spec.shade ?? 1) * S.p.browDark;
     strands.push(st);
   }
-  hairWorkerInit();
+}
+// ---------------- braided hair ----------------
+// Her hair is pulled back close to her head into one three-strand braid. The scalp is covered by a thin shell of hair
+// lying flat, its strands combed toward the braid, with a soft, uneven hairline. The braid runs down the back of her
+// head, held to it and filling out as it gathers the hair, to the lower curve of the skull; from there it hangs free:
+// a chain of points with gravity, wind and collisions with her head, neck, shoulders, back and arms, drawn as three
+// bundles woven over and under each other and closed with a tie above a small loose tuft. Copies of her get the same.
+const BRAID = {main: null, cap: null, capMat: null, path: null, hw: 0.017, tex: null, tieGeo: null, tieMat: null, hide: false};
+const braidLenM = v => 0.12 + 0.68 * Math.min(1, Math.max(0, v ?? 0.55));
+const braidTxt = v => Math.round(braidLenM(+v) * 100) + ' cm';
+function braidTex() {
+  if (BRAID.tex) return BRAID.tex;
+  const W = 256, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), img = x.createImageData(W, H), d = img.data, R = rng(91), col = new Float32Array(W);
+  // hairs side by side across the width, each a shade of its own, with a few darker partings between locks
+  for (let i = 0; i < W; i++) col[i] = (0.68 + 0.32 * R()) * (R() < 0.07 ? 0.7 : 1);
+  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) {
+    const v = (0.5 * col[i] + 0.25 * (col[(i + W - 1) % W] + col[(i + 1) % W])) * (0.94 + 0.06 * Math.sin(y / H * TAU * 2 + i * 1.7)), k = (y * W + i) * 4;
+    d[k] = d[k + 1] = d[k + 2] = Math.round(255 * v); d[k + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return BRAID.tex = t;
+}
+// the shell over the scalp: lifted off the skin by how much hair is there and streaked along the combed direction
+// (worked out per pixel, so the pattern has no seam). The scalp mesh is coarse, so the hairline is drawn per pixel
+// too, from the same shape as anatomy.js, its edge broken up strand by strand and softened (alpha to coverage)
+function capMaterial() {
+  const m = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4});
+  m.alphaToCoverage = true;
+  const HL = A.HAIRLINE.map(([z, y]) => `vec2(${z.toFixed(4)}, ${y.toFixed(4)})`).join(', ');
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uStripe = {value: braidTex()};
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float cw; attribute vec3 cd; attribute vec3 hp; varying vec3 vCd; varying vec3 vHp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCd = cd; vHp = hp; transformed += normal * (0.0012 + 0.003 * cw);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform sampler2D uStripe; varying vec3 vCd; varying vec3 vHp;
+      const vec2 HL[${A.HAIRLINE.length}] = vec2[${A.HAIRLINE.length}](${HL});
+      float hairY0(float z) { if (z <= HL[0].x) return HL[0].y; for (int i = 1; i < ${A.HAIRLINE.length}; i++) if (z <= HL[i].x) return mix(HL[i - 1].y, HL[i].y, (z - HL[i - 1].x) / (HL[i].x - HL[i - 1].x)); return HL[${A.HAIRLINE.length - 1}].y; }
+      float scalpW(vec3 p) {
+        float y0 = hairY0(p.z), ax = abs(p.x);
+        float a = smoothstep(0.052, 0.06, ax) * (1.0 - smoothstep(0.106, 0.116, p.y)) * smoothstep(-0.042, -0.03, p.z) * (1.0 - smoothstep(0.022, 0.032, p.z));
+        float b = smoothstep(0.068, 0.0725, ax) * (1.0 - smoothstep(0.114, 0.122, p.y)) * smoothstep(-0.04, -0.03, p.z) * (1.0 - smoothstep(0.02, 0.03, p.z));
+        return smoothstep(y0 - 0.003, y0 + 0.009, p.y) * (1.0 - max(a, b));
+      }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float hAn = atan(vCd.y, vCd.x) / 6.2831853, hB = fract(hAn), hU = fwidth(hAn) <= fwidth(hB) + 1e-6 ? hAn : hB;
+        float hSt = texture2D(uStripe, vec2(hU * 6.0, acos(clamp(vCd.z, -1.0, 1.0)) * 1.2)).r, hW = scalpW(vHp);
+        float hA = smoothstep(0.0, 0.22, hW - 0.22 - 0.55 * (0.95 - hSt));
+        if (hA < 0.02) discard;
+        diffuseColor.a = hA; diffuseColor.rgb *= hSt * (0.74 + 0.26 * smoothstep(0.3, 1.0, hW));`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (0.85 - hSt) * 0.8, 0.3, 1.0);')
+      .replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, diffuseColor.a);');
+  };
+  return m;
+}
+// push a point (a ball of radius r) out of her body shapes; the result is left in _bp
+const _bp = [0, 0, 0];
+function braidPush(px, py, pz, cols, r) {
+  for (let pass = 0; pass < 2; pass++) {
+    let hit = false;
+    for (const c of cols) {
+      const ox = px - c.bx, oy = py - c.by, oz = pz - c.bz;
+      if (ox * ox + oy * oy + oz * oz > (c.bR ??= Math.sqrt(c.bR2) + 0.03) ** 2) continue;
+      if (c.a) {
+        const ax = c.a[0], ay = c.a[1], az = c.a[2], bx = c.b[0] - ax, by = c.b[1] - ay, bz = c.b[2] - az, R = c.r + r;
+        const qx = px - ax, qy = py - ay, qz = pz - az, t = Math.min(1, Math.max(0, (qx * bx + qy * by + qz * bz) / (bx * bx + by * by + bz * bz || 1e-9)));
+        const ex = qx - bx * t, ey = qy - by * t, ez = qz - bz * t, d = Math.sqrt(ex * ex + ey * ey + ez * ez);
+        if (d < R && d > 1e-9) { const g = R / d; px = ax + bx * t + ex * g; py = ay + by * t + ey * g; pz = az + bz * t + ez * g; hit = true; }
+        continue;
+      }
+      const ie = c.ie, me = c.me, rx = c.r[0] + r, ry = c.r[1] + r, rz = c.r[2] + r;
+      const ux = ie[0] * px + ie[4] * py + ie[8] * pz + ie[12] - c.c[0], uy = ie[1] * px + ie[5] * py + ie[9] * pz + ie[13] - c.c[1], uz = ie[2] * px + ie[6] * py + ie[10] * pz + ie[14] - c.c[2];
+      const qx = ux / rx, qy = uy / ry, qz = uz / rz, q2 = qx * qx + qy * qy + qz * qz;
+      if (q2 < 1 && q2 > 1e-12) {
+        const m = 1 / Math.sqrt(q2), nx = c.c[0] + qx * m * rx, ny = c.c[1] + qy * m * ry, nz = c.c[2] + qz * m * rz;
+        px = me[0] * nx + me[4] * ny + me[8] * nz + me[12]; py = me[1] * nx + me[5] * ny + me[9] * nz + me[13]; pz = me[2] * nx + me[6] * ny + me[10] * nz + me[14]; hit = true;
+      }
+    }
+    if (!hit) break;
+  }
+  _bp[0] = px; _bp[1] = py; _bp[2] = pz;
+}
+const _bm = new THREE.Matrix4(), _bv = new THREE.Vector3(), _bY = new THREE.Vector3(0, 1, 0);
+const _ring = Array.from({length: 8}, (_, j) => [Math.cos(2 * Math.PI * j / 7), Math.sin(2 * Math.PI * j / 7)]), _xyz = [['x', 0], ['y', 1], ['z', 2]];
+class Braid {
+  // bo: her bones; parent: what the mesh hangs in (it is drawn in that space); path: from the start of the braid down
+  // to where it leaves her nape, each point in the head's frame (h) and the neck's (n), carried by the neck by w; hw: half width
+  constructor(bo, parent, path, hw, color) {
+    this.bo = bo; this.bone = bo.head; this.parent = parent; this.len = 0.5; this.L = -1; this.setPath(path, hw);
+    const NS = this.NS = 90, RS = this.RS = 7, nv = 3 * NS * (RS + 1), idx = [];
+    this.pos = new Float32Array(nv * 3); this.nor = new Float32Array(nv * 3); this.ao = new Float32Array(nv * 3); this.uv = new Float32Array(nv * 2);
+    for (let k = 0; k < 3; k++) for (let i = 0; i < NS; i++) for (let j = 0; j <= RS; j++) {
+      const v = (k * NS + i) * (RS + 1) + j; this.uv[2 * v] = j / RS * 2 + k * 0.37;
+      if (i + 1 < NS && j < RS) { const b = v + RS + 1; idx.push(v, v + 1, b, v + 1, b + 1, b); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.ao, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2)); geo.setIndex(idx);
+    for (const k of ['position', 'normal', 'color', 'uv']) geo.attributes[k].setUsage(THREE.DynamicDrawUsage);
+    this.mat = new THREE.MeshStandardMaterial({color: color ?? 0x3a2a20, map: braidTex(), bumpMap: braidTex(), bumpScale: 1.5, roughness: 0.52, metalness: 0, vertexColors: true});
+    this.mesh = new THREE.Mesh(geo, this.mat); this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.receiveShadow = true;
+    BRAID.tieGeo ??= new THREE.CylinderGeometry(1, 1, 1, 16, 1); BRAID.tieMat ??= new THREE.MeshStandardMaterial({color: 0x1b1716, roughness: 0.45});
+    this.tie = new THREE.Mesh(BRAID.tieGeo, BRAID.tieMat); this.tie.castShadow = true;
+    parent.add(this.mesh, this.tie);
+    this.C = new Float32Array(NS * 3); this.T = new Float32Array(NS * 3); this.Wd = new Float32Array(NS * 3); this.Dd = new Float32Array(NS * 3); this.Sk = new Float32Array(NS * 3);
+    this.pv = Array.from({length: 32}, () => new THREE.Vector3()); this.cl = new Float32Array(32);
+  }
+  setPath(path, hw) { this.path = path.map(p => ({h: new THREE.Vector3(...p.h), n: new THREE.Vector3(...p.n), w: p.w})); this.A = this.path.map(() => new THREE.Vector3()); this.hw = hw; this.init = false; }
+  setLen(L) {
+    this.L = L; this.n = Math.max(5, Math.min(16, Math.round(L / 0.045) + 2)); this.seg = L / (this.n - 1);
+    this.P = new Float32Array(this.n * 3); this.Q = new Float32Array(this.n * 3); this.init = false;
+  }
+  // where the floor (or the bed she lies on) is: just under her lowest part; upside down, the last floor she stood on
+  floorOf(bo, u) {
+    const y = n => bo[n].matrixWorld.elements[13];
+    if (this.fl === undefined || y('head') > y('pelvis') - 0.15) {
+      let low = Infinity; for (const n of A.MAIN_BONES) if (bo[n]) low = Math.min(low, y(n) - (n.startsWith('foot') ? 0.065 : n === 'head' ? 0.1 : 0.05) * u);
+      this.fl = low;
+    }
+    return this.fl;
+  }
+  update(dt, cols, wind, bo, color) {
+    if (color) this.mat.color.copy(color);
+    if (this.len !== this.L) this.setLen(this.len);
+    const bw = this.bone.matrixWorld, e = bw.elements, sc = Math.hypot(e[0], e[1], e[2]), A = this.A, na = A.length;
+    const nw = this.bo.neck.matrixWorld;
+    for (let i = 0; i < na; i++) { const q = this.path[i]; A[i].copy(q.h).applyMatrix4(bw); if (q.w > 0) A[i].lerp(_bv.copy(q.n).applyMatrix4(nw), q.w); }
+    const n = this.n, P = this.P, Q = this.Q, seg = this.seg * sc, r = this.hw * sc * 0.8, root = A[na - 1], fl = this.floorOf(bo, SK.pelvis.u * sc) + r;
+    let dx = root.x - A[na - 2].x, dy = root.y - A[na - 2].y, dz = root.z - A[na - 2].z; const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+    if (!this.init) {
+      const ix = dx * 0.5, iy = dy * 0.5 - 1, iz = dz * 0.5, il = Math.hypot(ix, iy, iz);
+      for (let i = 0; i < n; i++) { P[3 * i] = root.x + ix / il * seg * i; P[3 * i + 1] = root.y + iy / il * seg * i; P[3 * i + 2] = root.z + iz / il * seg * i; }
+      Q.set(P); this.init = true; this.acc = 0; this.hp = null;
+    }
+    // carried along with her, as the air around her moves with her: walking gives a natural swing, not a gale
+    if (this.hp) {
+      const mx = e[12] - this.hp[0], my = e[13] - this.hp[1], mz = e[14] - this.hp[2], far = mx * mx + my * my + mz * mz > 0.09, kx = far ? 1 : 0.85, ky = far ? 1 : 0.75;
+      for (let j = 3; j < 3 * n; j += 3) { P[j] += mx * kx; P[j + 1] += my * ky; P[j + 2] += mz * kx; Q[j] += mx * kx; Q[j + 1] += my * ky; Q[j + 2] += mz * kx; }
+    }
+    this.hp = [e[12], e[13], e[14]];
+    P[0] = Q[0] = root.x; P[1] = Q[1] = root.y; P[2] = Q[2] = root.z;
+    const h = 1 / 90, g = -9.8 * G.grav * (1 - 2.3 * PWR.l) * h * h;
+    this.acc += dt; let steps = 0;
+    while (this.acc >= h && steps < 3) {
+      for (let i = 1; i < n; i++) {
+        const j = 3 * i, ws = (0.7 + 0.3 * Math.sin(time * 2.1 + i * 0.7)) * 0.3 * (i / (n - 1)) * h * h;
+        let vx = (P[j] - Q[j]) * 0.985, vy = (P[j + 1] - Q[j + 1]) * 0.985, vz = (P[j + 2] - Q[j + 2]) * 0.985;
+        const vv = vx * vx + vy * vy + vz * vz; if (vv > 0.0036) { const f = 0.06 / Math.sqrt(vv); vx *= f; vy *= f; vz *= f; }
+        Q[j] = P[j]; Q[j + 1] = P[j + 1]; Q[j + 2] = P[j + 2];
+        P[j] += vx + wind[0] * ws; P[j + 1] += vy + g + wind[1] * ws; P[j + 2] += vz + wind[2] * ws;
+      }
+      for (let i = 1; i < n; i++) {
+        const j = 3 * i, j0 = j - 3;
+        // a braid is springy: each point leans toward the straight line through the two before it, firmest at her head
+        const ax = i === 1 ? A[na - 2].x : P[j0 - 3], ay = i === 1 ? A[na - 2].y : P[j0 - 2], az = i === 1 ? A[na - 2].z : P[j0 - 1];
+        const ux = P[j0] - ax, uy = P[j0 + 1] - ay, uz = P[j0 + 2] - az, ul = Math.hypot(ux, uy, uz) || 1, kb = i === 1 ? 0.25 : 0.03 + 0.06 * (1 - i / n);
+        let px = P[j] + (P[j0] + ux / ul * seg - P[j]) * kb, py = P[j + 1] + (P[j0 + 1] + uy / ul * seg - P[j + 1]) * kb, pz = P[j + 2] + (P[j0 + 2] + uz / ul * seg - P[j + 2]) * kb;
+        // its length (follow the leader; the leader takes back part of the correction as velocity)
+        const ex = px - P[j0], ey = py - P[j0 + 1], ez = pz - P[j0 + 2], f = seg / (Math.hypot(ex, ey, ez) || 1e-9);
+        const fx = P[j0] + ex * f, fy = P[j0 + 1] + ey * f, fz = P[j0 + 2] + ez * f;
+        if (i > 1) { Q[j0] += (fx - px) * 0.9; Q[j0 + 1] += (fy - py) * 0.9; Q[j0 + 2] += (fz - pz) * 0.9; }
+        // her body, then the floor or whatever she lies on; a push adds no speed, and it slides with some friction
+        braidPush(fx, fy, fz, cols, r); px = _bp[0]; py = Math.max(fl, _bp[1]); pz = _bp[2];
+        if (px !== fx || py !== fy || pz !== fz) { const kx = px - fx, ky = py - fy, kz = pz - fz; Q[j] += kx + (px - kx - Q[j]) * 0.3; Q[j + 1] += ky + (py - ky - Q[j + 1]) * 0.3; Q[j + 2] += kz + (pz - kz - Q[j + 2]) * 0.3; }
+        P[j] = px; P[j + 1] = py; P[j + 2] = pz;
+      }
+      this.acc -= h; steps++;
+    }
+    if (this.acc > h) this.acc = 0;
+    this.draw();
+  }
+  draw() {
+    const NS = this.NS, RS = this.RS, A = this.A, na = A.length, n = this.n, P = this.P, pv = this.pv, cl = this.cl, hw = this.hw;
+    // the centre line through the points on her head and the hanging chain, in the space the mesh is drawn in
+    _bm.copy(this.parent.matrixWorld).invert();
+    let m = 0;
+    for (let i = 0; i < na; i++) pv[m++].copy(A[i]).applyMatrix4(_bm);
+    for (let i = 1; i < n; i++) pv[m++].set(P[3 * i], P[3 * i + 1], P[3 * i + 2]).applyMatrix4(_bm);
+    cl[0] = 0; for (let i = 1; i < m; i++) cl[i] = cl[i - 1] + pv[i].distanceTo(pv[i - 1]);
+    const Lt = cl[m - 1], La = cl[na - 1], C = this.C, T = this.T, Wd = this.Wd, Dd = this.Dd;
+    // even steps along it, on a smooth (Catmull-Rom) curve
+    for (let i = 0, k = 0; i < NS; i++) {
+      const s = Lt * i / (NS - 1); while (k < m - 2 && cl[k + 1] < s) k++;
+      const t = Math.min(1, Math.max(0, (s - cl[k]) / Math.max(1e-6, cl[k + 1] - cl[k]))), t2 = t * t, t3 = t2 * t;
+      const p0 = pv[Math.max(0, k - 1)], p1 = pv[k], p2 = pv[k + 1], p3 = pv[Math.min(m - 1, k + 2)];
+      for (const [c, o] of _xyz) C[3 * i + o] = 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t3);
+    }
+    // a frame carried along the curve (parallel transport), starting level with her head, so the braid lies flat on her back
+    _bv.set(this.bone.matrixWorld.elements[0], this.bone.matrixWorld.elements[1], this.bone.matrixWorld.elements[2]).transformDirection(_bm);
+    let wx = _bv.x, wy = _bv.y, wz = _bv.z;
+    for (let i = 0; i < NS; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(NS - 1, i + 1);
+      let tx = C[3 * b] - C[3 * a], ty = C[3 * b + 1] - C[3 * a + 1], tz = C[3 * b + 2] - C[3 * a + 2]; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      const dw = wx * tx + wy * ty + wz * tz; wx -= tx * dw; wy -= ty * dw; wz -= tz * dw; const wl = Math.hypot(wx, wy, wz) || 1; wx /= wl; wy /= wl; wz /= wl;
+      T[3 * i] = tx; T[3 * i + 1] = ty; T[3 * i + 2] = tz; Wd[3 * i] = wx; Wd[3 * i + 1] = wy; Wd[3 * i + 2] = wz;
+      Dd[3 * i] = ty * wz - tz * wy; Dd[3 * i + 1] = tz * wx - tx * wz; Dd[3 * i + 2] = tx * wy - ty * wx;
+    }
+    const pitch = 5.2 * hw, tuft = Math.min(0.055, 0.22 * Math.max(0.02, Lt - La)), sT = Lt - tuft, wT = 0.78, sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+    const pos = this.pos, nor = this.nor, ao = this.ao, uv = this.uv, Sk = this.Sk;
+    for (let k = 0; k < 3; k++) {
+      // the centre of this strand all the way down: it crosses over and under the other two (a figure of eight
+      // across the braid), gathers in at the tie and then splays a little into the tuft
+      for (let i = 0; i < NS; i++) {
+        const s = Lt * i / (NS - 1); let o1, o2;
+        if (s <= sT) {
+          const wf = s < La ? 0.42 + 0.58 * sm(s / La) : 1 - (1 - wT) * (s - La) / Math.max(1e-3, sT - La), ga = 1 - 0.55 * sm((s - sT + 0.4 * pitch) / (0.4 * pitch)), ph = TAU * s / pitch + TAU * k / 3;
+          o1 = 0.62 * hw * wf * ga * Math.sin(ph); o2 = 0.3 * hw * wf * ga * Math.sin(2 * ph);
+        } else {
+          const t = (s - sT) / tuft, ph = TAU * sT / pitch + TAU * k / 3;
+          o1 = (0.62 * 0.45 * hw * wT + 0.35 * hw * t) * Math.sin(ph); o2 = (0.3 * 0.45 * hw * wT + 0.15 * hw * t) * Math.sin(2 * ph);
+        }
+        for (let c = 0; c < 3; c++) Sk[3 * i + c] = C[3 * i + c] + Wd[3 * i + c] * o1 + Dd[3 * i + c] * o2;
+      }
+      for (let i = 0; i < NS; i++) {
+        const s = Lt * i / (NS - 1), a = Math.max(0, i - 1), b = Math.min(NS - 1, i + 1);
+        const rt = s <= sT ? 0.47 * hw * (s < La ? 0.42 + 0.58 * sm(s / La) : 1 - (1 - wT) * (s - La) / Math.max(1e-3, sT - La))
+          : 0.47 * hw * wT * Math.pow(Math.max(0, 1 - (s - sT) / tuft), 0.8) * (1 + 0.35 * Math.sin(Math.PI * Math.min(1, (s - sT) / tuft * 1.6)));
+        let tx = Sk[3 * b] - Sk[3 * a], ty = Sk[3 * b + 1] - Sk[3 * a + 1], tz = Sk[3 * b + 2] - Sk[3 * a + 2]; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+        let wx2 = Wd[3 * i], wy2 = Wd[3 * i + 1], wz2 = Wd[3 * i + 2]; const dw = wx2 * tx + wy2 * ty + wz2 * tz; wx2 -= tx * dw; wy2 -= ty * dw; wz2 -= tz * dw;
+        const wl = Math.hypot(wx2, wy2, wz2) || 1; wx2 /= wl; wy2 /= wl; wz2 /= wl;
+        const dx2 = ty * wz2 - tz * wy2, dy2 = tz * wx2 - tx * wz2, dz2 = tx * wy2 - ty * wx2;
+        // shade where the strand turns in toward the others (they hide each other's light)
+        let qx = Sk[3 * i] - C[3 * i], qy = Sk[3 * i + 1] - C[3 * i + 1], qz = Sk[3 * i + 2] - C[3 * i + 2]; const ql = Math.hypot(qx, qy, qz);
+        if (ql > 1e-6) { qx /= ql; qy /= ql; qz /= ql; } else { qx = Dd[3 * i]; qy = Dd[3 * i + 1]; qz = Dd[3 * i + 2]; }
+        for (let j = 0; j <= RS; j++) {
+          const [cj, sj] = _ring[j], v = (k * NS + i) * (RS + 1) + j, o = 3 * v;
+          const nx = cj * wx2 + sj * dx2, ny = cj * wy2 + sj * dy2, nz = cj * wz2 + sj * dz2;
+          pos[o] = Sk[3 * i] + nx * rt; pos[o + 1] = Sk[3 * i + 1] + ny * rt; pos[o + 2] = Sk[3 * i + 2] + nz * rt;
+          nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz;
+          const sh = 0.6 + 0.4 * Math.min(1, Math.max(0, 0.55 + 0.65 * (nx * qx + ny * qy + nz * qz)));
+          ao[o] = ao[o + 1] = ao[o + 2] = sh; uv[2 * v + 1] = s / 0.05;
+        }
+      }
+    }
+    const G2 = this.mesh.geometry.attributes; G2.position.needsUpdate = G2.normal.needsUpdate = G2.color.needsUpdate = G2.uv.needsUpdate = true;
+    // the tie, round the gathered strands
+    const iT = Math.min(NS - 1, Math.round(sT / Lt * (NS - 1))), rT = 0.62 * hw;
+    this.tie.position.set(C[3 * iT], C[3 * iT + 1], C[3 * iT + 2]); this.tie.quaternion.setFromUnitVectors(_bY, _bv.set(T[3 * iT], T[3 * iT + 1], T[3 * iT + 2]));
+    this.tie.scale.set(rT, 0.009, rT);
+  }
+  dispose() { this.parent.remove(this.mesh, this.tie); this.mesh.geometry.dispose(); this.mat.dispose(); }
+}
+// her scalp shell and braid, fitted to her head: the profile of the back of her skull along the middle gives the
+// braid's path, and every scalp vertex gets how much hair covers it and its direction from the skull's centre
+function buildBraid() {
+  const ce = cache.body;
+  if (!ce || !act.head || !bonesObj.head) { if (BRAID.cap) BRAID.cap.visible = false; if (BRAID.main) BRAID.main.mesh.visible = BRAID.main.tie.visible = false; return; }
+  const pos = ce.m.pos, nv = pos.length / 3, dom = ce.info.dom, hi = A.BONES.indexOf('head'), ni = A.BONES.indexOf('neck'), Bi = inv(boneX(HV)), u = HV.u;
+  const c = HCOLL ? HCOLL[0].c : mul(A.HEAD_COLL[0].c, u), T0 = 0.5, T1 = 2.75, NB = 80, rb = new Float32Array(NB), rv = new Int32Array(NB).fill(-1);
+  const cw = new Float32Array(nv), cd = new Float32Array(nv * 3), hp = new Float32Array(nv * 3), pad = new Uint8Array(nv), th0 = 0.72, th1 = 2.4, thp = (th0 + th1) / 2;
+  // the point the combed strands run to (mid-braid); the seam of their pattern runs from it down under the braid
+  const ax = [0, Math.cos(thp), -Math.sin(thp)], e1 = [0, Math.sin(thp), Math.cos(thp)], e2 = [1, 0, 0];
+  for (let v = 0; v < nv; v++) {
+    if (dom[v] !== hi && dom[v] !== ni) continue;
+    const p = ap(Bi, [pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]]), d = norm(sub(p, c)), q = mul(p, 1 / u);
+    cw[v] = A.scalpW(q); pad[v] = A.scalpW(q, 0.012) > 0 ? 1 : 0; hp.set(q, 3 * v); cd[3 * v] = dot(d, e1); cd[3 * v + 1] = dot(d, e2); cd[3 * v + 2] = dot(d, ax);
+    if (Math.abs(p[0]) < 0.012 * u) {
+      const dy = p[1] - c[1], dz = p[2] - c[2], th = Math.atan2(-dz, dy);
+      if (th >= T0 && th < T1) { const b = Math.floor((th - T0) / (T1 - T0) * NB), r = Math.hypot(dy, dz); if (r > rb[b]) { rb[b] = r; rv[b] = v; } }
+    }
+  }
+  for (let i = 0; i < NB; i++) if (!rb[i]) { let a = i - 1, b = i + 1; while (a >= 0 && !rb[a]) a--; while (b < NB && !rb[b]) b++; rb[i] = a >= 0 && b < NB ? (rb[a] + rb[b]) / 2 : a >= 0 ? rb[a] : b < NB ? rb[b] : 0.09 * u; }
+  const rs = rb.map((x, i) => (rb[Math.max(0, i - 1)] + 2 * x + rb[Math.min(NB - 1, i + 1)]) / 4);
+  const R = th => { const f = Math.min(NB - 1.001, Math.max(0, (th - T0) / (T1 - T0) * NB - 0.5)), i = Math.floor(f); return rs[i] + (rs[i + 1] - rs[i]) * (f - i); };
+  // the path, 2 mm of shell plus half the braid off the skin; low on the nape the neck carries it as it does the skin there
+  const hw = 0.017 * u, path = [], BX = boneX(HV), iH = restInv('head'), iN = restInv('neck'), si = ce.geo.attributes.skinIndex.array, sw = ce.geo.attributes.skinWeight.array, v3 = new THREE.Vector3();
+  for (let k = 0; k < 11; k++) {
+    const t = k / 10, th = th0 + (th1 - th0) * t, r = R(th) + 0.0035 + 0.5 * hw * (0.42 + 0.58 * t * t * (3 - 2 * t));
+    const q = ap(BX, [0, c[1] + r * Math.cos(th), c[2] - r * Math.sin(th)]);
+    const b0 = Math.min(NB - 1, Math.max(0, Math.floor((th - T0) / (T1 - T0) * NB))); let vv = -1;
+    for (let o = 0; o < NB && vv < 0; o++) vv = b0 + o < NB && rv[b0 + o] >= 0 ? rv[b0 + o] : b0 - o >= 0 && rv[b0 - o] >= 0 ? rv[b0 - o] : -1;
+    let wh = 0, wn = 0;
+    if (vv >= 0) for (let j = 0; j < 4; j++) { const bi = si[4 * vv + j]; if (bi === hi) wh += sw[4 * vv + j]; else if (bi === ni) wn += sw[4 * vv + j]; }
+    path.push({h: v3.fromArray(q).applyMatrix4(iH).toArray(), n: v3.fromArray(q).applyMatrix4(iN).toArray(), w: wh + wn > 0 ? wn / (wh + wn) : 0});
+  }
+  // the skin under the shell takes on the hair colour, so no scalp shows at its broken edge
+  ce.hairW ??= new Float32Array(nv);
+  for (let v = 0; v < nv; v++) ce.hairW[v] = Math.max(ce.hairW[v], cw[v]);
+  const idx = ce.m.idx;
+  if (!BRAID.cap) {
+    const g = new THREE.BufferGeometry(), src = ce.geo;
+    for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(k, src.attributes[k]);
+    g.setAttribute('cw', new THREE.BufferAttribute(new Float32Array(nv), 1)); g.setAttribute('cd', new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); g.setAttribute('hp', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx.length), 1));
+    BRAID.capMat = capMaterial();
+    const cap = BRAID.cap = new THREE.SkinnedMesh(g, BRAID.capMat); cap.frustumCulled = false; cap.receiveShadow = true;
+    hairRoot.add(cap); cap.bind(skel, new THREE.Matrix4());
+  }
+  const g = BRAID.cap.geometry, I = g.index.array; let m = 0;
+  for (let t = 0; t < idx.length; t += 3) { const a = idx[t], b = idx[t + 1], d = idx[t + 2]; if (pad[a] || pad[b] || pad[d]) { I[m++] = a; I[m++] = b; I[m++] = d; } }
+  g.setDrawRange(0, m); g.index.needsUpdate = true;
+  g.attributes.cw.array.set(cw); g.attributes.cw.needsUpdate = true; g.attributes.cd.array.set(cd); g.attributes.cd.needsUpdate = true; g.attributes.hp.array.set(hp); g.attributes.hp.needsUpdate = true;
+  BRAID.path = path; BRAID.hw = hw; BRAID.cap.visible = true;
+  if (BRAID.main) BRAID.main.setPath(path, hw); else BRAID.main = new Braid(bonesObj, hairRoot, path, hw);
+  BRAID.main.mesh.visible = BRAID.main.tie.visible = true;
 }
 // ---------------- cloth: skirts ----------------
 // A skirt is simulated fabric (cloth.js), not paint: its waistband rides the hips and the rest swings, drapes
@@ -1129,7 +1345,16 @@ function measureLimbs(pos) {
     const pc = x => { x.sort((m, k) => m - k); return x.length ? x[Math.floor(x.length * 0.95)] : 0.04; };
     LIMB_R[n] = [pc(near), pc(far)];
   }
-  // hair rests on her real shoulders and bust: a capsule along each shoulder top (neck base to shoulder joint) with
+  { // the back of her neck (the braid lies against it): how far the skin there is from the neck's axis
+    const a = SK.neck.t, b = SK.head.t, d = sub(b, a), dd = dot(d, d), ni = A.BONES.indexOf('neck'), bk = rot(SK.neck.R, [0, 0, -1]), rs = [];
+    for (let v = 0; v < nb; v++) {
+      if (dom[v] !== ni) continue;
+      const q = sub([pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]], a), t = dot(q, d) / dd, e = sub(q, mul(d, t));
+      if (t > 0.2 && t < 0.95 && dot(e, bk) > 0.7 * len(e)) rs.push(len(e));
+    }
+    rs.sort((x, y) => x - y); LIMB_R.neck = rs.length ? rs[Math.floor(rs.length * 0.8)] : 0.05;
+  }
+  // the braid rests on her real shoulders and bust: a capsule along each shoulder top (neck base to shoulder joint) with
   // its thickness measured from the mesh, and ellipsoids around the breasts
   const ch = A.BONES.indexOf('chest'), nk = A.BONES.indexOf('neck'), brW = cache.body.info.brW;
   for (const sd of ['L', 'R']) {
@@ -1147,7 +1372,7 @@ function measureLimbs(pos) {
     const ci = restInv('chest');
     SH_LOCAL[sd] = [new THREE.Vector3(...a).applyMatrix4(ci), new THREE.Vector3(...b).applyMatrix4(ci)];
   }
-  // long hair also lies on her back, waist and hips instead of sinking into them
+  // and lies on her back, waist and hips instead of sinking into them
   const abI = A.BONES.indexOf('abdomen'), pvI = A.BONES.indexOf('pelvis');
   HAIR_ELL = [ellAround('breast_L', v => brW[v] > 0.5 && pos[3 * v] > 0, 1.06), ellAround('breast_R', v => brW[v] > 0.5 && pos[3 * v] < 0, 1.06),
     ellAround('abdomen', v => dom[v] === abI, 1.04), ellAround('pelvis', v => dom[v] === pvI && brW[v] < 0.5, 1.03)].filter(Boolean);
@@ -1181,34 +1406,35 @@ function hairBounds(cols) {
   }
   return cols;
 }
-function hairColliders() {
+// her body as simple shapes for the braid to rest on and fall around (for her own bones, or a copy's)
+function hairColliders(bo = bonesObj) {
   const out = [];
   const addC = (bn, list, u) => {
-    if (!act[bn]) return;
-    const bo = bonesObj[bn], me = bo.matrixWorld.elements, ie = new THREE.Matrix4().copy(bo.matrixWorld).invert().elements;
+    if (!act[bn] || !bo[bn]) return;
+    const m = bo[bn].matrixWorld, me = m.elements, ie = new THREE.Matrix4().copy(m).invert().elements;
     for (const c of list) out.push({me, ie, c: mul(c.c, u), r: mul(c.r, u * 1.04)});
   };
   addC('head', (HCOLL || A.HEAD_COLL.map(c => ({c: mul(c.c, HV.u), r: mul(c.r, HV.u)}))).map(c => ({c: add(c.c, HOFF), r: c.r})), 1);
   addC('chest', A.chestColl({shoulders: 1 + 0.12 * (S.p.shoulders ?? 0)}), SK.chest.u);
-  // long hair falls over the shoulders and arms instead of through them
+  const wp = n => { const m = bo[n].matrixWorld.elements; return [m[12], m[13], m[14]]; }, u = SK.pelvis.u;
+  if (LIMB_R.neck && act.neck && bo.neck) out.push({a: wp('neck'), b: wp('head'), r: LIMB_R.neck});
+  // over the shoulders and arms instead of through them (the shoulder line starts out from the neck: at the neck
+  // itself its round end would stand off her back)
   for (const sd of ['L', 'R']) {
-    const r = LIMB_R['shoulder_' + sd]; if (!r || !act['upperArm_' + sd]) continue;
-    if (!SH_LOCAL[sd]) continue;
-    const cm = bonesObj.chest.matrixWorld;
-    out.push({a: SH_LOCAL[sd][0].clone().applyMatrix4(cm).toArray(), b: SH_LOCAL[sd][1].clone().applyMatrix4(cm).toArray(), r: r + 0.005});
+    const r = LIMB_R['shoulder_' + sd]; if (!r || !act['upperArm_' + sd] || !SH_LOCAL[sd]) continue;
+    const cm = bo.chest.matrixWorld, a = SH_LOCAL[sd][0].clone().lerp(SH_LOCAL[sd][1], 0.4).applyMatrix4(cm), b = SH_LOCAL[sd][1].clone().applyMatrix4(cm);
+    out.push({a: a.toArray(), b: b.toArray(), r: r + 0.005});
   }
-  // upper arms and forearms, so hair falls over them as she lifts or crosses her arms
-  const wp = n => { const m = bonesObj[n].matrixWorld.elements; return [m[12], m[13], m[14]]; }, u = SK.pelvis.u;
   for (const sd of ['L', 'R']) {
     if (!act['upperArm_' + sd]) continue;
     out.push({a: wp('upperArm_' + sd), b: wp('forearm_' + sd), r: 0.045 * u});
     out.push({a: wp('forearm_' + sd), b: wp('hand_' + sd), r: 0.034 * u});
   }
   for (const el of HAIR_ELL) {
-    const bo = bonesObj[el.bone]; if (!bo) continue;
-    out.push({me: bo.matrixWorld.elements, ie: new THREE.Matrix4().copy(bo.matrixWorld).invert().elements, c: el.c, r: el.r});
+    const b = bo[el.bone]; if (!b) continue;
+    out.push({me: b.matrixWorld.elements, ie: new THREE.Matrix4().copy(b.matrixWorld).invert().elements, c: el.c, r: el.r});
   }
-  return out;
+  return hairBounds(out);
 }
 
 function paint() {
@@ -4709,11 +4935,11 @@ function sane(o) {
   if (!HORNS[p.horns]) p.horns = 'none';
   if (!/^#[0-9a-f]{6}$/i.test(p.horn)) p.horn = DEFP.horn;
   p.top = 'none'; p.bottom = 'none';
-  // only the curly styles remain: any other hairstyle becomes Curly
-  o.att = o.att.map(a => /^hair_/.test(a?.type) && !HAIRS.some(h => h[0] === a.type) ? {...a, type: 'hair_curly'} : a);
-  for (const [k, a, b] of [['hairOp', 0.3, 1], ['hairThick', 0.5, 2], ['browThick', 0.5, 1.8], ['browLen', 0.75, 1.2], ['browArch', -1, 1], ['browDens', 0.4, 1.6], ['browDark', 0.4, 1.8], ['hairFric', 0, 2], ['hairVol', 0, 3], ['hairInter', 0, 1], ['hornSize', 0.4, 2], ['hornTilt', -0.8, 0.8], ['hornSpread', -1, 1]]) if (typeof p[k] !== 'number' || !(p[k] >= a && p[k] <= b)) p[k] = DEFP[k];
-  // the face and limbs come with the realistic body: only hair and brows are attached
-  const att = o.att.filter(a => a && A.LIB[a.type] && (A.LIB[a.type].scalp || a.type === 'brow') && a.bone === 'head' && Array.isArray(a.p) && Array.isArray(a.n));
+  // her hair is one braid now: the old hairstyles' settings go
+  for (const k of ['hairOp', 'hairThick', 'hairFric', 'hairVol', 'hairInter']) delete p[k];
+  for (const [k, a, b] of [['braidLen', 0, 1], ['browThick', 0.5, 1.8], ['browLen', 0.75, 1.2], ['browArch', -1, 1], ['browDens', 0.4, 1.6], ['browDark', 0.4, 1.8], ['hornSize', 0.4, 2], ['hornTilt', -0.8, 0.8], ['hornSpread', -1, 1]]) if (typeof p[k] !== 'number' || !(p[k] >= a && p[k] <= b)) p[k] = DEFP[k];
+  // the face and limbs come with the realistic body: only the brows are attached
+  const att = o.att.filter(a => a && a.type === 'brow' && a.bone === 'head' && Array.isArray(a.p) && Array.isArray(a.n));
   return {p, att, nid: Math.max(o.nid | 0, ...att.map(a => a.id + 1), 20)};
 }
 
@@ -4843,9 +5069,7 @@ function randomizeS() {
   S.p.base = choose(A.WEAR.base.map(x => x[0]).filter(x => x !== 'none'));
   S.p.top = 'none'; S.p.bottom = 'none';
   S.p.browStyle = choose(Object.keys(A.BROWS)); S.p.browThick = 0.8 + Math.random() * 0.5; S.p.browArch = gauss() * 0.3;
-  S.att = S.att.filter(a => !A.LIB[a.type]?.scalp);
-  const hs = choose(HAIRS.slice(1).map(h => h[0]));
-  S.att.push({id: S.nid++, type: hs, bone: 'head', p: [0, 0.2, 0], n: [0, 1, 0], size: 1, spin: 0, d: 0});
+  S.p.braidLen = 0.25 + Math.random() * 0.7;
 }
 function faceQuick(kind, name) {
   const keys = FACE_KEYS();
@@ -4896,7 +5120,6 @@ document.addEventListener('click', e => {
   el.dispatchEvent(new Event('input'));
   clearTimeout(nudgeT); nudgeT = setTimeout(() => el.dispatchEvent(new Event('change')), 500);
 });
-const HAIRS = [['none', 'None'], ['hair_long', 'Long'], ['hair_xlong', 'Very long'], ['hair_waves', 'Long waves'], ['hair_curly', 'Curly'], ['hair_curlylong', 'Long curls'], ['hair_shortcurly', 'Short curls'], ['hair_afro', 'Afro']];
 const BROWSL = [['browThick', 'Thickness', 0.5, 1.8], ['browLen', 'Length', 0.75, 1.2], ['browArch', 'Arch', -1, 1], ['browDens', 'Density', 0.4, 1.6], ['browDark', 'Darkness', 0.4, 1.8]];
 function buildBodyTab() {
   const sw = k => `<h2>${CNAME[k]}</h2><div class="swatches" role="group" aria-label="${CNAME[k]} colour">${SWATCH[k].map(c => `<button class="sw" data-k="${k}" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input type="color" id="c-${k}" aria-label="Custom ${CNAME[k].toLowerCase()} colour"></div>`;
@@ -4912,11 +5135,8 @@ function buildBodyTab() {
     `<div class="chips"><button class="chip" data-formopt="formHair" aria-pressed="false">Form hair colour</button><button class="chip" data-formopt="formHorns" aria-pressed="false">Form horns</button><button class="chip" data-formopt="formAura" aria-pressed="false">Powered-up aura</button></div>` +
     `<h2>Base layer</h2><div class="chips" role="group" aria-label="Base layer">${A.WEAR.base.map(w => `<button class="chip" data-wear="base" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('cloth');
   $('tab-hair').innerHTML =
-    `<h2>Hair style</h2><div class="chips" role="group" aria-label="Hair style">${HAIRS.map(([k, l]) => `<button class="chip" data-hair="${k}" aria-pressed="false">${l}</button>`).join('')}</div>` +
-    `<div class="chips" style="margin-top:6px"><button class="chip" id="hairset">Adjust length and stiffness…</button></div>` +
-    slider('s-hairOp', 'Hair opacity', 0.3, 1, 0.01, S.p.hairOp, pct) + slider('s-hairThick', 'Strand thickness', 0.5, 2, 0.02, S.p.hairThick, pct) +
-    `<h2>Hair physics</h2><label class="ctl"><input type="checkbox" id="hairInter"> Strands touch each other (volume and friction)</label>` +
-    slider('s-hairFric', 'Strand friction (moves together)', 0, 2, 0.02, S.p.hairFric, pct) + slider('s-hairVol', 'Volume (strands push apart)', 0, 3, 0.02, S.p.hairVol, pct) + sw('hair') +
+    `<h2>Braid</h2><p class="note">Her hair is pulled back close to her head into one braid. Pick its colour and length.</p>` +
+    slider('s-braidLen', 'Braid length', 0, 1, 0.01, S.p.braidLen ?? 0.55, braidTxt) + sw('hair') +
     `<h2>Eyebrow shape</h2><div class="chips" role="group" aria-label="Eyebrow shape">${Object.entries(A.BROWS).map(([k, b]) => `<button class="chip" data-brow="${k}" aria-pressed="false">${esc(b.name)}</button>`).join('')}</div>` +
     BROWSL.map(([k, l, a, b]) => slider('s-' + k, l, a, b, 0.01, S.p[k], k === 'browArch' ? sgn : pct)).join('') +
     `<p class="note">Eyebrows take the hair colour; Darkness makes them lighter or deeper. Brow height and angle are on the Face tab.</p>`;
@@ -4965,24 +5185,12 @@ function buildBodyTab() {
     el.addEventListener('change', () => { if (k === 'browDark') { for (const st of strands) if (st.a.type === 'brow') st.mat.uniforms.uShade.value = (st.spec.shade ?? 1) * S.p.browDark; } else requestBuild('full'); commit(); });
   }
   $('tab-hair').addEventListener('click', e => {
-    const hr = e.target.closest('[data-hair]');
-    if (hr) {
-      S.att = S.att.filter(a => !A.LIB[a.type]?.scalp);
-      if (hr.dataset.hair !== 'none') S.att.push({id: S.nid++, type: hr.dataset.hair, bone: 'head', p: [0, 0.2, 0], n: [0, 1, 0], size: 1, spin: 0, d: 0});
-      syncBodyTab(); commit(); requestBuild('full');
-    }
     const br = e.target.closest('[data-brow]');
     if (br) { S.p.browStyle = br.dataset.brow; syncBodyTab(); commit(); requestBuild('full'); }
-    if (e.target.id === 'hairset') { const a = S.att.find(x => A.LIB[x.type]?.scalp); if (a) setSel({kind: 'att', id: a.id}); else showHint('Pick a hair style first.', 2500); }
     const s = e.target.closest('.sw');
     if (s) setColor(s.dataset.k, s.dataset.c, true);
   });
-  $('hairInter').checked = (S.p.hairInter ?? 1) > 0; $('hairInter').addEventListener('change', e => { S.p.hairInter = e.target.checked ? 1 : 0; commit(); });
-  for (const k of ['hairOp', 'hairThick', 'hairFric', 'hairVol']) {
-    const el = $('s-' + k);
-    el.addEventListener('input', () => { S.p[k] = +el.value; $('s-' + k + '-o').textContent = pct(S.p[k]); });
-    el.addEventListener('change', () => commit());
-  }
+  { const el = $('s-braidLen'); el.addEventListener('input', () => { S.p.braidLen = +el.value; $('s-braidLen-o').textContent = braidTxt(S.p.braidLen); }); el.addEventListener('change', () => commit()); }
   for (const [k, , , , , f, live] of [...SL, ['shapeAmt', '', 0, 1, 0.01, pct], ['faceAmt', '', 0, 1, 0.01, pct]]) {
     const el = $('s-' + k);
     el.addEventListener('input', () => { S.p[k] = +el.value; $('s-' + k + '-o').textContent = f(S.p[k]); if (!live) requestLive(); });
@@ -5024,10 +5232,8 @@ function syncBodyTab() {
     document.querySelectorAll(`.sw[data-k="${k}"]`).forEach(b => b.classList.toggle('on', b.dataset.c.toLowerCase() === S.p[k].toLowerCase()));
   }
   document.querySelectorAll('[data-shape]').forEach(b => { const on = S.p.shape === b.dataset.shape; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  const hs = S.att.find(a => A.LIB[a.type]?.scalp)?.type ?? 'none';
-  document.querySelectorAll('[data-hair]').forEach(b => { const on = hs === b.dataset.hair; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  { const hi = $('hairInter'); if (hi) hi.checked = (S.p.hairInter ?? 1) > 0; }
-  for (const k of ['shapeAmt', 'faceAmt', 'hairOp', 'hairThick', 'hairFric', 'hairVol']) { const el = $('s-' + k); if (el) { el.value = S.p[k]; $('s-' + k + '-o').textContent = pct(S.p[k]); } }
+  { const el = $('s-braidLen'); if (el) { el.value = S.p.braidLen ?? 0.55; $('s-braidLen-o').textContent = braidTxt(el.value); } }
+  for (const k of ['shapeAmt', 'faceAmt']) { const el = $('s-' + k); if (el) { el.value = S.p[k]; $('s-' + k + '-o').textContent = pct(S.p[k]); } }
   document.querySelectorAll('[data-face]').forEach(b => { const on = S.p.face === b.dataset.face; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('[data-horn]').forEach(b => { const on = (S.p.horns || 'none') === b.dataset.horn; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   for (const k of ['hornSize', 'hornTilt', 'hornSpread']) { const el = $('s-' + k); if (el) { el.value = S.p[k]; $('s-' + k + '-o').textContent = (k === 'hornSize' ? pct : sgn)(S.p[k]); } }
@@ -5129,13 +5335,6 @@ function setPlacing(type) {
   stage.classList.toggle('placing', !!type);
   showHint(type ? `Click on the body to attach: ${A.LIB[type].name}. Press Esc to cancel.` : '');
   renderAdd();
-}
-function addStyle(type) {
-  if (!act.head) { showHint('Restore the head first: hair grows on the head.', 3000); return; }
-  const L = A.LIB[type];
-  if (L.scalp) S.att = S.att.filter(a => !(a.bone === 'head' && A.LIB[a.type]?.scalp));
-  const a = {id: S.nid++, type, bone: 'head', p: [0, 0.2, 0], n: [0, 1, 0], size: 1, spin: 0, d: 0};
-  S.att.push(a); commit(); requestBuild('full'); setSel({kind: 'att', id: a.id});
 }
 let hintT = 0;
 function showHint(t, ms) {
@@ -5253,9 +5452,8 @@ $('tab-parts').addEventListener('click', e => {
 });
 $('tab-add').addEventListener('click', e => {
   const c = e.target.closest('[data-lib]'); if (!c) return;
-  const k = c.dataset.lib, L = A.LIB[k];
+  const k = c.dataset.lib;
   if (world) exitPhysics();
-  if (L.scalp) { setPlacing(null); addStyle(k); return; }
   setPlacing(placing === k ? null : k);
 });
 $('m-sculpt').addEventListener('click', () => { if (world) exitPhysics(); });
@@ -5350,171 +5548,26 @@ function updateEyes() {
     e.quaternion.setFromUnitVectors(Zv, dv);
   }
 }
-// Hair-to-hair interaction on a voxel grid (the method real-time hair renderers use): every simulated point drops its
-// mass and velocity into the grid. Each point then (1) takes on part of its neighbours' average velocity: friction
-// between strands, so hair moves as one soft mass instead of single jittery wisps; (2) is pushed down the density
-// gradient where strands crowd: hair keeps its volume and lies in layers instead of passing through itself; and
-// (3) feels less wind the deeper it sits inside the hair (shielding).
-const HGR = {cell: 0.02, n: [0, 0, 0], o: [0, 0, 0], d: new Float32Array(0), vx: null, vy: null, vz: null, mean: 0, ok: false};
-function hairGrid(list, pass) {
-  const c = HGR.cell; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9, cnt = 0;
-  for (const st of list) { const P = st.P, m = st.ng * st.N * 3; for (let j = 0; j < m; j += 3) { const x = P[j], y = P[j + 1], z = P[j + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; } cnt += m; }
-  if (!cnt) { HGR.ok = false; return; }
-  const nx = Math.min(48, Math.ceil((x1 - x0) / c) + 3), ny = Math.min(80, Math.ceil((y1 - y0) / c) + 3), nz = Math.min(48, Math.ceil((z1 - z0) / c) + 3), tot = nx * ny * nz;
-  if (HGR.d.length < tot) { HGR.d = new Float32Array(tot); HGR.vx = new Float32Array(tot); HGR.vy = new Float32Array(tot); HGR.vz = new Float32Array(tot); }
-  const D = HGR.d, VX = HGR.vx, VY = HGR.vy, VZ = HGR.vz; D.fill(0, 0, tot); VX.fill(0, 0, tot); VY.fill(0, 0, tot); VZ.fill(0, 0, tot);
-  HGR.n = [nx, ny, nz]; HGR.o = [x0 - c, y0 - c, z0 - c];
-  const ox = x0 - c, oy = y0 - c, oz = z0 - c, sxy = nx * ny;
-  // splat with trilinear weights
-  for (const st of list) {
-    const P = st.P, Q = st.Q, N = st.N;
-    for (let s = 0; s < st.ng; s++) for (let i = 1; i < N; i++) {
-      const j = (s * N + i) * 3, gx = (P[j] - ox) / c, gy = (P[j + 1] - oy) / c, gz = (P[j + 2] - oz) / c;
-      const ix = Math.min(nx - 2, Math.max(0, gx | 0)), iy = Math.min(ny - 2, Math.max(0, gy | 0)), iz = Math.min(nz - 2, Math.max(0, gz | 0)), fx = gx - ix, fy = gy - iy, fz = gz - iz;
-      const vx = P[j] - Q[j], vy = P[j + 1] - Q[j + 1], vz = P[j + 2] - Q[j + 2];
-      for (let k = 0; k < 8; k++) {
-        const a = k & 1, b = (k >> 1) & 1, d = k >> 2, w = (a ? fx : 1 - fx) * (b ? fy : 1 - fy) * (d ? fz : 1 - fz), q = ix + a + (iy + b) * nx + (iz + d) * sxy;
-        D[q] += w; VX[q] += vx * w; VY[q] += vy * w; VZ[q] += vz * w;
-      }
-    }
-  }
-  let sum = 0, nz0 = 0;
-  for (let q = 0; q < tot; q++) if (D[q] > 1e-4) { VX[q] /= D[q]; VY[q] /= D[q]; VZ[q] /= D[q]; sum += D[q]; nz0++; }
-  HGR.mean = nz0 ? sum / nz0 : 1; HGR.ok = true;
-  // apply: friction toward the local average velocity, and a push out of crowded cells
-  const FR = 0.1 + 0.1 * (S.p.hairFric ?? 1), RHO = HGR.mean * 1.6, PUSH = 0.0011 * (S.p.hairVol ?? 1);
-  for (const st of list) {
-    const P = st.P, Q = st.Q, N = st.N;
-    for (let s = 0; s < st.ng; s++) {
-      const pin = st.pinS ? st.pinS[s] : 0;
-      for (let i = Math.max(2, pin + 1); i < N; i++) {
-        const j = (s * N + i) * 3, gx = (P[j] - ox) / c, gy = (P[j + 1] - oy) / c, gz = (P[j + 2] - oz) / c;
-        const ix = Math.min(nx - 2, Math.max(1, Math.round(gx))), iy = Math.min(ny - 2, Math.max(1, Math.round(gy))), iz = Math.min(nz - 2, Math.max(1, Math.round(gz))), q = ix + iy * nx + iz * sxy;
-        const t = i / (N - 1), f = FR * (0.4 + 0.6 * t);
-        // velocity smoothing (keeps momentum: Q moves, P stays)
-        Q[j] += ((P[j] - Q[j]) - VX[q]) * f; Q[j + 1] += ((P[j + 1] - Q[j + 1]) - VY[q]) * f; Q[j + 2] += ((P[j + 2] - Q[j + 2]) - VZ[q]) * f;
-        const dn = D[q];
-        if (dn > RHO) {
-          let gxd = D[q + 1] - D[q - 1], gyd = D[q + nx] - D[q - nx], gzd = D[q + sxy] - D[q - sxy];
-          const gl = Math.hypot(gxd, gyd, gzd);
-          if (gl > 1e-6) {
-            const k = Math.min(1, dn / RHO - 1) * PUSH / gl; gxd *= k; gyd *= k; gzd *= k;
-            P[j] -= gxd; P[j + 1] -= gyd; P[j + 2] -= gzd; Q[j] -= gxd * 0.8; Q[j + 1] -= gyd * 0.8; Q[j + 2] -= gzd * 0.8;
-          }
-        }
-      }
-    }
-  }
-}
-// how deep a point sits inside the hair (0 outside .. 1 deep), from the last grid
-function hairShield(x, y, z) {
-  if (!HGR.ok) return 0;
-  const c = HGR.cell, [nx, ny, nz] = HGR.n, ix = Math.round((x - HGR.o[0]) / c), iy = Math.round((y - HGR.o[1]) / c), iz = Math.round((z - HGR.o[2]) / c);
-  if (ix < 0 || iy < 0 || iz < 0 || ix >= nx || iy >= ny || iz >= nz) return 0;
-  return Math.min(1, HGR.d[ix + iy * nx + iz * nx * ny] / (HGR.mean * 2.5));
-}
-// ---- hair physics on a background thread. The worker runs the very same strand code (step, restMask, hairGrid
-// below, sent across as text), on its own copy of the guide strands; each frame it is given the bones and body shapes
-// and sends the guide points back. Its answer is a frame old, so before drawing it is carried along by however far
-// each strand's bone has moved since. If a worker cannot start, the hair simply runs here as before. ----
-const HW = {w: null, failed: false, busy: false, since: 0, gen: 0, acc: 0, res: null};
-function hairWorkerSrc() {
-  const fn = (f, name) => f.toString().replace(new RegExp('^' + name + '\\s*\\('), 'function (');
-  return `'use strict';
-let time = 0; const G = {grav: 1}, PWR = {l: 0}, S = {p: {}};
-const HGR = {cell: 0.02, n: [0, 0, 0], o: [0, 0, 0], d: new Float32Array(0), vx: null, vy: null, vz: null, mean: 0, ok: false};
-${hairBounds.toString()}
-${hairGrid.toString()}
-${hairShield.toString()}
-const stepFn = ${fn(Strands.prototype.step, 'step')};
-const maskFn = ${fn(Strands.prototype.restMask, 'restMask')};
-let gen = -1, list = [], acc = 0;
-onmessage = e => {
-  const m = e.data;
-  if (m.t === 'init') {
-    gen = m.gen; acc = 0;
-    list = m.strands.map(d => Object.assign(d, {P: new Float32Array(d.ng * d.N * 3), Q: new Float32Array(d.ng * d.N * 3), init: false, mask: null, maskN: 0,
-      bone: {matrixWorld: {elements: null}}, spec: {len: d.len}, a: {type: d.type}, step: stepFn, restMask: maskFn}));
-    return;
-  }
-  if (m.t === 'mask') { for (const s of list) s.mask = null; return; }
-  if (m.t !== 'step' || m.gen !== gen) return;
-  time = m.time; G.grav = m.grav; PWR.l = m.lift; S.p = m.sp;
-  const cols = hairBounds(m.cols), h = 1 / 90;
-  for (let i = 0; i < list.length; i++) list[i].bone.matrixWorld.elements = m.mats[i];
-  acc += m.dt; let steps = 0;
-  while (acc >= h && steps < m.max) { for (const s of list) s.step(h, m.wind, s.collide ? cols : []); acc -= h; steps++; }
-  if (acc > h) acc = 0;
-  if (steps && m.grid) hairGrid(list.filter(s => s.len > 0.03 && s.type !== 'brow' && s.type !== 'lash'));
-  const out = list.map(s => s.P.slice());
-  postMessage({gen, out, mats: m.mats}, out.map(a => a.buffer));
-};`;
-}
-function hairWorkerInit() {
-  if (HW.failed) return;
-  if (!HW.w) {
-    try {
-      const url = URL.createObjectURL(new Blob([hairWorkerSrc()], {type: 'text/javascript'}));
-      HW.w = new Worker(url);
-      HW.w.onmessage = e => { if (e.data.gen === HW.gen) { HW.res = e.data; HW.busy = false; } };
-      HW.w.onerror = e => { console.warn('Hair worker stopped; hair physics continues on the main thread.', e.message || ''); hairWorkerFail(); };
-    } catch (e) { hairWorkerFail(); return; }
-  }
-  HW.gen++; HW.busy = false; HW.res = null; HW.acc = 0;
-  HW.w.postMessage({t: 'init', gen: HW.gen, strands: strands.map(s => ({N: s.N, ng: s.ng, rest: s.rest.slice(0, s.ng * s.N * 3), sl: s.sl.slice(0, s.ng * (s.N - 1)),
-    k: s.k, bend: s.bend, pinS: s.pinS ? s.pinS.slice(0, s.ng) : null, len: s.spec.len, type: s.a.type, collide: !!s.collide}))});
-}
-function hairWorkerFail() { HW.failed = true; try { HW.w?.terminate(); } catch (e) {} HW.w = null; for (const s of strands) s.init = false; }
-const _hwA = new THREE.Matrix4(), _hwB = new THREE.Matrix4();
-// send this frame's job if the worker is free, and lay its latest answer into the strands, moved with their bones
-function hairWorkerFrame(dt, wind) {
-  HW.acc += dt;
-  if (HW.busy && performance.now() - HW.since > 1500) HW.busy = false; // a lost answer: ask again
-  if (!HW.busy) {
-    HW.busy = true; HW.since = performance.now();
-    HW.w.postMessage({t: 'step', gen: HW.gen, dt: HW.acc, time, grav: G.grav, lift: PWR.l, wind, cols: hairColliders(), max: PERF.on ? 1 : 3,
-      mats: strands.map(s => s.bone.matrixWorld.elements.slice()), grid: (S.p.hairInter ?? 1) > 0 && !PERF.on, sp: {hairFric: S.p.hairFric, hairVol: S.p.hairVol}});
-    HW.acc = 0;
-  }
-  const r = HW.res; if (!r || r.out.length !== strands.length) return false;
-  for (let i = 0; i < strands.length; i++) {
-    const s = strands[i], src = r.out[i], P = s.P, n = src.length;
-    _hwB.fromArray(r.mats[i]).invert(); _hwA.fromArray(s.bone.matrixWorld.elements).multiply(_hwB);
-    const e = _hwA.elements;
-    if (Math.abs(e[12]) + Math.abs(e[13]) + Math.abs(e[14]) + Math.abs(e[0] - 1) + Math.abs(e[5] - 1) + Math.abs(e[10] - 1) < 1e-7) { P.set(src); continue; }
-    for (let j = 0; j < n; j += 3) {
-      const x = src[j], y = src[j + 1], z = src[j + 2];
-      P[j] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[j + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[j + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-    }
-  }
-  return true;
-}
 function updateHair(dt) {
-  if (!strands.length) return;
+  const h = 1 / 90, w = G.wind * 6, wind = [w * (0.75 + 0.35 * Math.sin(time * 1.3) + 0.2 * Math.sin(time * 3.7)), w * 0.1 * Math.sin(time * 2.1), w * 0.35 * Math.cos(time * 0.9)];
   hairAcc += dt;
-  const h = 1 / 90;
   let steps = 0;
-  const w = G.wind * 6, wind = [w * (0.75 + 0.35 * Math.sin(time * 1.3) + 0.2 * Math.sin(time * 3.7)), w * 0.1 * Math.sin(time * 2.1), w * 0.35 * Math.cos(time * 0.9)];
-  if (HW.w) { hairAcc = 0; if (!hairWorkerFrame(dt, wind)) return; }
-  else {
-  const cols = hairBounds(hairColliders()), long = strands.filter(s => s.spec.len > 0.03 && s.a.type !== 'brow' && s.a.type !== 'lash');
-  const maxSteps = PERF.on ? 1 : 2;
-  while (hairAcc >= h && steps < maxSteps) {
-    for (const s of strands) s.step(h, wind, s.collide ? cols : []);
-    hairAcc -= h; steps++;
-  }
-  // hair against hair once per frame: it shapes volume and shields from wind, and does not need every substep
-  if (steps && long.length && (S.p.hairInter ?? 1) > 0 && !PERF.on) hairGrid(long);
-  if (hairAcc > h) hairAcc = PERF.on ? hairAcc % h : 0;
-  }
+  while (hairAcc >= h && steps < 2) { for (const s of strands) s.step(h, wind); hairAcc -= h; steps++; }
+  if (hairAcc > h) hairAcc = 0;
   for (const s of strands) s.follow();
-  hairU.uOp.value = S.p.hairOp ?? 0.9; hairU.uThick.value = (S.p.hairThick ?? 1) * (PERF.on ? 1.4 : 1);
+  hairU.uThick.value = PERF.on ? 1.4 : 1;
   hairU.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, renderer.domElement.height);
   const V = camera.position.clone().sub(controls.target).normalize(), H = norm(add(LDIR.k, V.toArray())), base = new THREE.Color(S.p.hair);
   if (WET.k > 0.01) base.multiplyScalar(1 - 0.3 * WET.k);
   if (PWR.sw > 0.01 && S.p.formHair && TRANS[PWR.skin]) base.lerp(_fxc.set(TRANS[PWR.skin].hair), PWR.sw);
   if (PWR.g > 0.01) base.lerp(PWR.hair, PWR.g).multiplyScalar(1 + PWR.glow * PWR.g * (0.9 + 0.1 * Math.sin(time * 13)));
   for (const s of strands) s.draw(LDIR.k, H, base);
+  const B = BRAID.main;
+  if (B) {
+    const on = !BRAID.hide && !!act.head;
+    B.mesh.visible = B.tie.visible = on; if (BRAID.cap) BRAID.cap.visible = on;
+    if (on) { B.len = braidLenM(S.p.braidLen); B.update(dt, hairColliders(), wind, bonesObj, base); BRAID.capMat.color.copy(base); }
+  }
 }
 function frame() {
   requestAnimationFrame(frame);
@@ -6241,7 +6294,7 @@ function stepDress(dt) {
       _tm.makeBasis(new THREE.Vector3().crossVectors(up, n).normalize(), up, n); g.quaternion.setFromRotationMatrix(_tm);
       g.visible = DRS.turban > 0.01; g.scale.setScalar(sc * (0.7 + 0.3 * DRS.turban));
     }
-    for (const st of strands) if (st.a.type !== 'brow' && st.a.type !== 'lash') st.line.visible = DRS.turban < 0.35;
+    BRAID.hide = DRS.turban >= 0.35;
   }
   // costume sweep
   COSS.k += Math.sign(COSS.goal - COSS.k) * Math.min(Math.abs(COSS.goal - COSS.k), dt / 1.3);
@@ -7575,7 +7628,7 @@ function initClub() {
 // eyes, hair, makeup; base layer off) and given a skeleton of her own. Each dances the pole routines on her own clock,
 // gliding from one move to the next, her hair riding her head on a damped spring (it trails, swings and sags).
 const CREW = {list: [], busy: false, on: localStorage.getItem('bc_crew') !== '0', tried: false};
-const CREW_POLES = [{x: 2.25, z: -2.95, face: -0.6}, {x: -2.45, z: -0.85, face: 0.9}, {x: -3.0, z: 3.2, face: 1.45}], CREW_H = 0.42, CREW_HAIR = ['hair_long', 'hair_xlong', 'hair_waves', 'hair_curlylong', 'hair_curly'];
+const CREW_POLES = [{x: 2.25, z: -2.95, face: -0.6}, {x: -2.45, z: -0.85, face: 0.9}, {x: -3.0, z: 3.2, face: 1.45}], CREW_H = 0.42;
 // the dancers' figures: one hourglass, one curvy, one plus size, each with one of the beautiful faces and her makeup done
 const CREW_BODY = {
   Hourglass: {mWeight: 0.46, mMuscle: 0.55, mProp: 1, cup: 0.74, firm: 0.78, waist: -0.35, belly: -0.4, hips: 0.25, glutes: 0.45, thighs: 0.1, shape: 'neat-hourglass', shapeAmt: 0.85, sagBust: 0.12, sagGlute: 0.1, sagBelly: 0.1, thighGap: 0.55},
@@ -7604,14 +7657,10 @@ function cloneU() {
   o.uTime = U.uTime; if (U.uWet) o.uWet = {value: 0}; if (o.uLaugh) o.uLaugh.value = 0; if (o.uPout) o.uPout.value = 0; if (o.uYawn) o.uYawn.value = 0;
   return o;
 }
-function crewHairMat(src, sw, len) {
+function crewHairMat(src) {
   const u = src.uniforms, m = new THREE.ShaderMaterial({
-    uniforms: {...hairU, uColor: {value: u.uColor.value.clone()}, uW: {value: u.uW.value}, uShade: {value: u.uShade.value}, uMinA: {value: u.uMinA.value},
-      uSway: sw.sway, uGrav: sw.grav, uFl: sw.fl, uTime: U.uTime, uLen: {value: len}},
-    vertexShader: src.vertexShader.replace('void main(){', 'uniform vec3 uSway; uniform vec3 uGrav; uniform vec3 uFl; uniform float uTime; uniform float uLen;\nvoid main(){')
-      .replace('vec3 p = position;', `float tw = pow(aT, 1.6), tl = min(uLen, 0.6);
-        vec3 lp = position + (uSway + uGrav * tl * 0.55) * tw + uFl * (tw * tl * (0.5 + 0.5 * sin(uTime * 5.3 + aVar * 37.0 + aT * 4.0)));
-        vec3 p = (modelMatrix * vec4(lp, 1.0)).xyz;`).replace('normalize(aTan + vec3(1e-7))', 'normalize(mat3(modelMatrix) * aTan + vec3(1e-7))'),
+    uniforms: {...hairU, uColor: {value: u.uColor.value.clone()}, uW: {value: u.uW.value}, uShade: {value: u.uShade.value}, uMinA: {value: u.uMinA.value}},
+    vertexShader: src.vertexShader.replace('vec3 p = position;', 'vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;').replace('normalize(aTan + vec3(1e-7))', 'normalize(mat3(modelMatrix) * aTan + vec3(1e-7))'),
     fragmentShader: src.fragmentShader});
   for (const k of ['alphaToCoverage', 'side', 'transparent', 'depthWrite', 'depthTest', 'blending']) m[k] = src[k];
   return m;
@@ -7632,8 +7681,8 @@ function crewSnapshot() {
   const mats = [mat], geos = [geo];
   const eyeM = eyeMat.clone(); eyeM.map = eyeTexture(S.p.eyes); mats.push(eyeM);
   for (const e of eyes) { const c = e.clone(true); c.traverse(x => { if (x.material === eyeMat) x.material = eyeM; }); bones.head.add(c); }
-  // hair, brows and lashes, from the world into the frame of the bone each grows from
-  const inv = new THREE.Matrix4(), rot = new THREE.Matrix3(), v = new THREE.Vector3(), hsw = {};
+  // brows and lashes, from the world into the frame of the bone each grows from
+  const inv = new THREE.Matrix4(), rot = new THREE.Matrix3(), v = new THREE.Vector3();
   for (const s of strands) {
     const n = s.a.bone, bo = bonesObj[n]; if (!bo || !s.line.visible) continue;
     inv.copy(bo.matrixWorld).invert(); rot.setFromMatrix4(inv);
@@ -7645,13 +7694,21 @@ function crewSnapshot() {
       v.set(P[i], P[i + 1], P[i + 2]).applyMatrix4(inv); P[i] = v.x; P[i + 1] = v.y; P[i + 2] = v.z;
       v.set(T[i], T[i + 1], T[i + 2]).applyMatrix3(rot); T[i] = v.x; T[i + 1] = v.y; T[i + 2] = v.z;
     }
-    let sw = hsw[n];
-    if (!sw) { const down = new THREE.Vector3(0, -1, 0).applyMatrix3(rot).normalize(), p0 = new THREE.Vector3().setFromMatrixPosition(bo.matrixWorld);
-      sw = hsw[n] = {bone: n, sway: {value: new THREE.Vector3()}, grav: {value: new THREE.Vector3()}, fl: {value: new THREE.Vector3()}, down, x: p0.clone(), v: new THREE.Vector3()}; }
-    const hm = crewHairMat(s.mat, sw, s.spec.len ?? 0.2), m = new THREE.Mesh(hg, hm); m.frustumCulled = false; bones[n].add(m); mats.push(hm); geos.push(hg);
+    const hm = crewHairMat(s.mat), m = new THREE.Mesh(hg, hm); m.frustumCulled = false; bones[n].add(m); mats.push(hm); geos.push(hg);
+  }
+  // her braid: the same shell over the scalp, bound to this skeleton, and a braid of her own in her hair colour
+  let braid = null;
+  if (BRAID.cap && BRAID.main) {
+    const sg = BRAID.cap.geometry, cg = new THREE.BufferGeometry(), cm = capMaterial(), hc = new THREE.Color(S.p.hair);
+    for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) cg.setAttribute(k, geo.attributes[k]);
+    for (const k of ['cw', 'cd', 'hp']) cg.setAttribute(k, sg.attributes[k].clone()); cg.setIndex(sg.index.clone()); cg.setDrawRange(0, sg.drawRange.count);
+    cm.color.copy(hc);
+    const cap = new THREE.SkinnedMesh(cg, cm); cap.frustumCulled = false; cap.receiveShadow = true; g.add(cap); cap.bind(sk, new THREE.Matrix4());
+    braid = new Braid(bones, g, BRAID.path, BRAID.hw, hc); braid.len = braidLenM(S.p.braidLen);
+    mats.push(cm, braid.mat); geos.push(cg, braid.mesh.geometry);
   }
   const D = {}, Pp = {}, D0 = {}; for (const n of A.BONES) { D[n] = new THREE.Quaternion(); Pp[n] = new THREE.Vector3(); D0[n] = new THREE.Quaternion(); }
-  return {g, bones, mesh, mats, geos, RQ: RQc, RP: RPc, u: SK.pelvis.u, D, P: Pp, D0, hsw: Object.values(hsw), U: Uc};
+  return {g, bones, mesh, mats, geos, RQ: RQc, RP: RPc, u: SK.pelvis.u, D, P: Pp, D0, braid, U: Uc};
 }
 function removeCrew() {
   for (const C of CREW.list) { C.g.parent?.remove(C.g); for (const m of C.mats) { if (m.map && m.map !== eyeMat.map) m.map.dispose?.(); m.dispose(); } for (const g of C.geos) g.dispose(); }
@@ -7668,7 +7725,7 @@ async function crewLooks(n, bodies, dress, msg, look) {
       const s = JSON.parse(keep); S = s;
       if (look) { look(i); dress(); }
       else { randomizeS(); crewLook(bodies[i % bodies.length], faces[i % faces.length]); dress();
-        const hs = choose(CREW_HAIR); S.att = S.att.filter(a => !A.LIB[a.type]?.scalp); S.att.push({id: S.nid++, type: hs, bone: 'head', p: [0, 0.2, 0], n: [0, 1, 0], size: 1, spin: 0, d: 0}); }
+        S.p.braidLen = 0.2 + Math.random() * 0.75; }
       eyeMat.map.dispose(); eyeMat.map = eyeTexture(S.p.eyes); eyeMat.needsUpdate = true;
       G.motion = 'still'; paint(); requestLive(); requestBuild();
       // let her hair fall and settle for a moment, however fast or slow the device draws
@@ -7750,21 +7807,13 @@ function stepCrew(dt) {
     crewHair(C);
   }
 }
-const _dhq = new THREE.Quaternion(), _dhp = new THREE.Vector3(), _dha = new THREE.Vector3(), _dhw = new THREE.Vector3();
+// a copy's braid swings with her own moves
 function crewHair(C) {
-  const now = performance.now(), dt = Math.min(0.05, Math.max(0.001, (now - C.ht) / 1000)); C.ht = now;
-  const w = G.wind * 4, wind = _dhw.set(w * (0.8 + 0.3 * Math.sin(time * 1.1)), 0, w * 0.3 * Math.cos(time * 0.8));
-  for (const H of C.hsw) {
-    const b = C.bones[H.bone]; b.updateMatrixWorld(true); _dhp.setFromMatrixPosition(b.matrixWorld); _dhq.setFromRotationMatrix(b.matrixWorld).invert();
-    // a point on a spring behind the root: pulled toward it, damped, swung by the head's own motion
-    _dha.subVectors(_dhp, H.x).multiplyScalar(60).addScaledVector(H.v, -7.5);
-    H.v.addScaledVector(_dha, dt); H.x.addScaledVector(H.v, dt);
-    if (H.x.distanceTo(_dhp) > 0.5) { H.x.copy(_dhp); H.v.set(0, 0, 0); }
-    _dha.subVectors(H.x, _dhp); if (_dha.length() > 0.09) _dha.setLength(0.09);
-    H.sway.value.copy(_dha).applyQuaternion(_dhq).divideScalar(C.s);
-    H.grav.value.set(0, -1, 0).applyQuaternion(_dhq).sub(H.down);
-    H.fl.value.copy(wind).multiplyScalar(0.035).applyQuaternion(_dhq);
-  }
+  const now = performance.now(), dt = Math.min(0.05, Math.max(0.001, (now - (C.ht ?? now)) / 1000)); C.ht = now;
+  if (!C.braid || !C.g.visible) return;
+  C.g.updateMatrixWorld(true);
+  const w = G.wind * 4, wind = [w * (0.8 + 0.3 * Math.sin(time * 1.1)), 0, w * 0.3 * Math.cos(time * 0.8)];
+  C.braid.update(dt, hairColliders(C.bones), wind, C.bones);
 }
 function syncCrew() {
   if ($('crewon')) $('crewon').checked = CREW.on;
@@ -8273,7 +8322,7 @@ function dupLooks(n) {
   const sk = [...SWATCH.skin].filter(c => c !== S.p.skin).sort(() => Math.random() - 0.5), hc = [...SWATCH.hair].filter(c => c !== S.p.hair).sort(() => Math.random() - 0.5);
   const fc = [...CREW_FACE, 'Soft', 'Sharp', 'Elfin', 'Doll-like', 'Fresh-faced', 'Full lips'].filter(f => FACE_PRESETS[f]).sort(() => Math.random() - 0.5);
   return i => {
-    S.p.skin = sk[i % sk.length]; S.p.hair = hc[i % hc.length];
+    S.p.skin = sk[i % sk.length]; S.p.hair = hc[i % hc.length]; S.p.braidLen = 0.2 + Math.random() * 0.75;
     for (const k of FACE_KEYS()) S.p[k] = MHB.MH_P[k];
     S.p.face = 'none'; S.p.faceAmt = MHB.MH_P.faceAmt; Object.assign(S.p, FACE_PRESETS[fc[i % fc.length]]);
     for (const k of FACE_KEYS()) if (typeof S.p[k] === 'number') S.p[k] = clampF(S.p[k] + gauss() * 0.05);
