@@ -3223,6 +3223,10 @@ function plantFeet(dt, air, yaw = 0) {
     if (running && PLANT.shP !== undefined && shift > PLANT.shP) { PLANT.vf = (PLANT.vf ?? 0) + 9.8 * G.grav * dt * u; shift = Math.min(shift, PLANT.shP + PLANT.vf * dt); }
     else PLANT.vf = 0;
     PLANT.shP = shift; }
+  // walking or running, the body's height follows the feet smoothly: a foot landing or lifting changes which foot she stands on
+  // and by how much, and taken at once that is a 1-2 cm jolt at every step. The feet below still reach the floor.
+  const gaitW = (W.walk ?? 0) + (W.run ?? 0) > 0.3 && !(ACT.seatK > 0.001) && air <= 0.01;
+  if (gaitW && PLANT.sf !== undefined) { PLANT.sf += (shift - PLANT.sf) * Math.min(1, dt * 12); shift = PLANT.sf; } else PLANT.sf = shift;
   const seat = ACT.seatK > 0.001 ? ACT.seatK : 0;
   if (seat) shift += ((TGT.pelvis.p.y - 0.12 * u - ACT.seatY) - shift) * seat;
   for (const n of A.MAIN_BONES) TGT[n].p.y -= shift;
@@ -3272,6 +3276,8 @@ function plantFeet(dt, air, yaw = 0) {
     let dy = ht < 0 ? -ht : -ht * contact * sw;
     // a foot swinging through in a walk or run clears the floor, even while the step is only blending in
     if (LOCO.stg && (W.walk ?? 0) + (W.run ?? 0) > 0.05 && gate < 0.5 && !st.lock) dy = Math.max(dy, 0.015 * u - ht);
+    // and a foot leaving the floor peels away from it over a few frames instead of popping up (never below the floor)
+    if (gaitW && st.dyS !== undefined) { st.dyS += (dy - st.dyS) * Math.min(1, dt * 18); dy = Math.max(st.dyS, -ht); } else st.dyS = dy;
     want[sd] = [F.p.x + px, F.p.y + dy, F.p.z + pz];
   }
   // a planted foot a straight leg can't reach: the knees soften (the body sinks) just enough, as a person's would
@@ -3287,10 +3293,11 @@ function plantFeet(dt, air, yaw = 0) {
   const D = shift + sink;
   let X = 0;
   if (seat) PLANT.D = D;
+  else if (gaitW && PLANT.D !== undefined) { PLANT.D += (D - PLANT.D) * Math.min(1, dt * (D >= PLANT.D ? 22 : 8)); X = Math.max(-0.03 * u, Math.min(0.08 * u, PLANT.D - D)); }
   else if (air <= 0.01) { PLANT.D = PLANT.D === undefined || D >= PLANT.D ? D : PLANT.D + (D - PLANT.D) * Math.min(1, dt * 8); X = Math.min(0.08 * u, PLANT.D - D); }
   else { X = (PLANT.X ?? 0) * Math.max(0, 1 - dt * 15); PLANT.D = D + X; } // in the air: what was held lets go quickly but smoothly
   PLANT.X = X; sink += X;
-  if (sink > 0) for (const n of A.MAIN_BONES) TGT[n].p.y -= sink;
+  if (sink !== 0) for (const n of A.MAIN_BONES) TGT[n].p.y -= sink;
   for (const sd of on) {
     const F = TGT['foot_' + sd], w = want[sd], dx = w[0] - F.p.x, dy = w[1] - F.p.y, dz = w[2] - F.p.z;
     if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 1e-5) legIK(sd, dx, dy, dz);
