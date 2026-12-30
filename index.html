@@ -116,6 +116,12 @@ footer .btn{flex:1}
 #app.fs #left,#app.fs #side{display:none!important}
 #app.fs #stage{order:0;height:100%}
 body.fsmode{overflow:hidden}
+.edgebtn{position:absolute;bottom:14px;z-index:3;width:26px;height:44px;border:0;border-radius:8px;background:rgba(30,30,34,.6);color:#eee;font-size:20px;line-height:1;cursor:pointer;backdrop-filter:blur(6px);opacity:.55;transition:opacity .15s}.edgebtn:hover{opacity:1}
+#hideL{left:8px}#hideR{right:8px}#app.fs .edgebtn{display:none}
+#app.noleft #left,#app.noright #side{visibility:hidden;overflow:hidden;border:0}
+@media (min-width:821px){#app.noleft{grid-template-columns:0 minmax(0,1fr) 360px}#app.noright{grid-template-columns:290px minmax(0,1fr) 0}#app.noleft.noright{grid-template-columns:0 minmax(0,1fr) 0}}
+@media (min-width:821px) and (max-width:1100px){#app.noleft{grid-template-columns:0 minmax(0,1fr) 320px}#app.noright{grid-template-columns:250px minmax(0,1fr) 0}}
+@media (max-width:820px){#app.noleft #left,#app.noright #side{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 .tabs button{font-size:13px;padding:10px 2px}
@@ -217,6 +223,14 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
           <button data-mot="u_sleepyhug" data-cat="you" aria-pressed="false" hidden>Sleepy hug</button>
           <button data-mot="u_squeeze" data-cat="you" aria-pressed="false" hidden>Squeeze hug</button>
           <button data-mot="u_coat" data-cat="you" aria-pressed="false" hidden>Warm up in your coat</button>
+          <button data-mot="u_almost" data-cat="you" aria-pressed="false" hidden>Almost-kiss</button>
+          <button data-mot="u_thumb" data-cat="you" aria-pressed="false" hidden>Thumb on your lips</button>
+          <button data-mot="u_jaw" data-cat="you" aria-pressed="false" hidden>Kisses along your jaw</button>
+          <button data-mot="u_hairkiss" data-cat="you" aria-pressed="false" hidden>Fingers in your hair</button>
+          <button data-mot="u_stay" data-cat="you" aria-pressed="false" hidden>Stay</button>
+          <button data-mot="u_onemore" data-cat="you" aria-pressed="false" hidden>One more goodnight</button>
+          <button data-mot="u_eyelids" data-cat="you" aria-pressed="false" hidden>Kiss your eyelids</button>
+          <button data-mot="u_cheekdance" data-cat="you" aria-pressed="false" hidden>Cheek to cheek in the dark</button>
           <button data-mot="mirrorflirt" data-cat="every" aria-pressed="false">Flirt with herself</button>
           <button data-mot="spinsway" data-cat="every" aria-pressed="false">Spin and sway</button>
           <button data-mot="mirroradmire" data-cat="every" aria-pressed="false">Admire herself</button>
@@ -271,7 +285,7 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <span class="acth">TV</span>
         <button class="pill" data-bed="tv">TV on / off</button><button class="pill" data-bed="tvch">Change channel</button><button class="pill" data-bed="watchtv">Watch TV on the sofa</button>
         <span class="acth">With her friend</span>
-        <button class="pill" data-bed="movienight">Movie night</button><button class="pill" data-bed="ulie">Come lie with me</button><button class="pill" data-bed="umorning">Good morning</button><button class="pill" data-bed="ulap">Head in your lap</button><button class="pill" data-bed="utray">Breakfast in bed</button><button class="pill" data-bed="uhairbrush">Brush her hair</button><button class="pill" data-bed="ufort">Blanket fort</button><button class="pill" data-bed="urain">Rainy window</button><button class="pill" data-bed="utuckin">Tuck you in</button><button class="pill" data-bed="ureadto">Read to you</button><button class="pill" data-bed="upillowtalk">Pillow talk</button><button class="pill" data-bed="ucoffee">Morning coffee</button><button class="pill" data-bed="umirror2">Mirror for two</button><button class="pill" data-bed="umovie">Movie cuddle</button><button class="pill" data-bed="usocks">Dancing in socks</button><button class="pill" data-bed="uwrestle">Play fight</button><button class="pill" data-bed="uspoon">Spoon cuddle</button><button class="pill" data-bed="uchest">Chin on your chest</button><button class="pill" data-bed="utangle">Face to face</button><button class="pill" data-bed="uwakecuddle">Five more minutes</button><button class="pill" data-bed="ulapcurl">Curl up against you</button><button class="pill" data-bed="ublanket">Blanket on the sofa</button><button class="pill" data-bed="uhairplay">Play with your hair</button><button class="pill" data-bed="umassage">Back massage</button><button class="pill" data-bed="umassage2">Shoulder and arm massage</button><button class="pill" data-bed="ustars">Stargazing together</button><button class="pill" data-bed="udoze">Cuddle and doze</button><button class="pill" data-bed="uwake">Wake you with kisses</button><button class="pill" data-bed="unight">Goodnight</button><button class="pill" data-bed="usofa">Cuddle on the sofa</button><button class="pill" data-bed="lietogether">Lie together</button><button class="pill" data-bed="sleepover">Sleepover in bed</button><button class="pill" data-bed="piggy">Piggyback ride</button><button class="pill" data-bed="backrub">Sunscreen on her back</button><button class="pill" data-bed="armwrestle">Arm wrestling</button>
+        <button class="pill" data-bed="movienight">Movie night</button><button class="pill" data-bed="ulie">Come lie with me</button><button class="pill" data-bed="umorning">Good morning</button><button class="pill" data-bed="ulap">Head in your lap</button><button class="pill" data-bed="utray">Breakfast in bed</button><button class="pill" data-bed="uhairbrush">Brush her hair</button><button class="pill" data-bed="ufort">Blanket fort</button><button class="pill" data-bed="urain">Rainy window</button><button class="pill" data-bed="utuckin">Tuck you in</button><button class="pill" data-bed="ureadto">Read to you</button><button class="pill" data-bed="upillowtalk">Pillow talk</button><button class="pill" data-bed="ucoffee">Morning coffee</button><button class="pill" data-bed="umirror2">Mirror for two</button><button class="pill" data-bed="umovie">Movie cuddle</button><button class="pill" data-bed="usocks">Dancing in socks</button><button class="pill" data-bed="uwrestle">Play fight</button><button class="pill" data-bed="uspoon">Spoon cuddle</button><button class="pill" data-bed="uchest">Chin on your chest</button><button class="pill" data-bed="utangle">Face to face</button><button class="pill" data-bed="uwakecuddle">Five more minutes</button><button class="pill" data-bed="ulapcurl">Curl up against you</button><button class="pill" data-bed="ublanket">Blanket on the sofa</button><button class="pill" data-bed="uhairplay">Play with your hair</button><button class="pill" data-bed="umassage">Back massage</button><button class="pill" data-bed="umassage2">Shoulder and arm massage</button><button class="pill" data-bed="ukissawake">Kiss you awake</button><button class="pill" data-bed="ufallasleep">Fall asleep in the kiss</button><button class="pill" data-bed="uwindow">Wrapped up at the window</button><button class="pill" data-bed="uceiling">Lie on the carpet together</button><button class="pill" data-bed="ustars">Stargazing together</button><button class="pill" data-bed="udoze">Cuddle and doze</button><button class="pill" data-bed="uwake">Wake you with kisses</button><button class="pill" data-bed="unight">Goodnight</button><button class="pill" data-bed="usofa">Cuddle on the sofa</button><button class="pill" data-bed="lietogether">Lie together</button><button class="pill" data-bed="sleepover">Sleepover in bed</button><button class="pill" data-bed="piggy">Piggyback ride</button><button class="pill" data-bed="backrub">Sunscreen on her back</button><button class="pill" data-bed="armwrestle">Arm wrestling</button>
         <span class="acth">Bed</span>
         <button class="pill" data-bed="lie">Lie on the bed</button><button class="pill" data-bed="wake">Wake up in bed</button>
         <button class="pill" data-bed="phone">Phone on the bed</button><button class="pill" data-bed="edge">Sit on the bed</button>
@@ -409,6 +423,7 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <div class="pill zoomctl" role="group" aria-label="Zoom"><button id="zoomin" aria-label="Zoom in">+</button><input type="range" id="zoomr" min="0" max="1" step="0.001" value="0.5" aria-label="Zoom" aria-orientation="vertical"><button id="zoomout" aria-label="Zoom out">−</button></div>
       <label class="pill tiltck" title="Loop the pelvic tilt slider from one end to the other"><input type="checkbox" id="tiltloop"> Tilt loop</label>
       <label class="pill tiltck" title="Her voice: spoken lines, whispers, giggles and laughs (uses the sound volume)"><input type="checkbox" id="voicetog"> Her voice</label>
+      <label class="pill tiltck" title="She keeps talking to you: flirty whispers, teasing and sweet lines, every few seconds (needs Her voice on)"><input type="checkbox" id="talktog"> Flirty talk</label>
       <button class="pill" id="capture" title="Save a picture of the view">Capture</button>
       <button class="pill" id="fullview" title="Frame her whole body (F)">Full view</button>
       <button class="pill" id="fullscreen" title="Full screen (Esc to leave)">Full screen</button>
@@ -416,6 +431,8 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <button class="pill" id="keyhelp" title="Keyboard controls">Keys</button>
     </div>
     <div id="hint" hidden></div>
+    <button class="edgebtn" id="hideL" title="Hide or show the left panel ([)" aria-pressed="false">&#8249;</button>
+    <button class="edgebtn" id="hideR" title="Hide or show the right panel (])" aria-pressed="false">&#8250;</button>
   </main>
   <aside id="side">
     <nav class="tabs" role="tablist">
