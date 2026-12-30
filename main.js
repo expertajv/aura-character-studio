@@ -5157,7 +5157,7 @@ const SNAKE_TYPES = {
 };
 // its length along her body, in her heights
 const snakeLen = T => T.full ?? T.len + 1.05;
-const SNAKE_ACTS = {climb: 'Climb up', roam: 'Roam all over her', rest: 'Rest on her', look: 'Face to face', nuzzle: 'Nuzzle her cheek', arm: 'Along her arm', taste: 'Taste the air', hiss: 'Rear up and hiss', hug: 'Hug her', nap: 'Take a nap', charm: 'Follow her hand', peek: 'Peek-a-boo', boop: 'Nose to nose', sway: 'Sway with her', yawn: 'Big yawn'};
+const SNAKE_ACTS = {climb: 'Climb up', roam: 'Roam all over her', roamtwist: 'Corkscrew up and down', roamarms: 'Arm to arm', roamback: 'Zigzag up her back', roamlegs: 'Weave round her legs', roamwaist: 'Belt round her waist', rest: 'Rest on her', look: 'Face to face', nuzzle: 'Nuzzle her cheek', arm: 'Along her arm', taste: 'Taste the air', hiss: 'Rear up and hiss', hug: 'Hug her', nap: 'Take a nap', charm: 'Follow her hand', peek: 'Peek-a-boo', boop: 'Nose to nose', sway: 'Sway with her', yawn: 'Big yawn'};
 const SNAKE = {on: false, grp: null, geo: null, head: null, jaw: null, tongue: null, mat: null, sec: null, s: 0, t: 0, N: 170, RN: 16, type: 'ball', size: 1, act: 'climb', at: 0, lkX: 0, lkY: 0, snap: null, bt: 0, anc: null, tight: 0, jawK: 0, hoodK: 0};
 // [bone, turns, how it enters]: it coils round her calf and ends on the outside of her leg, goes straight up the
 // outside of her thigh, then winds round her hips, waist and chest
@@ -5491,28 +5491,53 @@ function snakePushOut(pts, ins, from, to, R) {
     }
   }
 }
-function snakeRoamPath(R, Ls) {
+function snakeRoamPath(R, Ls, route) {
   if (!SH_LOCAL.R || !SH_LOCAL.L) return null;
   const u = SK.pelvis.u, pts = [], ins = [], yw = ROOT.yaw, fw = new THREE.Vector3(Math.sin(yw), 0, Math.cos(yw)), lf = new THREE.Vector3(Math.cos(yw), 0, -Math.sin(yw));
   const ch = bonesObj.chest.matrixWorld, cy = new THREE.Vector3().setFromMatrixColumn(ch, 1).normalize(), down = cy.clone().negate();
   const W = (b, fa, fb, o) => snakeWrap(pts, ins, b, fa, fb, R, o), add = (p, n) => { pts.push(p); ins.push(n.clone()); };
   const shTop = (sd, up) => SH_LOCAL[sd][0].clone().lerp(SH_LOCAL[sd][1], 0.55).applyMatrix4(ch).addScaledVector(cy, (LIMB_R['shoulder_' + sd] ?? 0.05) + R * (0.95 + up));
   const wp = n => bonesObj[n].getWorldPosition(new THREE.Vector3()), back = -Math.PI / 2;
-  // up her left leg, round her hips and waist, and up her back to her right shoulder
-  W('shin_L', 0.08, 0.9, {turns: 1.5}); W('thigh_L', 0.1, 0.7, {turns: 1.25});
-  W('pelvis', 0.55, 0.85, {turns: 0.75}); W('abdomen', 0.15, 0.5, {to: back, turns: 0.75}); W('chest', 0.1, 0.72, {to: back - 0.45, dir: -1});
-  const mk = pts.length; add(shTop('R', 0), down);
-  // down her right arm to the wrist and back up over its own coils
-  W('upperArm_R', 0.9, 0.12, {turns: 1}); W('forearm_R', 0.9, 0.1, {turns: 1}); W('forearm_R', 0.1, 0.9, {turns: 0.5, ex: 1.6}); W('upperArm_R', 0.12, 0.9, {turns: 0.5, ex: 1.6});
-  // across behind her neck to the other shoulder, and the same down her left arm
-  add(shTop('R', 1), down);
-  const nk = wp('neck').lerp(wp('head'), 0.3).addScaledVector(fw, -((LIMB_R.neck ?? 0.05) + R)); add(nk, fw);
-  add(shTop('L', 1), down);
-  W('upperArm_L', 0.9, 0.12, {turns: 1}); W('forearm_L', 0.9, 0.1, {turns: 1}); W('forearm_L', 0.1, 0.9, {turns: 0.5, ex: 1.6}); W('upperArm_L', 0.12, 0.9, {turns: 0.5, ex: 1.6});
-  add(shTop('L', 0), down);
-  // down her back, round her waist and hips again, and down her right leg to the floor
-  W('chest', 0.72, 0.1, {to: back + 0.45, dir: -1}); W('abdomen', 0.5, 0.15, {turns: 0.75}); W('pelvis', 0.85, 0.55, {turns: 0.75});
-  W('thigh_R', 0.7, 0.1, {turns: 1.25}); W('shin_R', 0.9, 0.08, {turns: 1.5});
+  const sh = (sd, up = 0) => add(shTop(sd, up), down), nape = () => add(wp('neck').lerp(wp('head'), 0.3).addScaledVector(fw, -((LIMB_R.neck ?? 0.05) + R)), fw);
+  // an arm out to the wrist and back up over its own coils
+  const arm = (sd, t1 = 1, t2 = 0.5) => { W('upperArm_' + sd, 0.9, 0.12, {turns: t1}); W('forearm_' + sd, 0.9, 0.1, {turns: t1}); W('forearm_' + sd, 0.1, 0.9, {turns: t2, ex: 1.6}); W('upperArm_' + sd, 0.12, 0.9, {turns: t2, ex: 1.6}); };
+  // every route starts up her left leg and ends down her right one, then round the floor behind her heels
+  switch (route) {
+    case 'roamtwist': // tight corkscrews up one side and down the other, over her shoulders behind her neck
+      W('shin_L', 0.08, 0.9, {turns: 2.5}); W('thigh_L', 0.1, 0.7, {turns: 2}); W('pelvis', 0.55, 0.85, {turns: 1}); W('abdomen', 0.15, 0.5, {to: back, turns: 1}); W('chest', 0.1, 0.72, {to: back - 0.45, dir: -1});
+      sh('R'); nape(); sh('L');
+      W('chest', 0.72, 0.1, {to: back + 0.45, dir: -1}); W('abdomen', 0.5, 0.15, {turns: 1}); W('pelvis', 0.85, 0.55, {turns: 1}); W('thigh_R', 0.7, 0.1, {turns: 2}); W('shin_R', 0.9, 0.08, {turns: 2.5});
+      break;
+    case 'roamarms': // straight up her leg and back, then long coils down each arm in turn
+      W('shin_L', 0.08, 0.9, {turns: 0.4}); W('thigh_L', 0.1, 0.7, {turns: 0.4}); W('abdomen', 0.15, 0.5, {to: back, turns: 0}); W('chest', 0.1, 0.72, {to: back + 0.45, dir: 1});
+      sh('L'); arm('L', 1.75, 0.75); sh('L', 1); nape(); sh('R', 1); arm('R', 1.75, 0.75); sh('R');
+      W('chest', 0.72, 0.1, {to: back, dir: 1}); W('abdomen', 0.5, 0.15, {turns: 0}); W('thigh_R', 0.7, 0.1, {turns: 0.4}); W('shin_R', 0.9, 0.08, {turns: 0.4});
+      break;
+    case 'roamback': // side to side across her back in long S-bends, over her right shoulder and down her side
+      W('shin_L', 0.08, 0.9, {turns: 0.75}); W('thigh_L', 0.1, 0.7, {turns: 0.75}); W('pelvis', 0.55, 0.85, {to: back + 0.9, dir: -1});
+      W('abdomen', 0.15, 0.35, {to: back - 0.9, dir: -1}); W('abdomen', 0.35, 0.6, {to: back + 0.9, dir: 1});
+      W('chest', 0.1, 0.3, {to: back - 0.9, dir: -1}); W('chest', 0.3, 0.5, {to: back + 0.9, dir: 1}); W('chest', 0.5, 0.72, {to: back - 0.9, dir: -1});
+      sh('R'); W('chest', 0.72, 0.1, {to: -Math.PI + 0.25, dir: -1}); W('abdomen', 0.5, 0.15, {turns: 0}); W('pelvis', 0.85, 0.55, {turns: 0});
+      W('thigh_R', 0.7, 0.1, {turns: 0.75}); W('shin_R', 0.9, 0.08, {turns: 0.75});
+      break;
+    case 'roamlegs': { // a figure of eight round her legs, crossing behind her knees
+      const kb = wp('shin_L').add(wp('shin_R')).multiplyScalar(0.5).addScaledVector(fw, -0.13 * u); kb.y += 0.04 * u;
+      W('shin_L', 0.08, 0.85, {turns: 1.5}); W('thigh_L', 0.05, 0.4, {turns: 0.75}); add(kb, fw);
+      W('thigh_R', 0.4, 0.05, {turns: 0.75}); W('shin_R', 0.85, 0.08, {turns: 1.5});
+      break;
+    }
+    case 'roamwaist': // round and round her waist like a belt, a second layer over the first on the way down
+      W('shin_L', 0.08, 0.9, {turns: 0.75}); W('thigh_L', 0.1, 0.7, {turns: 0.75}); W('pelvis', 0.55, 0.85, {turns: 1});
+      W('abdomen', 0.15, 0.45, {turns: 2.5}); W('abdomen', 0.45, 0.2, {turns: 1.5, ex: 1.6}); W('pelvis', 0.85, 0.55, {turns: 1});
+      W('thigh_R', 0.7, 0.1, {turns: 0.75}); W('shin_R', 0.9, 0.08, {turns: 0.75});
+      break;
+    default: // the whole tour: legs, hips, waist, back, both arms, behind her neck
+      W('shin_L', 0.08, 0.9, {turns: 1.5}); W('thigh_L', 0.1, 0.7, {turns: 1.25});
+      W('pelvis', 0.55, 0.85, {turns: 0.75}); W('abdomen', 0.15, 0.5, {to: back, turns: 0.75}); W('chest', 0.1, 0.72, {to: back - 0.45, dir: -1});
+      sh('R'); arm('R'); sh('R', 1); nape(); sh('L', 1); arm('L'); sh('L');
+      W('chest', 0.72, 0.1, {to: back + 0.45, dir: -1}); W('abdomen', 0.5, 0.15, {turns: 0.75}); W('pelvis', 0.85, 0.55, {turns: 0.75});
+      W('thigh_R', 0.7, 0.1, {turns: 1.25}); W('shin_R', 0.9, 0.08, {turns: 1.5});
+  }
   snakePushOut(pts, ins, 0, pts.length, R);
   // round the floor behind her heels back to her left foot; wider for a long snake, so its tail never meets its head
   let body = 0; for (let i = 1; i < pts.length; i++) body += pts[i].distanceTo(pts[i - 1]);
@@ -5522,7 +5547,7 @@ function snakeRoamPath(R, Ls) {
     const a = Math.PI * k / nf, r = rho + 0.05 * u * Math.sin(a * 7);
     add(C.clone().addScaledVector(lf, -Math.cos(a) * r).addScaledVector(fw, -Math.sin(a) * r), dn);
   }
-  return [pts, ins, mk];
+  return [pts, ins];
 }
 function setSnake(on) {
   SNAKE.on = on; $('snaketog') && ($('snaketog').checked = on);
@@ -5540,15 +5565,16 @@ function setSnake(on) {
 }
 function snakeAct(a) {
   const was = SNAKE.act;
-  if ((a === 'roam') !== (was === 'roam') && SNAKE.geo && SNAKE.grp?.visible && SNAKE.t > 0) {
+  const isR = x => String(x).startsWith('roam');
+  if (a !== was && (isR(a) || isR(was)) && SNAKE.geo && SNAKE.grp?.visible && SNAKE.t > 0) {
     SNAKE.snap = SNAKE.geo.attributes.position.array.slice(); SNAKE.snapH = [SNAKE.head.position.clone(), SNAKE.head.quaternion.clone()]; SNAKE.bt = 0;
-    if (a === 'roam') SNAKE.roamInit = true; else SNAKE.fromRoam = true;
+    if (isR(a)) SNAKE.roamInit = true; else SNAKE.fromRoam = true;
   }
-  if (a === 'roam' && !SNAKE.snap) SNAKE.roamInit = true;
+  if (isR(a) && !SNAKE.snap) SNAKE.roamInit = true;
   SNAKE.act = a; SNAKE.at = SNAKE.t;
   if (a === 'climb') { SNAKE.s = 0; SNAKE.anc = null; }
   for (const b of document.querySelectorAll('#snakeacts [data-sa]')) { const on = b.dataset.sa === a; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
-  startMotion({roam: 'snakeroam', charm: 'snakecharm', peek: 'snakepeek', boop: 'snakeboop', sway: 'snakesway', yawn: 'snakepet', climb: 'snakepet', rest: 'snakepet', look: 'snakelook', nuzzle: 'snakenuzzle', arm: 'snakearm', taste: 'snakepet', hiss: 'snakehiss', hug: 'snakehug', nap: 'snakepet'}[a] ?? 'snakepet');
+  startMotion(isR(a) ? 'snakeroam' : {charm: 'snakecharm', peek: 'snakepeek', boop: 'snakeboop', sway: 'snakesway', yawn: 'snakepet', climb: 'snakepet', rest: 'snakepet', look: 'snakelook', nuzzle: 'snakenuzzle', arm: 'snakearm', taste: 'snakepet', hiss: 'snakehiss', hug: 'snakehug', nap: 'snakepet'}[a] ?? 'snakepet');
 }
 function stepSnake(dt) {
   if (!SNAKE.on || !SK || !SNAKE.grp) return;
@@ -5559,7 +5585,7 @@ function stepSnake(dt) {
   SNAKE.tight += ((act === 'hug' ? 0.75 + 0.25 * Math.sin(lt * 1.4) : 0) - SNAKE.tight) * Math.min(1, dt * 2);
   SNAKE.jawK += ((act === 'hiss' ? (lt % 3.2 < 2.2 ? 1 : 0.15) : act === 'yawn' ? kf(lt % 7, [[0, 0], [1, 0], [2.4, 1.65], [3.6, 1.65], [4.4, 0]]) : 0) - SNAKE.jawK) * Math.min(1, dt * (act === 'yawn' ? 3 : 7));
   SNAKE.hoodK += ((act === 'hiss' && TY.hood ? 1 : 0) - SNAKE.hoodK) * Math.min(1, dt * 3);
-  const roam = act === 'roam', PI_ = roam ? snakeRoamPath(R, Ls) : snakePath(R, Ls, dt); if (!PI_) return;
+  const roam = act.startsWith('roam'), PI_ = roam ? snakeRoamPath(R, Ls, act) : snakePath(R, Ls, dt); if (!PI_) return;
   const [P, IN] = PI_;
   if (roam) { P.push(P[0].clone()); IN.push(IN[0].clone()); } // a closed loop
   const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + P[i].distanceTo(P[i - 1]));
@@ -5568,7 +5594,7 @@ function stepSnake(dt) {
   // wherever the thing it is doing takes it
   if (roam) {
     // round and round, never stopping: a little quicker along her limbs' straight runs, easing in the turns
-    if (SNAKE.roamInit) { SNAKE.s = cum[PI_[2]]; SNAKE.roamInit = false; }
+    if (SNAKE.roamInit) { let bi = 0, bd = Infinity; for (let i = 0; i < P.length; i++) { const d = P[i].distanceToSquared(SNAKE.head.position); if (d < bd) { bd = d; bi = i; } } SNAKE.s = cum[bi]; SNAKE.roamInit = false; } // it carries on from wherever its head is
     SNAKE.s = posmod(SNAKE.s + 0.17 * u * (1 + 0.2 * Math.sin(SNAKE.t * 0.6)) * dt, tot);
   } else {
   if (SNAKE.fromRoam) { SNAKE.s = goal; SNAKE.fromRoam = false; }
