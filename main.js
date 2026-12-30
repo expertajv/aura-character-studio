@@ -1361,6 +1361,7 @@ function measureLimbs(pos) {
   const abI = A.BONES.indexOf('abdomen'), pvI = A.BONES.indexOf('pelvis');
   HAIR_ELL = [ellAround('breast_L', v => brW[v] > 0.5 && pos[3 * v] > 0, 1.06), ellAround('breast_R', v => brW[v] > 0.5 && pos[3 * v] < 0, 1.06),
     ellAround('abdomen', v => dom[v] === abI, 1.04), ellAround('pelvis', v => dom[v] === pvI && brW[v] < 0.5, 1.03)].filter(Boolean);
+  if (SNAKE.on) snakeMeasure(); else SNAKE.sec = null;
 }
 let HAIR_ELL = [];
 const SH_LOCAL = {};
@@ -3038,6 +3039,14 @@ const MOTIONS = {
       upperArm_L: [-0.6 * arms + 0.3 * crouch, 0, 0.15 + 2.3 * arms], upperArm_R: [-0.6 * arms + 0.3 * crouch, 0, -0.15 - 2.3 * arms],
       forearm_L: [-0.2, 0, 0], forearm_R: [-0.2, 0, 0], hand_L: [0, 0, 0.2 * arms], hand_R: [0, 0, -0.2 * arms]}};
   },
+  snakepet(t) {
+    // holding still for her pet snake: arms eased out from her sides to give it room, watching it climb, then
+    // turning her head to it as it settles on her shoulder, a hand lifting to stroke it
+    const br = Math.sin(t * TAU / 4.8), pr = SNAKE.prog ?? 0, look = s3((pr - 0.55) / 0.35), st = s3((pr - 0.85) / 0.15), sw = Math.sin(t * 1.6) * 0.06 * st;
+    return {br, off: [0, 0, 0], laugh: 0.25 * st, r: {chest: [0.02 * br, 0, 0], neck: [0.25 * (1 - look), -0.2 * look, 0], head: [0.3 * (1 - look) - 0.05 * look, -0.35 * look, -0.08 * look],
+      upperArm_L: [-0.15 - 0.9 * st, 0, 0.5 - 0.75 * st], forearm_L: [-0.35 - 1.1 * st + sw, 0, 0], hand_L: [0.1, 0, 0], upperArm_R: [-0.1, 0, -0.55], forearm_R: [-0.3, 0, 0], hand_R: [0.1, 0, 0],
+      thigh_L: [0, 0, 0.06], thigh_R: [0, 0, -0.06]}};
+  },
   // ---- yoga poses (YOGA), each held with slow breathing
   ymountain(t) {
     // mountain pose: standing tall, palms together at her heart, then the arms sweep up overhead and back down
@@ -3558,7 +3567,7 @@ const DYN = { // shapes that change over time (t), from a hand's height (lift, 0
   snap: t => { const k = Math.exp(-((t * 1.8) % 1) * 9); return [[0.45 + 0.25 * k, 0.3, 0.3, 0.12 - 0.1 * k], [0.4 + 0.5 * k, 0.5, 0.3, 0.05], [0.55 - 0.45 * k, 0.5 - 0.4 * k, 0.3, 0], [1.2, 1.3, 0.8, 0], [1.25, 1.35, 0.8, 0]]; }};
 HS.grip = [[0.5, 0.4, 0.5, 0.12], [1.15, 1.25, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.15, 1.25, 0.8, 0]];
 const mixHS = (a, b, k) => a.map((r, f) => r.map((v, i) => v + (b[f][i] - v) * k));
-const HANDS = {ymountain: 'flat', ytree: 'flat', ywarrior1: 'flat', ywarrior2: 'flat', ychair: 'flat', yfold: 'flat', ydog: 'flat', yplank: 'flat', ycobra: 'flat', ychild: 'flat', ylotus: 'graceful', ycatcow: 'flat', yflow: 'flat', tvwatch: ['relaxed', 'fist'], movienight: ['relaxed', 'fist'], piggy: 'relaxed', piggyoff: 'relaxed', backrub: 'flat', seiza: 'relaxed', armwrestle: ['flat', 'fist'], bedchat: 'relaxed', sleepover: 'relaxed', edgekiss: ['relaxed', 'flat'], sitkiss: ['relaxed', 'flat'], tickle: 'open', whisper: 'relaxed', hairplay: 'relaxed', slowdance: 'relaxed', hugselfie: 'relaxed', splashwar: 'flat', pushin: 'open', swimfree: 'flat', swimbreast: 'flat', swimback: 'flat', tread: 'flat', floatback: 'relaxed', splashplay: 'flat', wallhang: 'relaxed', pooledge: 'flat', ladderout: 'fist', dive: 'flat', boarddive: 'flat', cannonball: 'relaxed', pencil: 'flat', racewin: ['flat', 'fist'], sunback: 'relaxed', sunfront: 'relaxed', mirrorball: 'graceful', fanself: ['relaxed', 'flat'], boothsip: ['relaxed'], stagehype: 'fist', shuffle: 'fist', ravejump: 'fist', shimmy: 'relaxed', slowwine: 'graceful', salsa: 'graceful', droplow: 'relaxed', vogue: 'flat', barlean: ['relaxed', 'fist'], stoolsip: ['relaxed', 'fist'], toast: ['relaxed', 'fist'], djdeck: ['relaxed', 'relaxed'], ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
+const HANDS = {snakepet: 'relaxed', ymountain: 'flat', ytree: 'flat', ywarrior1: 'flat', ywarrior2: 'flat', ychair: 'flat', yfold: 'flat', ydog: 'flat', yplank: 'flat', ycobra: 'flat', ychild: 'flat', ylotus: 'graceful', ycatcow: 'flat', yflow: 'flat', tvwatch: ['relaxed', 'fist'], movienight: ['relaxed', 'fist'], piggy: 'relaxed', piggyoff: 'relaxed', backrub: 'flat', seiza: 'relaxed', armwrestle: ['flat', 'fist'], bedchat: 'relaxed', sleepover: 'relaxed', edgekiss: ['relaxed', 'flat'], sitkiss: ['relaxed', 'flat'], tickle: 'open', whisper: 'relaxed', hairplay: 'relaxed', slowdance: 'relaxed', hugselfie: 'relaxed', splashwar: 'flat', pushin: 'open', swimfree: 'flat', swimbreast: 'flat', swimback: 'flat', tread: 'flat', floatback: 'relaxed', splashplay: 'flat', wallhang: 'relaxed', pooledge: 'flat', ladderout: 'fist', dive: 'flat', boarddive: 'flat', cannonball: 'relaxed', pencil: 'flat', racewin: ['flat', 'fist'], sunback: 'relaxed', sunfront: 'relaxed', mirrorball: 'graceful', fanself: ['relaxed', 'flat'], boothsip: ['relaxed'], stagehype: 'fist', shuffle: 'fist', ravejump: 'fist', shimmy: 'relaxed', slowwine: 'graceful', salsa: 'graceful', droplow: 'relaxed', vogue: 'flat', barlean: ['relaxed', 'fist'], stoolsip: ['relaxed', 'fist'], toast: ['relaxed', 'fist'], djdeck: ['relaxed', 'relaxed'], ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
   vogue: 'flat', robot: 'flat', tutting: 'flat', flamenco: 'floreo', belly: 'graceful', hula: 'graceful', bollywood: 'graceful', waltz: 'graceful', tango: 'graceful', ballet: 'graceful',
   contemporary: 'dance', jazz: 'jazzy', charleston: 'jazzy', cancan: 'jazzy', hiphop: 'loose', toprock: 'loose', disco: ['relaxed', 'point'], sultry: 'graceful', bodyroll: 'graceful',
   pose: 'graceful', snap: 'snap', bhangra: 'open', tease: 'graceful', lookback: 'graceful', blowkiss: ['relaxed', 'kiss'], shy: 'relaxed', hippop: 'graceful', hairflip: 'graceful', hairtwirl: ['graceful', 'relaxed'], beckon: ['graceful', 'beckon'], shoulders: 'relaxed',
@@ -4990,6 +4999,7 @@ function setPerf(on) {
   buildStrands();
 }
 $('perftog').checked = PERF.on;
+$('snaketog')?.addEventListener('change', e => setSnake(e.target.checked));
 $('perftog').addEventListener('change', e => { localStorage.setItem('bc_perf_manual', e.target.checked ? '1' : '0'); setPerf(e.target.checked); showHint(e.target.checked ? 'Performance mode on: lighter hair, shadows and resolution' : 'Performance mode off: full quality', 2200); });
 $('wind').addEventListener('input', e => { G.wind = +e.target.value; $('wind-o').textContent = pct(G.wind); });
 $('undo').addEventListener('click', undo);
@@ -5061,6 +5071,172 @@ function updateHair(dt) {
     if (on) { B.len = braidLenM(S.p.braidLen); B.update(dt, hairColliders(), wind, bonesObj, base); BRAID.capMat.color.copy(base); }
   }
 }
+// ---- a pet snake (a ball python). It slithers in over the floor, coils up her left leg, round her hips, waist and
+// chest, over her right shoulder, and settles there with its head by her face, its tongue flicking. Its path is
+// rebuilt every frame from her bones, wound round cross-sections measured from her own mesh (slice by slice, so it
+// hugs a slim ankle and a full hip alike), and the body follows the head along that path, as a real snake's does.
+const SNAKE = {on: false, grp: null, geo: null, head: null, tongue: null, sec: null, s: 0, t: 0, N: 120, RN: 12};
+// [bone, turns, how it enters]: it coils round her calf and ends on the outside of her leg, goes straight up the
+// outside of her thigh, then winds round her hips, waist and chest
+const SNAKE_SEG = [['shin_L', 1.75, 'endOut'], ['thigh_L', 0, 'out'], ['pelvis', 0.85], ['abdomen', 0.9], ['chest', 0.85]];
+function snakeMeasure() {
+  if (!cache.body) return;
+  const pos = cache.body.m.pos, nb = MH.nBody, dom = cache.body.info.dom, brW = cache.body.info.brW, v3 = new THREE.Vector3(), sec = {};
+  for (const [b] of SNAKE_SEG) {
+    const bi = A.BONES.indexOf(b), inv = restInv(b), pts = [];
+    for (let v = 0; v < nb; v++) {
+      const ok = b === 'chest' ? dom[v] === bi || brW[v] > 0.5 : b === 'pelvis' ? dom[v] === bi && brW[v] < 0.5 : dom[v] === bi;
+      if (ok) { v3.set(pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]).applyMatrix4(inv); pts.push([v3.x, v3.y, v3.z]); }
+    }
+    if (!pts.length) continue;
+    let lo = Infinity, hi = -Infinity; for (const q of pts) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); }
+    const K = 8, sl = [];
+    for (let k = 0; k < K; k++) {
+      const a = lo + (hi - lo) * k / K, c = lo + (hi - lo) * (k + 1) / K, xs = [], zs = [];
+      for (const q of pts) if (q[1] >= a && q[1] <= c) { xs.push(q[0]); zs.push(q[2]); }
+      if (!xs.length) { sl.push(sl[sl.length - 1] ?? [0, 0, 0.05, 0.05]); continue; }
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+      sl.push([(x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2]);
+    }
+    sec[b] = {lo, hi, sl};
+  }
+  SNAKE.sec = sec;
+}
+function snakeTex() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const c = cv.getContext('2d');
+  c.fillStyle = '#a8814a'; c.fillRect(0, 0, 512, 128);
+  let sd = 7; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  // the ball python's blotches: dark brown saddles with pale-edged golden windows, and fine scale texture
+  for (let i = 0; i < 9; i++) {
+    const x = i * 57 + rnd() * 20, w = 30 + rnd() * 16;
+    c.fillStyle = '#2e1d10'; c.beginPath(); c.ellipse(x, 64, w, 50 + rnd() * 10, 0, 0, TAU); c.fill();
+    c.fillStyle = '#c9a160'; c.beginPath(); c.ellipse(x + 4, 30 + rnd() * 12, w * 0.32, 12, 0, 0, TAU); c.fill();
+    c.beginPath(); c.ellipse(x - 4, 96 - rnd() * 12, w * 0.3, 11, 0, 0, TAU); c.fill();
+  }
+  c.globalAlpha = 0.22; c.strokeStyle = '#1a1008'; c.lineWidth = 1;
+  for (let y = 0; y < 128; y += 6) for (let x = (y / 6) % 2 * 4; x < 512; x += 8) { c.beginPath(); c.moveTo(x, y + 3); c.lineTo(x + 4, y); c.lineTo(x + 8, y + 3); c.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function buildSnake() {
+  const N = SNAKE.N, RN = SNAKE.RN, g = new THREE.BufferGeometry(), nv = N * (RN + 1);
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  const uv = new Float32Array(nv * 2); for (let i = 0; i < N; i++) for (let j = 0; j <= RN; j++) { uv[2 * (i * (RN + 1) + j)] = i / (N - 1) * 14; uv[2 * (i * (RN + 1) + j) + 1] = j / RN; }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const idx = []; for (let i = 0; i < N - 1; i++) for (let j = 0; j < RN; j++) { const a = i * (RN + 1) + j, b = a + RN + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  g.setIndex(idx);
+  const mat = new THREE.MeshStandardMaterial({map: snakeTex(), roughness: 0.42, metalness: 0.0});
+  const body = new THREE.Mesh(g, mat); body.castShadow = true; body.frustumCulled = false;
+  // the head: a broad, flattened wedge with dark eyes, and a forked tongue that flicks out now and then
+  const hg = new THREE.SphereGeometry(1, 20, 14); hg.scale(0.85, 0.55, 1.35);
+  const head = new THREE.Group(), skull = new THREE.Mesh(hg, mat); skull.castShadow = true; head.add(skull);
+  const eyeM = new THREE.MeshStandardMaterial({color: 0x0b0806, roughness: 0.15});
+  for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), eyeM); e.position.set(0.62 * sx, 0.2, 0.55); head.add(e); }
+  const tm = new THREE.MeshStandardMaterial({color: 0x2a0d14, roughness: 0.5}), tongue = new THREE.Group();
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1, 6), tm); stem.rotation.x = Math.PI / 2; stem.position.z = 0.5; tongue.add(stem);
+  for (const sx of [-1, 1]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.045, 0.45, 5), tm); f.rotation.set(Math.PI / 2, 0, -0.45 * sx); f.position.set(0.09 * sx, 0, 1.15); tongue.add(f); }
+  tongue.position.set(0, -0.12, 1.1); head.add(tongue);
+  const grp = new THREE.Group(); grp.add(body, head); scene.add(grp);
+  Object.assign(SNAKE, {grp, geo: g, head, tongue});
+}
+// the path: a winding trail over the floor to her left foot, then each coil, then over the right shoulder
+const _sm = new THREE.Matrix4(), _sx = new THREE.Vector3(), _sy = new THREE.Vector3(), _sz = new THREE.Vector3(), _sc = new THREE.Vector3(), _sv = new THREE.Vector3();
+function snakePath(R, Ls) {
+  const u = SK.pelvis.u, pts = [], sec = SNAKE.sec;
+  let ang = 0;
+  const outD = new THREE.Vector3(Math.cos(ROOT.yaw), 0, -Math.sin(ROOT.yaw)); // her left, where the outside of her left leg is
+  for (const [b, turns, how] of SNAKE_SEG) {
+    const S = sec[b], bo = bonesObj[b]; if (!S || !bo) continue;
+    _sm.copy(bo.matrixWorld); _sm.extractBasis(_sx, _sy, _sz); _sx.normalize(); _sy.normalize(); _sz.normalize();
+    // wind the same way round her everywhere: if this bone's frame is mirrored about the vertical, flip it
+    if (_sv.crossVectors(_sx, _sz).y > 0) _sz.negate();
+    const up = _sy.y >= 0, n = Math.max(10, Math.ceil(44 * turns)), a0 = b === 'pelvis' ? 0.5 : 0.08, a1 = b === 'chest' ? 0.72 : 0.94; // round her hips, not low across them
+    for (let k = 0; k <= n; k++) {
+      const f = k / n, fy = a0 + (a1 - a0) * f, y = up ? S.lo + (S.hi - S.lo) * fy : S.hi - (S.hi - S.lo) * fy;
+      const si = Math.min(S.sl.length - 1, Math.max(0, ((y - S.lo) / (S.hi - S.lo)) * S.sl.length - 0.5)), i0 = Math.floor(si), i1 = Math.min(S.sl.length - 1, i0 + 1), w = si - i0;
+      const L = S.sl[i0], H = S.sl[i1], cx = L[0] + (H[0] - L[0]) * w, cz = L[1] + (H[1] - L[1]) * w, rx = L[2] + (H[2] - L[2]) * w + R * 0.92, rz = L[3] + (H[3] - L[3]) * w + R * 0.92;
+      _sc.set(cx, y, cz).applyMatrix4(_sm);
+      // each coil picks up where the last one left off (measured in this bone's own frame), so there is no kink
+      if (k === 0 && how) { const oa = Math.atan2(outD.dot(_sz) / rz, outD.dot(_sx) / rx); ang = how === 'endOut' ? oa - TAU * turns : oa; }
+      else if (k === 0) { if (!pts.length) ang = Math.PI * 0.75; else { _sv.subVectors(pts[pts.length - 1], _sc); ang = Math.atan2(_sv.dot(_sz) / rz, _sv.dot(_sx) / rx); } }
+      const th = ang + TAU * turns * f;
+      pts.push(_sc.clone().addScaledVector(_sx, Math.cos(th) * rx).addScaledVector(_sz, Math.sin(th) * rz));
+    }
+  }
+  if (!pts.length) return null;
+  // over the right shoulder and up beside her face
+  const ch = bonesObj.chest.matrixWorld, sh = SH_LOCAL.R;
+  if (sh) {
+    const a = sh[0].clone().applyMatrix4(ch), b = sh[1].clone().applyMatrix4(ch), top = a.lerp(b, 0.55);
+    _sm.copy(ch).extractBasis(_sx, _sy, _sz); _sx.normalize(); _sy.normalize(); _sz.normalize();
+    const lift = (LIMB_R.shoulder_R ?? 0.05) + R * 0.95;
+    pts.push(top.clone().addScaledVector(_sy, lift).addScaledVector(_sz, -0.06 * u));
+    pts.push(top.clone().addScaledVector(_sy, lift * 0.9).addScaledVector(_sz, 0.08 * u));
+    const hd = bonesObj.head.getWorldPosition(new THREE.Vector3());
+    // its head comes to rest beside her cheek, a little in front of her, looking at her face
+    pts.push(hd.clone().addScaledVector(_sx, -0.2 * u).addScaledVector(_sz, 0.06 * u).addScaledVector(_sy, -0.1 * u));
+    pts.push(hd.clone().addScaledVector(_sx, -0.17 * u).addScaledVector(_sz, 0.16 * u).addScaledVector(_sy, -0.06 * u));
+  }
+  // the floor trail leading in to the first coil
+  const yw = ROOT.yaw, fw = new THREE.Vector3(Math.sin(yw), 0, Math.cos(yw)), lf = new THREE.Vector3(Math.cos(yw), 0, -Math.sin(yw));
+  const st = pts[0].clone(); st.y = R; const away = lf.clone().multiplyScalar(0.75).addScaledVector(fw, 0.65).normalize(), side = new THREE.Vector3(away.z, 0, -away.x);
+  const F = Ls + 0.4 * u, floor = [], nf = 50;
+  for (let k = nf; k >= 1; k--) { const q = k / nf, d = F * q + 0.12 * u; floor.push(st.clone().addScaledVector(away, d).addScaledVector(side, 0.16 * u * Math.sin(q * TAU * 1.6) * Math.min(1, q * 4))); }
+  return floor.concat(pts);
+}
+function setSnake(on) {
+  SNAKE.on = on; $('snaketog') && ($('snaketog').checked = on);
+  if (on) {
+    if (!SNAKE.grp) buildSnake();
+    snakeMeasure(); SNAKE.s = 0; SNAKE.t = 0; SNAKE.grp.visible = true;
+    if (ACT.cur || ACT.at) actCancel();
+    startMotion('snakepet');
+  } else {
+    if (SNAKE.grp) SNAKE.grp.visible = false;
+    if (G.motion === 'snakepet') startMotion('idle');
+  }
+}
+function stepSnake(dt) {
+  if (!SNAKE.on || !SK || !SNAKE.grp) return;
+  if (!SNAKE.sec) snakeMeasure(); if (!SNAKE.sec) return;
+  rig.updateMatrixWorld(true);
+  const u = SK.pelvis.u, H = 1.75 * u, R = 0.026 * H, Ls = 2.5 * H, N = SNAKE.N, RN = SNAKE.RN;
+  const P = snakePath(R, Ls); if (!P) return;
+  const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + P[i].distanceTo(P[i - 1]));
+  const tot = cum[cum.length - 1];
+  SNAKE.t += dt;
+  // it glides in and climbs at an unhurried pace, slowing as it reaches her shoulder, then rests there, shifting a little
+  const start = Ls, goal = tot - 0.01;
+  SNAKE.s = Math.min(goal, Math.max(start, SNAKE.s || start) + dt * 0.16 * u * (0.35 + 0.65 * s3((goal - SNAKE.s) / (0.6 * u))));
+  const hs = SNAKE.s - (SNAKE.s >= goal - 1e-3 ? 0.015 * u * (1 + Math.sin(SNAKE.t * 0.4)) : 0);
+  SNAKE.prog = (SNAKE.s - start) / Math.max(1e-3, goal - start);
+  let seg = 0;
+  const at = (s, out) => { s = Math.max(0, Math.min(tot, s)); while (seg > 0 && cum[seg] > s) seg--; while (seg < P.length - 2 && cum[seg + 1] < s) seg++; const d = cum[seg + 1] - cum[seg] || 1; return out.copy(P[seg]).lerp(P[seg + 1], (s - cum[seg]) / d); };
+  // spine points from head (0) to tail (N-1), spaced evenly along the path
+  const sp = []; for (let i = 0; i < N; i++) sp.push(at(hs - Ls * i / (N - 1), new THREE.Vector3()));
+  const pos = SNAKE.geo.attributes.position.array, nor = SNAKE.geo.attributes.normal.array, T = new THREE.Vector3(), Nn = new THREE.Vector3(), B = new THREE.Vector3(), d = new THREE.Vector3();
+  for (let i = 0; i < N; i++) {
+    T.subVectors(sp[Math.max(0, i - 1)], sp[Math.min(N - 1, i + 1)]); if (T.lengthSq() < 1e-12) T.set(0, 0, 1); T.normalize();
+    if (i === 0) { Nn.set(0, 1, 0); if (Math.abs(T.y) > 0.9) Nn.set(1, 0, 0); }
+    Nn.addScaledVector(T, -Nn.dot(T)).normalize(); B.crossVectors(T, Nn);
+    const f = i / (N - 1), r = R * (f < 0.05 ? 0.62 + 0.38 * s3(f / 0.05) : 1) * (f > 0.55 ? Math.max(0.06, 1 - s3((f - 0.55) / 0.45) * 0.94) : 1) * (1 + 0.025 * Math.sin(SNAKE.t * 1.3 - f * 9));
+    for (let j = 0; j <= RN; j++) {
+      const a = TAU * j / RN, c = Math.cos(a), s = Math.sin(a), k = 3 * (i * (RN + 1) + j);
+      d.set(0, 0, 0).addScaledVector(Nn, c).addScaledVector(B, s);
+      pos[k] = sp[i].x + d.x * r; pos[k + 1] = sp[i].y + d.y * r * 0.88; pos[k + 2] = sp[i].z + d.z * r;
+      nor[k] = d.x; nor[k + 1] = d.y; nor[k + 2] = d.z;
+    }
+  }
+  SNAKE.geo.attributes.position.needsUpdate = true; SNAKE.geo.attributes.normal.needsUpdate = true; SNAKE.geo.computeBoundingSphere();
+  // the head rides the front of the body, pointing the way it is going, its chin level
+  const hd = SNAKE.head, fwd = T.subVectors(sp[0], sp[3]).normalize(), upv = new THREE.Vector3(0, 1, 0);
+  if (Math.abs(fwd.y) > 0.95) upv.set(0, 0, 1);
+  const xa = new THREE.Vector3().crossVectors(upv, fwd).normalize(), ya = new THREE.Vector3().crossVectors(fwd, xa);
+  hd.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xa, ya, fwd));
+  hd.position.copy(sp[0]).addScaledVector(fwd, R * 0.9); hd.scale.setScalar(R * 1.05);
+  const fl = SNAKE.t % 2.6, out = fl < 0.45 ? Math.sin(fl / 0.45 * Math.PI) : 0;
+  SNAKE.tongue.visible = out > 0.02; SNAKE.tongue.scale.set(1, 1, 0.2 + 1.1 * out); SNAKE.tongue.rotation.x = 0.25 * Math.sin(fl * 40) * out;
+}
 function frame() {
   requestAnimationFrame(frame);
   const dtRaw = clock.getDelta(), dt = Math.min(dtRaw, 0.05);
@@ -5070,7 +5246,7 @@ function frame() {
   if (world) { computePose(dt); world.step(HSTEP, dt, 6); syncBones(); }
   else if (rig) applyPose(dt);
   if (rig) { poseFingers(dt); softStep(dt); }
-  stepLife(dt); stepStudio(dt); U.uTime.value = performance.now() / 1000; updateHorns();
+  stepLife(dt); stepStudio(dt); U.uTime.value = performance.now() / 1000; updateHorns(); stepSnake(dt);
   stepFocus(dt); stepZoom(dt); syncZoom();
   followCam(dt);
   { // the camera may sink right down to the floor and look up, but never below it
