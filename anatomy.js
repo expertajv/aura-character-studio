@@ -388,7 +388,7 @@ export const DEFAULT_ATT = [
 // ---------- hair strands ----------
 export const STRANDS = {
   // stiff: [hold at the root, overall]; fall: how soon each hair turns from lying on the skin to its own direction
-  brow: {len: 0.0064, n: 4, count: 620, fall: 1, lenVar: 0.4, stiff: [1, 0.95], flow: 'brow', scalpTint: 0.14, shade: 0.75, w: 0.00016},
+  brow: {len: 0.0056, n: 4, count: 900, fall: 1, lenVar: 0.4, stiff: [1, 0.95], flow: 'brow', scalpTint: 0, shade: 0.7, w: 0.00011},
   lash: {len: 0.008, n: 4, count: 0, fall: 0.9, stiff: [1, 0.85], flow: 'given', scalpTint: 0, color: '#120c0a'},
 };
 export const HEAD_COLL = [{c: [0, 0.115, -0.01], r: [0.075, 0.091, 0.098]}, {c: [0, 0.072, 0.034], r: [0.063, 0.072, 0.066]}];
