@@ -321,9 +321,11 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <span class="acth">Skincare</span>
         <button class="pill" data-dress="mask" data-on="1">Face mask on</button><button class="pill" data-dress="mask" data-on="0">Peel mask off</button>
       </div>
-      <label class="ctl" title="Her pet snake slithers in and climbs up round her, from her feet to her shoulder; pick its kind and what it does"><input type="checkbox" id="snaketog"> Pet snake</label>
+      <label class="ctl" title="Her pet snake slithers in and climbs up round her, from her feet to her shoulder; pick its kind, its size and what it does, or let it roam all over her without stopping"><input type="checkbox" id="snaketog"> Pet snake</label>
       <div class="acts" id="snaketypes" hidden><span class="acth">Snake</span></div>
+      <label class="ctl" id="snakesizebox" hidden title="Make the snake you picked smaller or bigger">Snake size <input type="range" id="snakesize" min="0.5" max="1.6" step="0.05" value="1"><output id="snakesize-o">100%</output></label>
       <div class="acts" id="snakeacts" hidden><span class="acth">Snake does</span></div>
+      <div class="acts" id="snakepovbox" hidden><button class="pill" id="snakepov" title="See through the snake's eyes as it moves; drag to look round" aria-pressed="false">Snake's view</button></div>
       <label class="ctl" title="She hovers in the air, so her feet never need to meet the floor"><input type="checkbox" id="floattog"> Float in air</label>
       <label class="ctl" title="Lighter hair, shadows and resolution for phones and slower devices"><input type="checkbox" id="perftog"> Performance mode</label>
       <label class="ctl" title="Power-up, transformation and hit sounds"><input type="checkbox" id="sndtog" checked> Sound</label>
