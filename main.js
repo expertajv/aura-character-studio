@@ -1880,6 +1880,173 @@ const MOTIONS = {
     lerpR(p.r, MOTIONS.sleepside(t).r, sl);
     p.yawn = 0.35 * sl; p.laugh = (0.3 + 0.3 * wh) * (1 - sl); p.pout = lip + 0.8 * bl; return p;
   },
+  uwaist(t) {
+    // her arms round your waist: close in front of you, hands joined behind your back, her head tipped back to
+    // look up at you, swaying, a squeeze now and then
+    const lt = pT('uwaist', t), br = Math.sin(t * TAU / 4.8), sw = Math.sin(lt * 0.9), k = kf(lt, [[0, 0], [1, 1]]), sq = Math.max(0, Math.sin(lt * 0.8)) ** 8;
+    const p = mixPose(br, [[k, {r: {pelvis: [0, 0.04 * sw, 0.03 * sw], abdomen: [0.04, 0, 0], chest: [0.06 + 0.04 * sq, 0, 0], neck: [-0.08, 0, 0], head: [-0.16, 0.05 * sw, 0.06 * sw],
+      upperArm_L: [-0.85 - 0.05 * sq, 0, -0.42 - 0.08 * sq], upperArm_R: [-0.85 - 0.05 * sq, 0, 0.42 + 0.08 * sq], forearm_L: [-1.25, 0, 0], forearm_R: [-1.25, 0, 0], hand_L: [0.2, 0, 0], hand_R: [0.2, 0, 0], foot_L: [0.1, 0, 0], foot_R: [0.1, 0, 0]}}]]);
+    p.laugh = 0.3 + 0.3 * sq; return p;
+  },
+  ubackhug(t) {
+    // hugging you from behind: her arms wrapped round you in front, her chin on your shoulder, her cheek by yours,
+    // rocking slowly from side to side
+    const lt = pT('ubackhug', t), br = Math.sin(t * TAU / 5), sw = Math.sin(lt * 0.8), k = kf(lt, [[0, 0], [1.2, 1]]), sq = Math.max(0, Math.sin(lt * 0.7)) ** 8;
+    const p = mixPose(br, [[k, {r: {pelvis: [0, 0, 0.03 * sw], abdomen: [0.06, 0, 0], chest: [0.14 + 0.04 * sq, 0, 0.04 * sw], neck: [0.06, -0.12, -0.14], head: [0.02, -0.4, -0.2 + 0.03 * sw],
+      upperArm_L: [-1.2, 0, -0.55 - 0.06 * sq], upperArm_R: [-1.2, 0, 0.55 + 0.06 * sq], forearm_L: [-1.55, 0, 0], forearm_R: [-1.55, 0, 0], hand_L: [0.1, 0, 0], hand_R: [0.1, 0, 0], foot_L: [0.15, 0, 0], foot_R: [0.15, 0, 0]}}]]);
+    p.laugh = 0.35 + 0.2 * sq; return p;
+  },
+  utiptoe(t) {
+    // up on tiptoe to kiss you: arms round your neck, she rises onto her toes and reaches up for the kiss, sinks
+    // back down with a giggle, then up again for another
+    const lt = pT('utiptoe', t), k = camKissK(lt), p = subM('camkiss', MSTART.utiptoe ?? 0, t);
+    p.r.foot_L = [0.15 + 0.6 * k, 0, 0]; p.r.foot_R = [0.15 + 0.6 * k, 0, 0]; p.r.thigh_R = [0, 0, 0]; p.r.shin_R = [0.05 * k, 0, 0];
+    p.r.head = [(p.r.head?.[0] ?? 0) - 0.14 * k, p.r.head?.[1] ?? 0, p.r.head?.[2] ?? 0]; p.off = [0, 0.05 * k, 0]; return p;
+  },
+  ucollar(t) {
+    // fixing your collar: both hands up to it, straightening it with little tugs, smoothing it down your chest,
+    // two pats, then a look up at you and a pleased smile
+    const lt = pT('ucollar', t), br = Math.sin(t * TAU / 4.6), up = kf(lt, [[0, 0], [0.8, 1], [3.6, 1], [4.4, 0]]), tg = Math.sin(lt * 7) * kf(lt, [[1, 0], [1.3, 1], [3.2, 1], [3.5, 0]]),
+      sm = kf(lt, [[3.6, 0], [4.4, 1], [5.6, 1], [6.2, 0]]), pat = Math.max(0, Math.sin((lt - 4.6) * 9)) * kf(lt, [[4.6, 0], [4.7, 1], [5.6, 1], [5.7, 0]]), lk = kf(lt, [[5.6, 0], [6.2, 1]]);
+    const p = mixPose(br, [
+      [up, {r: {abdomen: [0.03, 0, 0], chest: [0.05, 0, 0], neck: [0.1, 0, 0], head: [0.18, 0, 0], upperArm_L: [-1.25, 0, -0.7], upperArm_R: [-1.25, 0, 0.7], forearm_L: [-1.2 - 0.12 * tg, 0, 0], forearm_R: [-1.2 + 0.12 * tg, 0, 0], hand_L: [0.1, 0, 0], hand_R: [0.1, 0, 0]}}],
+      [sm, {r: {chest: [0.05, 0, 0], head: [0.12, 0, 0], upperArm_L: [-1.0, 0, -0.6], upperArm_R: [-1.0, 0, 0.6], forearm_L: [-0.95 - 0.15 * pat, 0, 0], forearm_R: [-0.95 - 0.15 * pat, 0, 0], hand_L: [-0.25, 0, 0], hand_R: [-0.25, 0, 0]}}],
+      [lk, {r: {head: [-0.12, 0.08, -0.12], upperArm_L: [0.3, 0, 0.12], upperArm_R: [0.3, 0, -0.12], forearm_L: [-0.95, 0, 0], forearm_R: [-0.95, 0, 0]}}]]);
+    p.laugh = 0.2 + 0.5 * lk; return p;
+  },
+  unuzzle(t) {
+    // nuzzling into your neck: arms round your neck, she tucks her face in against it and rubs her nose there,
+    // giggling, comes out smiling, then does it again
+    const lt = pT('unuzzle', t), c = lt % 5, br = Math.sin(t * TAU / 4.4), hg = kf(lt, [[0, 0], [0.8, 1]]), nz = kf(c, [[0.4, 0], [1.1, 1], [3.2, 1], [3.8, 0]]), rub = Math.sin(lt * 9) * nz;
+    const p = mixPose(br, [[hg, {r: {...NECK_ARMS, abdomen: [0.05, 0, 0], chest: [0.1 + 0.06 * nz, 0, UWH.lean * 0.1 * nz], neck: [0.1 * nz, UWH.turn * 0.2 * nz, UWH.lean * 0.12 * nz], head: [0.22 * nz, UWH.turn * (0.35 * nz + 0.12 * rub), UWH.lean * 0.12 * nz],
+      foot_L: [0.15, 0, 0], foot_R: [0.15, 0, 0]}}]]);
+    p.laugh = 0.3 + 0.5 * nz * Math.abs(Math.sin(lt * 6)) + 0.3 * (1 - nz); return p;
+  },
+  uheart(t) {
+    // her hand on your heart: she lays her palm flat on your chest, the other hand over her own heart, tips her
+    // head and goes quiet for a moment, then smiles up at you
+    const lt = pT('uheart', t), br = Math.sin(t * TAU / 5.2), k = kf(lt, [[0, 0], [1.2, 1], [7.2, 1], [8, 0]]), cl = kf(lt, [[2.6, 0], [3.1, 1], [4.8, 1], [5.3, 0]]), sm = kf(lt, [[5, 0], [5.6, 1]]);
+    const p = mixPose(br, [[k, {r: {chest: [0.04, 0, 0], neck: [0.05 + 0.08 * cl, 0, 0], head: [0.06 + 0.12 * cl - 0.1 * sm, 0.05, -0.16],
+      upperArm_R: [-1.35, 0, 0.55], forearm_R: [-0.55, 0, 0], hand_R: [-0.35, 0, 0], upperArm_L: [-0.5, 0, -0.32], forearm_L: [-1.95, 0, 0], hand_L: [0.1, 0, 0]}}]]);
+    p.laugh = 0.25 + 0.4 * sm; return p;
+  },
+  upillow(t) {
+    // a pillow throw: swung back over her shoulder and thrown at you, a burst of laughter behind her hands, then
+    // she comes in to make up with a hug
+    const lt = pT('upillow', t), br = Math.sin(t * TAU / 4.6), wu = kf(lt, [[0, 0], [0.9, 1], [1.5, 1], [1.75, 0]]), th = kf(lt, [[1.5, 0], [1.75, 1], [2.2, 1], [2.6, 0]]),
+      la = kf(lt, [[2.2, 0], [2.6, 1], [4.2, 1], [4.6, 0]]), hg = kf(lt, [[4.6, 0], [5.4, 1], [10, 1], [10.8, 0]]), g = Math.abs(Math.sin(lt * 9));
+    const p = mixPose(br, [
+      [wu, {r: {pelvis: [0, -0.15, 0], chest: [-0.12, -0.25, 0], head: [-0.05, 0.15, 0], upperArm_R: [-2.6, 0, -0.3], forearm_R: [-0.9, 0, 0], upperArm_L: [-2.4, 0, 0.2], forearm_L: [-1.0, 0, 0], thigh_R: [0.15, 0, 0], foot_R: [0.3, 0, 0]}}],
+      [th, {r: {pelvis: [0, 0.12, 0], chest: [0.22, 0.2, 0], head: [-0.08, -0.1, 0], upperArm_R: [-1.35, 0, 0.1], forearm_R: [-0.15, 0, 0], upperArm_L: [-1.3, 0, -0.1], forearm_L: [-0.2, 0, 0], thigh_L: [-0.3, 0, 0], shin_L: [0.3, 0, 0]}}],
+      [la, {r: {chest: [0.1 + 0.05 * g, 0, 0], head: [0.1 + 0.08 * g, 0, 0], upperArm_L: [-1.25, 0, -0.32], forearm_L: [-2.2, 0, 0], upperArm_R: [-1.25, 0, 0.32], forearm_R: [-2.2, 0, 0]}}],
+      [hg, {r: {...NECK_ARMS, chest: [0.1, 0, 0], neck: [0.06, 0.2, 0], head: [0.1, 0.4, 0.2], foot_L: [0.12, 0, 0], foot_R: [0.12, 0, 0]}}]]);
+    p.laugh = 0.4 + 0.6 * la + 0.2 * hg; return p;
+  },
+  utickle(t) {
+    // tickling you: wiggling fingers at your sides, darting in and out, laughing, until she jumps back with her
+    // hands up, giggling
+    const lt = pT('utickle', t), br = Math.sin(t * TAU / 3), k = kf(lt, [[0, 0], [0.6, 1], [5.6, 1], [6.1, 0]]), dart = 0.5 + 0.5 * Math.sin(lt * 4.2), wg = Math.sin(lt * 18), bk = kf(lt, [[5.8, 0], [6.3, 1]]), g = Math.abs(Math.sin(lt * 8));
+    const p = mixPose(br, [
+      [k, {r: {pelvis: [0, 0.06 * Math.sin(lt * 4.2), 0], abdomen: [0.08 + 0.05 * dart, 0, 0], chest: [0.1 + 0.06 * dart, 0, 0], head: [-0.05 + 0.08 * g, 0.1 * Math.sin(lt * 2), 0],
+        upperArm_L: [-0.8 - 0.25 * dart, 0, -0.1], upperArm_R: [-0.8 - 0.25 * dart, 0, 0.1], forearm_L: [-0.9 + 0.3 * dart + 0.08 * wg, 0, 0], forearm_R: [-0.9 + 0.3 * dart - 0.08 * wg, 0, 0], hand_L: [0.2 * wg, 0, 0], hand_R: [-0.2 * wg, 0, 0]}}],
+      [bk, {r: {chest: [-0.08, 0, 0], head: [-0.1, 0.1, 0.1], upperArm_L: [-1.2, 0, 0.6], upperArm_R: [-1.2, 0, -0.6], forearm_L: [-1.6, 0, 0], forearm_R: [-1.6, 0, 0]}}]]);
+    p.laugh = 0.5 + 0.5 * g; return p;
+  },
+  uspin(t) {
+    // spin me: she holds your hand up high and twirls under it, once, twice, then a little curtsy and a laugh
+    const lt = pT('uspin', t), br = Math.sin(t * TAU / 4), cl = v => Math.min(1, Math.max(0, v)), hd = kf(lt, [[0, 0], [0.8, 1], [5.8, 1], [6.4, 0]]), s1 = s3(cl((lt - 1.2) / 1.5)), s2 = s3(cl((lt - 3.5) / 1.5)),
+      a = Math.sin(Math.PI * s1) + Math.sin(Math.PI * s2), cu = kf(lt, [[6.2, 0], [6.8, 1], [7.8, 1], [8.4, 0]]);
+    const p = mixPose(br, [
+      [hd, {r: {upperArm_R: [-2.75, 0, 0.15], forearm_R: [-0.35, 0, 0], hand_R: [0.2, 0, 0], upperArm_L: [-0.3, 0, 0.75], forearm_L: [-0.3, 0, 0], chest: [-0.04, 0, 0], head: [-0.06 - 0.05 * a, 0, 0], foot_L: [0.45 * a, 0, 0], foot_R: [0.45 * a, 0, 0]}}],
+      [cu, {r: {chest: [0.15, 0, 0], neck: [0.1, 0, 0], head: [0.15, 0, -0.1], thigh_R: [0.35, 0, -0.12], shin_R: [0.7, 0, 0], foot_R: [0.4, 0, 0], thigh_L: [-0.2, 0, 0], shin_L: [0.4, 0, 0],
+        upperArm_L: [0.1, 0, 0.45], upperArm_R: [0.1, 0, -0.45], forearm_L: [-0.3, 0, 0], forearm_R: [-0.3, 0, 0]}}]]);
+    p.yaw = TAU * ((s1 + s2) % 1); p.off = [0, -0.05 * cu, 0]; p.laugh = 0.35 + 0.4 * a + 0.3 * cu; return p;
+  },
+  usteal(t) {
+    // a stolen kiss: she darts in on her toes, a quick kiss, and pulls back laughing behind her hand
+    const lt = pT('usteal', t), k = kf(lt, [[0, 0], [0.35, 1], [0.8, 1], [1.1, 0]]), la = kf(lt, [[0.9, 0], [1.2, 1]]), br = Math.sin(t * TAU / 3);
+    const p = mixPose(br, [[k, {r: {abdomen: [0.08, 0, 0], chest: [0.14, 0, 0], neck: [-0.04, 0, 0], head: [-0.06, 0, 0.16], upperArm_L: [0.2, 0, 0.2], upperArm_R: [0.2, 0, -0.2], forearm_L: [-0.6, 0, 0], forearm_R: [-0.6, 0, 0], foot_L: [0.5, 0, 0], foot_R: [0.5, 0, 0]}}],
+      [la, {r: {head: [0.08, 0.15, 0.1], upperArm_L: [-1.25, 0, -0.32], forearm_L: [-2.2, 0, 0]}}]]);
+    p.pout = k; p.laugh = 0.3 + 0.7 * la; return p;
+  },
+  ublind(t) {
+    // guess who: her hands over your eyes (the screen goes dark), then she lets go and laughs, hands clasped
+    // under her chin
+    const lt = pT('ublind', t), br = Math.sin(t * TAU / 4.4), cv = kf(lt, [[0, 0], [0.5, 1], [3.6, 1], [4.0, 0]]), la = kf(lt, [[3.8, 0], [4.2, 1]]), g = Math.abs(Math.sin(lt * 7));
+    const p = mixPose(br, [[cv, {r: {chest: [0.06, 0, 0], head: [-0.06, 0, 0], upperArm_L: [-1.85, 0, -0.2], upperArm_R: [-1.85, 0, 0.2], forearm_L: [-0.55, 0, 0], forearm_R: [-0.55, 0, 0], hand_L: [0.3, 0, 0], hand_R: [0.3, 0, 0], foot_L: [0.3, 0, 0], foot_R: [0.3, 0, 0]}}],
+      [la, {r: {chest: [0.06 * g, 0, 0], head: [-0.05 + 0.08 * g, 0.12, 0.14], upperArm_L: [-1.0, 0, -0.38], upperArm_R: [-1.0, 0, 0.38], forearm_L: [-2.2, 0, 0], forearm_R: [-2.2, 0, 0]}}]]);
+    p.laugh = 0.3 + 0.3 * la + 0.4 * la * g; return p;
+  },
+  utreat(t) {
+    // feeding you a treat: a strawberry held up to your lips, snatched back with a giggle, offered again, and then
+    // she pops it in her own mouth and laughs
+    const lt = pT('utreat', t), br = Math.sin(t * TAU / 4.6), of = kf(lt, [[0.4, 0], [1.2, 1], [3.0, 1], [3.4, 0], [4.4, 0], [5.0, 1], [5.6, 1], [5.9, 0]]), bk = kf(lt, [[3.0, 0], [3.4, 1], [4.4, 1], [4.8, 0]]),
+      ea = kf(lt, [[5.7, 0], [6.1, 1], [6.8, 1], [7.2, 0]]), la = kf(lt, [[3.4, 0], [3.7, 1], [4.3, 0]]) + kf(lt, [[6.8, 0], [7.2, 1], [8.4, 1], [9, 0.3]]), ch = Math.abs(Math.sin(lt * 9)) * kf(lt, [[6.6, 0], [6.8, 1], [8.4, 1], [8.6, 0]]);
+    const p = mixPose(br, [
+      [of, {r: {chest: [0.06, 0, 0], head: [0.02, 0, -0.08], upperArm_R: [-1.6, 0, 0.4], forearm_R: [-0.6, 0, 0], hand_R: [0.25, 0, 0]}}],
+      [bk, {r: {chest: [-0.04, 0.1, 0], head: [-0.06, 0.1, 0.1], upperArm_R: [-0.7, 0, -0.25], forearm_R: [-1.9, 0, 0]}}],
+      [ea, {r: {head: [-0.05, 0, 0], upperArm_R: [-1.3, 0, 0.36], forearm_R: [-2.3, 0, 0], hand_R: [0.1, 0, 0]}}]],
+      {upperArm_L: [0.2, 0, 0.5], forearm_L: [-1.65, 0, 0], hand_L: [0.35, 0, 0]});
+    p.pout = ea * 0.6; p.laugh = 0.25 + 0.6 * Math.min(1, la) + 0.2 * ch; return p;
+  },
+  ulap(t) {
+    // her head in your lap on the sofa: lying along it on her back looking up at you, a hand reaching up now and
+    // then to touch your cheek, the other resting on her tummy, knees up and swaying
+    const p = MOTIONS.sofalounge(t), lt = pT('ulap', t), c = lt % 9, rc = kf(c, [[2, 0], [2.8, 1], [5, 1], [5.8, 0]]), sw = Math.sin(lt * 0.5);
+    Object.assign(p.r, {head: [0.05, 0.04 * sw, 0], upperArm_L: [-0.6, 0, -0.35], forearm_L: [-1.4, 0, 0], hand_L: [0.1, 0, 0],
+      upperArm_R: [-0.2 - 2.4 * rc, 0, 0.25 * (1 - rc)], forearm_R: [-1.1 + 0.8 * rc, 0, 0], hand_R: [0.2, 0, 0]});
+    p.laugh = 0.3 + 0.3 * rc; return p;
+  },
+  ustars(t) {
+    // stargazing on the bed: on her back beside you under the star lights, pointing out shapes, turning to smile
+    // at you, a hand reaching across for yours
+    const p = MOTIONS.lie(t), lt = pT('ustars', t), c = lt % 12, pt = kf(c, [[1, 0], [1.8, 1], [4.4, 1], [5.2, 0]]), tw = Math.sin(lt * 1.4) * pt, lk = kf(c, [[6, 0], [6.8, 1], [9, 1], [9.8, 0]]);
+    Object.assign(p.r, {thigh_L: [-0.5, 0, 0.04], shin_L: [0.9, 0, 0], foot_L: [0.2, 0, 0], head: [0.05, 0.3 * lk, 0], upperArm_L: [-0.15, 0, 0.3 + 0.35 * lk], forearm_L: [-0.3, 0, 0]});
+    lerpR3(p.r, 'upperArm_R', [-1.55 + 0.15 * tw, 0, -0.1 + 0.15 * tw], pt); lerpR3(p.r, 'forearm_R', [-0.1, 0, 0], pt);
+    p.laugh = 0.3 + 0.35 * lk; return p;
+  },
+  udoze(t) {
+    // cuddled up with her head on your chest: on her side against you, her arm over you, talking softly for a
+    // bit, then her eyes close and she dozes off
+    const lt = pT('udoze', t), p = lieTogetherP(lt, -1), sl = kf(lt, [[6, 0], [9, 1]]);
+    lerpR(p.r, MOTIONS.sleepside(t).r, 0.8 * sl);
+    lerpR3(p.r, 'upperArm_L', [-1.25, 0, -0.1], 1); lerpR3(p.r, 'forearm_L', [-0.5, 0, 0], 1); lerpR3(p.r, 'hand_L', [0.15, 0, 0], 1);
+    p.yawn = 0.35 * sl; p.laugh = 0.3 * (1 - sl); return p;
+  },
+  uwake(t) {
+    // waking you with kisses: beside you, she leans over and kisses your cheek, your forehead, your cheek again,
+    // whispering good morning, and laughs when you open your eyes
+    const lt = pT('uwake', t), p = lieTogetherP(lt, -1), k = kf(lt, [[1.6, 0], [2.2, 1], [2.6, 1], [3.0, 0], [3.8, 0], [4.4, 1], [4.8, 1], [5.2, 0], [6.0, 0], [6.6, 1], [7.0, 1], [7.4, 0]]), la = kf(lt, [[8.2, 0], [8.8, 1]]);
+    p.r.chest = [(p.r.chest?.[0] ?? 0) + 0.2 * k, 0, 0]; p.r.neck = [(p.r.neck?.[0] ?? 0) + 0.1 * k, 0, 0];
+    p.pout = k; p.laugh = 0.3 + 0.5 * la; return p;
+  },
+  ufloat(t) {
+    // floating together, holding hands: on her back like a star, her hand out to the side in yours, turning her
+    // head to smile at you now and then
+    const p = MOTIONS.floatback(t), lt = pT('ufloat', t), lk = kf(lt % 10, [[2, 0], [3, 1], [6, 1], [7, 0]]);
+    p.yaw = 0; p.r.upperArm_R = [-0.25, 0, -1.25]; p.r.forearm_R = [-0.15, 0, 0]; p.r.hand_R = [0.1, 0, 0];
+    p.r.head = [0.05, -0.5 * lk, 0]; p.laugh = 0.3 + 0.3 * lk; return p;
+  },
+  uswimto(t) {
+    // splash and swim to you: treading water a few metres off she splashes you, laughing, then swims over in a few
+    // strokes and wraps her arms round your neck
+    const lt = pT('uswimto', t), t0 = MSTART.uswimto ?? 0, sw = kf(lt, [[4.0, 0], [4.5, 1]]), hg = kf(lt, [[6.6, 0], [7.3, 1]]);
+    let p = blendPose(subM('splashplay', t0, t), subM('swimbreast', t0 + 4, t), sw);
+    if (hg > 0) p = blendPose(p, {br: Math.sin(t * TAU / 3.5), gnd: 1, sw: -0.55 + 0.02 * Math.sin(lt * 2), tilt: 0.12, off: [0, 0, 0], r: {...treadR(lt), ...NECK_ARMS, head: [-0.05, 0.3, 0.15]}, laugh: 0.6}, hg);
+    return p;
+  },
+  uclub(t) {
+    // dancing with you on the club floor: grooving to the beat facing you, hands up, a spin, then arms round your
+    // neck, swaying together
+    const lt = pT('uclub', t), c = lt % 16, b = Math.sin(lt * TAU * 2), b2 = Math.sin(lt * TAU), up = kf(c, [[0, 0], [1, 1], [5, 1], [6, 0]]), sp = s3(Math.min(1, Math.max(0, (c - 6) / 1.2))), nk = kf(c, [[7.4, 0], [8.2, 1], [14.6, 1], [15.4, 0]]);
+    const p = mixPose(Math.sin(t * TAU / 3), [
+      [1, {r: {pelvis: [0.04 * b, 0.12 * b2, 0.08 * b2], abdomen: [0, -0.06 * b2, -0.04 * b2], chest: [0.03 * b, -0.1 * b2, -0.05 * b2], head: [-0.05 + 0.04 * b, 0.1 * b2, 0.06 * b2],
+        thigh_L: [-0.15 - 0.1 * Math.max(0, b2), 0, 0.04], shin_L: [0.3 + 0.2 * Math.max(0, b2), 0, 0], thigh_R: [-0.15 - 0.1 * Math.max(0, -b2), 0, -0.04], shin_R: [0.3 + 0.2 * Math.max(0, -b2), 0, 0]}}],
+      [Math.max(0, 1 - up - nk), {r: {upperArm_L: [-0.4, 0, 0.25], upperArm_R: [-0.4, 0, -0.25], forearm_L: [-1.4, 0, 0], forearm_R: [-1.4, 0, 0]}}],
+      [up, {r: {upperArm_L: [-2.8 + 0.15 * b, 0, 0.3], upperArm_R: [-2.8 - 0.15 * b, 0, -0.3], forearm_L: [-0.5, 0, 0], forearm_R: [-0.5, 0, 0]}}],
+      [nk, {r: NECK_ARMS}]]);
+    p.yaw = TAU * (sp % 1); p.off = [0, -0.02 * Math.abs(b), 0]; p.laugh = 0.4 + 0.3 * up + 0.2 * nk; return p;
+  },
   usofa(t) {
     // curled up beside you on the sofa, leaning into you, her head resting near your shoulder, a hand on your knee
     const p = MOTIONS.sit(t), lt = pT('usofa', t), sg = Math.max(0, Math.sin(lt * 0.45)) ** 6;
@@ -3617,7 +3784,7 @@ function plantFeet(dt, air, yaw = 0) {
   }
 }
 // dances are danced on the floor, even with Float in air on
-const NOFLOAT = new Set(['ubedlie', 'ubedmorning', 'ubednight', 'usofa', 'lietogether', 'tvwatch', 'movienight', 'piggy', 'piggyoff', 'backrub', 'seiza', 'armwrestle', 'bedchat', 'sleepover', 'edgekiss', 'sitkiss', 'tickle', 'whisper', 'hairplay', 'slowdance', 'hugselfie', 'splashwar', 'pushin', 'swimfree', 'swimbreast', 'swimback', 'tread', 'floatback', 'splashplay', 'wallhang', 'pooledge', 'ladderout', 'dive', 'boarddive', 'cannonball', 'pencil', 'racewin', 'sunback', 'sunfront', 'mirrorball', 'neonpose', 'fanself', 'stagehype', 'twerk', 'bodyroll', 'hipsway', 'stepclap', 'singalong', 'shuffle', 'ravejump', 'shimmy', 'slowwine', 'salsa', 'droplow', 'vogue', 'toast', 'djdeck', 'barlean']);
+const NOFLOAT = new Set(['ulap', 'ustars', 'udoze', 'uwake', 'ubedlie', 'ubedmorning', 'ubednight', 'usofa', 'lietogether', 'tvwatch', 'movienight', 'piggy', 'piggyoff', 'backrub', 'seiza', 'armwrestle', 'bedchat', 'sleepover', 'edgekiss', 'sitkiss', 'tickle', 'whisper', 'hairplay', 'slowdance', 'hugselfie', 'splashwar', 'pushin', 'swimfree', 'swimbreast', 'swimback', 'tread', 'floatback', 'splashplay', 'wallhang', 'pooledge', 'ladderout', 'dive', 'boarddive', 'cannonball', 'pencil', 'racewin', 'sunback', 'sunfront', 'mirrorball', 'neonpose', 'fanself', 'stagehype', 'twerk', 'bodyroll', 'hipsway', 'stepclap', 'singalong', 'shuffle', 'ravejump', 'shimmy', 'slowwine', 'salsa', 'droplow', 'vogue', 'toast', 'djdeck', 'barlean']);
 const FLT = {k: G.float ? 1 : 0, h: 0.4, y: 0, p: [0, 0, 0], v: [0, 0, 0], a: [0, 0, 0], al: [0, 0, 0]};
 const MSTART = {};
 function computePose(dt) {
@@ -3794,7 +3961,8 @@ const DYN = { // shapes that change over time (t), from a hand's height (lift, 0
   snap: t => { const k = Math.exp(-((t * 1.8) % 1) * 9); return [[0.45 + 0.25 * k, 0.3, 0.3, 0.12 - 0.1 * k], [0.4 + 0.5 * k, 0.5, 0.3, 0.05], [0.55 - 0.45 * k, 0.5 - 0.4 * k, 0.3, 0], [1.2, 1.3, 0.8, 0], [1.25, 1.35, 0.8, 0]]; }};
 HS.grip = [[0.5, 0.4, 0.5, 0.12], [1.15, 1.25, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.2, 1.3, 0.8, 0], [1.15, 1.25, 0.8, 0]];
 const mixHS = (a, b, k) => a.map((r, f) => r.map((v, i) => v + (b[f][i] - v) * k));
-const HANDS = {uforehead: 'relaxed', uwhisper: 'relaxed', uface: 'open', ushoulder: 'relaxed', udance: 'graceful', upeek: 'open', ushy: 'relaxed', upull: ['relaxed', 'fist'], ulookback: 'graceful', ubedlie: 'relaxed', ubedmorning: 'relaxed', ubednight: 'relaxed', usofa: 'relaxed', lietogether: ['relaxed', 'point'], lietogether2: 'relaxed', camkiss: ['relaxed', 'relaxed'], mirrorflirt: ['graceful', 'relaxed'], spinsway: 'graceful', mirroradmire: 'relaxed', snakeroam: 'relaxed', snakecharm: ['graceful', 'relaxed'], snakepeek: 'relaxed', snakeboop: 'relaxed', snakesway: 'graceful', snakepet: 'relaxed', snakelook: ['relaxed', 'relaxed'], snakenuzzle: 'relaxed', snakearm: ['relaxed', 'flat'], snakehiss: 'open', snakehug: 'relaxed', ymountain: 'flat', ytree: 'flat', ywarrior1: 'flat', ywarrior2: 'flat', ychair: 'flat', yfold: 'flat', ydog: 'flat', yplank: 'flat', ycobra: 'flat', ychild: 'flat', ylotus: 'graceful', ycatcow: 'flat', yflow: 'flat', tvwatch: ['relaxed', 'fist'], movienight: ['relaxed', 'fist'], piggy: 'relaxed', piggyoff: 'relaxed', backrub: 'flat', seiza: 'relaxed', armwrestle: ['flat', 'fist'], bedchat: 'relaxed', sleepover: 'relaxed', edgekiss: ['relaxed', 'flat'], sitkiss: ['relaxed', 'flat'], tickle: 'open', whisper: 'relaxed', hairplay: 'relaxed', slowdance: 'relaxed', hugselfie: 'relaxed', splashwar: 'flat', pushin: 'open', swimfree: 'flat', swimbreast: 'flat', swimback: 'flat', tread: 'flat', floatback: 'relaxed', splashplay: 'flat', wallhang: 'relaxed', pooledge: 'flat', ladderout: 'fist', dive: 'flat', boarddive: 'flat', cannonball: 'relaxed', pencil: 'flat', racewin: ['flat', 'fist'], sunback: 'relaxed', sunfront: 'relaxed', mirrorball: 'graceful', fanself: ['relaxed', 'flat'], boothsip: ['relaxed'], stagehype: 'fist', shuffle: 'fist', ravejump: 'fist', shimmy: 'relaxed', slowwine: 'graceful', salsa: 'graceful', droplow: 'relaxed', vogue: 'flat', barlean: ['relaxed', 'fist'], stoolsip: ['relaxed', 'fist'], toast: ['relaxed', 'fist'], djdeck: ['relaxed', 'relaxed'], ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
+const HANDS = {uwaist: 'relaxed', ubackhug: 'relaxed', utiptoe: 'relaxed', ucollar: 'relaxed', unuzzle: 'relaxed', uheart: ['relaxed', 'flat'], upillow: 'fist', utickle: 'open', uspin: 'graceful', usteal: 'relaxed', ublind: 'flat', utreat: ['relaxed', 'loose'],
+  ulap: 'relaxed', ustars: ['relaxed', 'point'], udoze: 'relaxed', uwake: 'relaxed', ufloat: 'relaxed', uswimto: 'flat', uclub: 'graceful', uforehead: 'relaxed', uwhisper: 'relaxed', uface: 'open', ushoulder: 'relaxed', udance: 'graceful', upeek: 'open', ushy: 'relaxed', upull: ['relaxed', 'fist'], ulookback: 'graceful', ubedlie: 'relaxed', ubedmorning: 'relaxed', ubednight: 'relaxed', usofa: 'relaxed', lietogether: ['relaxed', 'point'], lietogether2: 'relaxed', camkiss: ['relaxed', 'relaxed'], mirrorflirt: ['graceful', 'relaxed'], spinsway: 'graceful', mirroradmire: 'relaxed', snakeroam: 'relaxed', snakecharm: ['graceful', 'relaxed'], snakepeek: 'relaxed', snakeboop: 'relaxed', snakesway: 'graceful', snakepet: 'relaxed', snakelook: ['relaxed', 'relaxed'], snakenuzzle: 'relaxed', snakearm: ['relaxed', 'flat'], snakehiss: 'open', snakehug: 'relaxed', ymountain: 'flat', ytree: 'flat', ywarrior1: 'flat', ywarrior2: 'flat', ychair: 'flat', yfold: 'flat', ydog: 'flat', yplank: 'flat', ycobra: 'flat', ychild: 'flat', ylotus: 'graceful', ycatcow: 'flat', yflow: 'flat', tvwatch: ['relaxed', 'fist'], movienight: ['relaxed', 'fist'], piggy: 'relaxed', piggyoff: 'relaxed', backrub: 'flat', seiza: 'relaxed', armwrestle: ['flat', 'fist'], bedchat: 'relaxed', sleepover: 'relaxed', edgekiss: ['relaxed', 'flat'], sitkiss: ['relaxed', 'flat'], tickle: 'open', whisper: 'relaxed', hairplay: 'relaxed', slowdance: 'relaxed', hugselfie: 'relaxed', splashwar: 'flat', pushin: 'open', swimfree: 'flat', swimbreast: 'flat', swimback: 'flat', tread: 'flat', floatback: 'relaxed', splashplay: 'flat', wallhang: 'relaxed', pooledge: 'flat', ladderout: 'fist', dive: 'flat', boarddive: 'flat', cannonball: 'relaxed', pencil: 'flat', racewin: ['flat', 'fist'], sunback: 'relaxed', sunfront: 'relaxed', mirrorball: 'graceful', fanself: ['relaxed', 'flat'], boothsip: ['relaxed'], stagehype: 'fist', shuffle: 'fist', ravejump: 'fist', shimmy: 'relaxed', slowwine: 'graceful', salsa: 'graceful', droplow: 'relaxed', vogue: 'flat', barlean: ['relaxed', 'fist'], stoolsip: ['relaxed', 'fist'], toast: ['relaxed', 'fist'], djdeck: ['relaxed', 'relaxed'], ballerina: ['graceful', 'fist'], highkick: ['graceful', 'fist'], crucifix: 'graceful', butterfly: 'fist', spiral: 'fist', attitude: ['graceful', 'fist'], chairspin: 'fist', hipcircle: 'fist', flyspin: 'fist', invertv: 'fist', polefloor: ['graceful', 'fist'], hairwhip: ['graceful', 'fist'], polewalk: ['graceful', 'fist'], polespin: 'fist', poleclimb: 'fist', polewave: 'fist', poleback: ['graceful', 'fist'], poleinvert: 'graceful', ascend2: 'fist', emerald: 'fist', azure: 'graceful', rose: 'fist', solar: 'open', demoness: 'loose', glacier: 'graceful', stone: 'fist', golden: 'graceful', voidform: 'loose', serpent: 'fist', cyber: 'open', cosmic: 'graceful', angelic: 'graceful', unicorn: 'graceful', ascend: 'fist', inferno: 'fist', frost: 'graceful', shadow: 'loose', storm: 'open', celestial: 'open', tornado: 'open', superpunch: ['fist', 'fist'], superspeed: 'flat', fireball: ['loose', 'open'], shield: 'fist', lightning: 'open', meditate: 'graceful', telekinesis: 'open', beam: 'open', flycircle: ['fist', 'fist'], fly: ['flat', 'fist'], hover: 'graceful', charge: 'fist', blast: 'open', forcepush: 'open', levspin: 'graceful', boxing: 'fist', run: 'loose', jump: 'loose', cheer: 'fist', jacks: 'open', wave: ['relaxed', 'open'], stretch: 'open', yoga: 'flat', squat: 'loose',
   vogue: 'flat', robot: 'flat', tutting: 'flat', flamenco: 'floreo', belly: 'graceful', hula: 'graceful', bollywood: 'graceful', waltz: 'graceful', tango: 'graceful', ballet: 'graceful',
   contemporary: 'dance', jazz: 'jazzy', charleston: 'jazzy', cancan: 'jazzy', hiphop: 'loose', toprock: 'loose', disco: ['relaxed', 'point'], sultry: 'graceful', bodyroll: 'graceful',
   pose: 'graceful', snap: 'snap', bhangra: 'open', tease: 'graceful', lookback: 'graceful', blowkiss: ['relaxed', 'kiss'], shy: 'relaxed', hippop: 'graceful', hairflip: 'graceful', hairtwirl: ['graceful', 'relaxed'], beckon: ['graceful', 'beckon'], shoulders: 'relaxed',
@@ -3907,7 +4075,23 @@ const SFX = (() => {
   // a soft breathy whisper and a little kiss, from filtered noise
   function whisper() { if (!ctx()) return; const t = ac.currentTime; for (let i = 0; i < 7; i++) noise(t + i * 0.16 + Math.random() * 0.05, 0.08 + Math.random() * 0.07, 'bandpass', 2400 + Math.random() * 1600, 2000, 1.2, 0.04, 0.02); }
   function kiss() { if (!ctx()) return; const t = ac.currentTime; noise(t, 0.07, 'bandpass', 1600, 700, 3, 0.14, 0.004); }
-  return {motion, whisper, kiss, hit, swing, down, revive, stopHum, splash, beep,
+  // her giggle, laugh and sigh: short breathy voiced bursts with the pitch falling through them, a sawtooth shaped
+  // into a vowel by formant filters over a little breath noise; and a soft pillow thump
+  function voiced(t, dur, f0, f1, fm, peak) {
+    const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ac.createGain(); env(g, t, 0.012, peak, Math.max(0, dur - 0.05), 0.04); o.connect(g);
+    for (const [f, q, a] of fm) { const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; const ga = ac.createGain(); ga.gain.value = a; g.connect(b); b.connect(ga); ga.connect(out); }
+    o.start(t); o.stop(t + dur + 0.08);
+  }
+  function giggle() { if (!ctx()) return; const n = 5 + (Math.random() * 3 | 0), t0 = ac.currentTime + 0.02, p = 1 + (Math.random() - 0.5) * 0.1;
+    for (let i = 0; i < n; i++) { const t = t0 + i * (0.11 + Math.random() * 0.03), f = (560 - i * 22) * p;
+      noise(t, 0.05, 'bandpass', 2600, 2200, 1.5, 0.05, 0.004); voiced(t + 0.012, 0.075, f * 1.06, f * 0.9, [[650, 5, 1.4], [1900, 7, 0.7], [2900, 9, 0.3]], 0.3); } }
+  function laugh() { if (!ctx()) return; const n = 4 + (Math.random() * 2 | 0), t0 = ac.currentTime + 0.02, p = 1 + (Math.random() - 0.5) * 0.1;
+    for (let i = 0; i < n; i++) { const t = t0 + i * 0.17, last = i === n - 1, f = (440 - i * 18) * p, d = last ? 0.26 : 0.12;
+      noise(t, 0.07, 'bandpass', 1800, 1500, 1.2, 0.08, 0.005); voiced(t + 0.02, d, f * 1.04, last ? f * 0.72 : f * 0.92, [[880, 5, 1.4], [1300, 7, 0.8], [2800, 9, 0.3]], 0.34); } }
+  function sigh() { if (!ctx()) return; const t = ac.currentTime; noise(t, 1.1, 'bandpass', 1400, 500, 0.9, 0.06, 0.25); voiced(t + 0.15, 0.85, 320, 220, [[420, 4, 1.2], [950, 5, 0.4]], 0.12); }
+  function puff() { if (!ctx()) return; const t = ac.currentTime; noise(t, 0.2, 'lowpass', 900, 180, 0.7, 0.45, 0.004); }
+  return {motion, whisper, kiss, giggle, laugh, sigh, puff, get vol() { return vol; }, hit, swing, down, revive, stopHum, splash, beep,
     setOn(v) { on = v; if (!v) stopHum(0.2); if (v) ctx(); }, setVol(v) { vol = v; if (out) out.gain.value = v; }, get on() { return on; }};
 })();
 function stepLife(dt) {
@@ -6698,7 +6882,7 @@ function stepBubbles(dt) {
 // ---- things held in her right hand while a motion that uses them plays: a sponge, a razor, a towel
 const PROPOF = {scrub: 'sponge', shave: 'razor', towel: 'towel', bathshave: 'razor', bathwash: 'sponge', bathsoap: 'soap'}, PROPM = {};
 // [motion, prop, hand, when (seconds since the motion started) or null]
-const PROPS = [['tvwatch', 'remote', 'R'], ['movienight', 'remote', 'R'], ['backrub', 'lotion', 'R', lt => (lt % 16) < 1.9], ['hugselfie', 'phone', 'R'], ['hairplay', 'hairbrush', 'R'], ['boothsip', 'glass', 'R'], ['barlean', 'glass', 'R'], ['stoolsip', 'glass', 'R'], ['toast', 'glass', 'R'], ['lotion', 'lotion', 'L', lt => (lt % 10) < 1.9], ['bubbles', 'wand', 'R'], ['bubbles', 'bottle', 'L'], ['bathbubbles', 'wand', 'R'], ['bathbubbles', 'bottle', 'L'], ['selfie', 'phone', 'R'],
+const PROPS = [['upillow', 'pillow', 'R', lt => lt < 1.72], ['utreat', 'berry', 'R', lt => lt < 6.4], ['tvwatch', 'remote', 'R'], ['movienight', 'remote', 'R'], ['backrub', 'lotion', 'R', lt => (lt % 16) < 1.9], ['hugselfie', 'phone', 'R'], ['hairplay', 'hairbrush', 'R'], ['boothsip', 'glass', 'R'], ['barlean', 'glass', 'R'], ['stoolsip', 'glass', 'R'], ['toast', 'glass', 'R'], ['lotion', 'lotion', 'L', lt => (lt % 10) < 1.9], ['bubbles', 'wand', 'R'], ['bubbles', 'bottle', 'L'], ['bathbubbles', 'wand', 'R'], ['bathbubbles', 'bottle', 'L'], ['selfie', 'phone', 'R'],
   ['nails', 'brush', 'R', lt => lt < 13.4], ['nails', 'polish', 'L', lt => lt < 13.4], ['bathbomb', 'bomb', 'R', lt => (lt % 11) < 11 * 0.42], ['bathboat', 'boat', 'L', lt => (lt % 14) < 14 * 0.6], ['dmaskon', 'jar', 'L', lt => lt < 3.4], ['lipstick', 'lipstick', 'R', lt => (lt % 14) < 14 * 0.5], ['phonelie', 'phone', 'R'], ['readbed', 'book', 'R'], ['sofalounge', 'phone', 'R'], ['phonecall', 'phone', 'R'], ['singalong', 'hairbrush', 'R']];
 function propMesh(k) {
   if (PROPM[k]) return PROPM[k];
@@ -6735,6 +6919,12 @@ function propMesh(k) {
     const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.003, 16, 1, false, 0, Math.PI), new THREE.MeshStandardMaterial({color: '#c8e86a', roughness: 0.6})); sl.rotation.x = Math.PI / 2; sl.position.set(0.045, 0.094, 0);
     g.add(ft, st, bw, lq, sl); }
   if (k === 'towel') { const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 0.28), new THREE.MeshPhysicalMaterial({color: '#f1ece4', roughness: 1, sheen: 1, sheenColor: new THREE.Color('#fff')})); m.position.set(0, -0.1, 0.03); g.add(m); }
+  if (k === 'pillow') { const m = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.3, 0.12, 4, 0.055), new THREE.MeshPhysicalMaterial({color: '#f3ece4', roughness: 0.9, sheen: 1, sheenColor: new THREE.Color('#ffffff')})); m.position.set(0, 0.1, 0.08); g.add(m); }
+  if (k === 'berry') { // a strawberry: a rounded cone of red, dotted with seeds, a green calyx on top
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.017, 20, 14), PM('#d1182f', {roughness: 0.35, clearcoat: 0.8})); b.scale.set(1, 1.3, 1); b.position.y = 0.035;
+    const pa = b.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { const y = pa.getY(i); if (y < 0) { const f = 1 + y / 0.017 * 0.45; pa.setX(i, pa.getX(i) * f); pa.setZ(i, pa.getZ(i) * f); } } b.geometry.computeVertexNormals();
+    const cx = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.008, 7), new THREE.MeshStandardMaterial({color: '#3f8a2e', roughness: 0.8})); cx.position.y = 0.059; cx.rotation.x = Math.PI;
+    g.add(b, cx); }
   g.traverse(m => { if (m.isMesh) m.castShadow = true; }); g.visible = false; scene.add(g); return PROPM[k] = g;
 }
 const _hq = new THREE.Quaternion(), _hp = new THREE.Vector3(), _ho = new THREE.Vector3();
@@ -6742,7 +6932,7 @@ function stepProps() {
   if (!SK || !bonesObj.hand_R) return;
   const want = {}; for (const m in PROPOF) if ((W[m] ?? 0) > 0.5) want[PROPOF[m]] = 'R';
   for (const [m, k, hd, when] of PROPS) if ((W[m] ?? 0) > 0.5 && (!when || when(time - (MSTART[m] ?? 0)))) want[k] = hd;
-  for (const k of ['sponge', 'razor', 'towel', 'soap', 'lotion', 'wand', 'bottle', 'phone', 'brush', 'polish', 'bomb', 'boat', 'jar', 'lipstick', 'book', 'hairbrush', 'glass']) {
+  for (const k of ['sponge', 'razor', 'towel', 'soap', 'lotion', 'wand', 'bottle', 'phone', 'brush', 'polish', 'bomb', 'boat', 'jar', 'lipstick', 'book', 'hairbrush', 'glass', 'pillow', 'berry']) {
     if (!want[k] && !PROPM[k]) continue; const g = propMesh(k); g.visible = !!want[k]; if (!g.visible) continue;
     const h = bonesObj['hand_' + want[k]]; h.updateWorldMatrix(true, false); h.matrixWorld.decompose(_hp, _hq, _ho);
     // held in the palm: a little way along the hand from the wrist and toward the palm side
@@ -7052,24 +7242,37 @@ function stepLipstick() {
 // the hug she comes right up, the camera moves in to her height and her arms go round you
 // what each of her moves with you needs: close (right up to you) or at arm's length, the move, how long it lasts
 // (none: until you pick something else), sounds at moments in it, and whether the camera moves in for it
-const CAMGO = {comehere: {}, hug: {close: 1, play: 'hug', t: 9.2}, kissme: {close: 1, play: 'camkiss', t: 9.2, sfx: [[2.6, 'kiss'], [7.0, 'kiss']]},
-  u_forehead: {close: 1, play: 'uforehead', t: 9.4}, u_whisper: {close: 1, play: 'uwhisper', t: 6.2, sfx: [[1.3, 'whisper'], [2.4, 'whisper'], [3.9, 'kiss']]},
-  u_face: {close: 1, play: 'uface', t: 7.2, sfx: [[4.2, 'kiss']]}, u_shoulder: {close: 1, play: 'ushoulder'}, u_dance: {close: 1, play: 'udance'},
-  u_peek: {play: 'upeek', nob: 1}, u_shy: {play: 'ushy', nob: 1}, u_pull: {play: 'upull', t: 7.4, cam: 1, sfx: [[3.2, 'kiss']]}, u_catch: {catch: 1}, u_wink: {wink: 1}};
+const CAMGO = {comehere: {hi: [[0.5, 'say:Come here, you.']]}, hug: {close: 1, play: 'hug', t: 9.2, sfx: [[2.4, 'sigh'], [7.9, 'giggle']]},
+  kissme: {close: 1, play: 'camkiss', t: 9.2, sfx: [[2.6, 'kiss'], [5.3, 'giggle'], [7.0, 'kiss']]},
+  u_forehead: {close: 1, play: 'uforehead', t: 9.4, sfx: [[5, 'wh:I like this.']]}, u_whisper: {close: 1, play: 'uwhisper', t: 6.2, sfx: [[1.2, 'wh:Can I tell you a secret? I really like you.'], [3.9, 'kiss'], [4.8, 'giggle']]},
+  u_face: {close: 1, play: 'uface', t: 7.2, sfx: [[1.6, 'wh:Hi.'], [4.2, 'kiss'], [4.7, 'laugh']]}, u_shoulder: {close: 1, play: 'ushoulder', sfx: [[1.8, 'sigh']]}, u_dance: {close: 1, play: 'udance', sfx: [[2, 'wh:Dance with me.'], [19, 'giggle']]},
+  u_peek: {play: 'upeek', nob: 1, sfx: [[2.2, 'say:Peekaboo!'], [4.3, 'giggle']]}, u_shy: {play: 'ushy', nob: 1, sfx: [[5, 'giggle']]}, u_pull: {play: 'upull', t: 7.4, cam: 1, sfx: [[1.2, 'say:Come here.'], [3.2, 'kiss'], [5.6, 'giggle']]}, u_catch: {catch: 1}, u_wink: {wink: 1},
+  u_waist: {close: 1, play: 'uwaist', sfx: [[1.2, 'wh:Hey, you.'], [4.5, 'giggle']]}, u_backhug: {close: 1, play: 'ubackhug', sfx: [[1.5, 'wh:Guess who missed you?'], [5, 'sigh']]},
+  u_tiptoe: {close: 1, play: 'utiptoe', t: 9.2, sfx: [[2.6, 'kiss'], [5.3, 'giggle'], [7.0, 'kiss']]}, u_collar: {close: 1, play: 'ucollar', t: 7.2, sfx: [[4.6, 'say:There. Perfect.']]},
+  u_nuzzle: {close: 1, play: 'unuzzle', t: 10, sfx: [[1.2, 'giggle'], [6.2, 'giggle']]}, u_heart: {close: 1, play: 'uheart', t: 8.2, sfx: [[1.6, 'wh:Your heart is racing.'], [5.6, 'giggle']]},
+  u_pillow: {play: 'upillow', t: 11, cam: 1, sfx: [[1.7, 'swing'], [2.3, 'laugh'], [6, 'wh:Sorry. Truce?']]}, u_tickle: {close: 1, play: 'utickle', t: 7, sfx: [[0.8, 'giggle'], [2.2, 'laugh'], [3.8, 'giggle'], [5.9, 'laugh']]},
+  u_spin: {play: 'uspin', t: 8.6, cam: 1, sfx: [[1.3, 'giggle'], [3.7, 'giggle'], [6.6, 'laugh']]}, u_steal: {steal: 1},
+  u_blind: {close: 1, play: 'ublind', t: 7, sfx: [[0.7, 'wh:Guess who?'], [4.1, 'laugh']]}, u_treat: {close: 1, play: 'utreat', t: 9.5, sfx: [[1.0, 'say:Open up.'], [3.4, 'giggle'], [4.9, 'say:Okay, okay. Here.'], [6.8, 'laugh']]}};
 function comeGo(kind) {
   if (!SK) return;
   if (world) exitPhysics();
   if (ACT.cur || ACT.q.length || ACT.at) actCancel();
   if (POV.on) setPOV(false);
   const g = CAMGO[kind] ?? {}, u = SK.pelvis.u, dx = camera.position.x - ROOT.x, dz = camera.position.z - ROOT.z, D = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz);
-  if (g.wink) { ACT.q = [{walk: [ROOT.x - dx / D * 1.3 * u, ROOT.z - dz / D * 1.3 * u]}, {face: a + Math.PI}, {play: 'ulookback'}]; ACT.cur = null; return; }
+  if (g.wink) { ACT.q = [{walk: [ROOT.x - dx / D * 1.3 * u, ROOT.z - dz / D * 1.3 * u]}, {face: a + Math.PI}, {fn: () => camSfx('ulookback', [[2.4, 'kiss'], [3.2, 'giggle']])}, {play: 'ulookback'}]; ACT.cur = null; return; }
   if (g.catch) {
     // catch me: she beckons, runs off a few steps, turns back laughing, and you catch her up for a hug
-    ACT.q = [{face: a}, {play: 'beckon', t: 1.6}, {walk: [ROOT.x - dx / D * 2 * u, ROOT.z - dz / D * 2 * u]}, {face: a}, {play: 'beckon', t: 1.2},
-      {fn: () => camHug(true, 'hug')}, {play: 'hug', t: 9.2}, {fn: () => camHug(false)}, {play: 'closeby'}]; ACT.cur = null; return;
+    ACT.q = [{face: a}, {fn: () => camSfx(null, [[0.3, 'say:Catch me if you can!']])}, {play: 'beckon', t: 1.6}, {walk: [ROOT.x - dx / D * 2 * u, ROOT.z - dz / D * 2 * u]}, {face: a}, {fn: () => camSfx(null, [[0, 'laugh']])}, {play: 'beckon', t: 1.2},
+      {fn: () => { camHug(true, 'hug'); camSfx('hug', [[2.4, 'giggle']]); }}, {play: 'hug', t: 9.2}, {fn: () => camHug(false)}, {play: 'closeby'}]; ACT.cur = null; return;
   }
-  const stop = (g.close ? 0.5 : 0.95) * u, go = Math.min(2.6, Math.max(0, D - stop)), tx = ROOT.x + dx / D * go, tz = ROOT.z + dz / D * go;
-  const q = [{face: a}]; if (!g.nob) q.push({play: 'beckon', t: g.close ? 2.2 : 3.4});
+  const stop = (g.close || g.steal ? 0.5 : 0.95) * u, go = Math.min(2.6, Math.max(0, D - stop)), tx = ROOT.x + dx / D * go, tz = ROOT.z + dz / D * go;
+  if (g.steal) {
+    // a stolen kiss: she comes up, kisses you quickly, then hurries off a couple of metres and looks back at you
+    // over her shoulder, laughing, and blows you a kiss
+    ACT.q = [{face: a}, ...(go > 0.06 ? [{walk: [tx, tz]}, {face: a}] : []), {fn: () => { camHug(true, 'usteal'); camSfx(null, [[0.4, 'kiss'], [1.0, 'laugh']]); }}, {play: 'usteal', t: 1.5}, {fn: () => camHug(false)},
+      {walk: [tx - dx / D * 2.2 * u, tz - dz / D * 2.2 * u]}, {face: a + Math.PI}, {fn: () => camSfx('ulookback', [[0.2, 'giggle'], [2.4, 'kiss']])}, {play: 'ulookback'}]; ACT.cur = null; return;
+  }
+  const q = [{face: a}]; if (g.hi) q.push({fn: () => camSfx(null, g.hi)}); if (!g.nob) q.push({play: 'beckon', t: g.close ? 2.2 : 3.4});
   if (go > 0.06) q.push({walk: [tx, tz]}, {face: a});
   if (g.play) {
     if (g.close || g.cam) q.push({fn: () => camHug(true, g.play)});
@@ -7079,9 +7282,9 @@ function comeGo(kind) {
   } else q.push({play: 'closeby'});
   ACT.q = q; ACT.cur = null;
 }
-const CAMH = {on: false, k: 0, saveP: new THREE.Vector3(), saveT: new THREE.Vector3(), back: false, mot: null, t0: 0, init: false, cp: new THREE.Vector3(), ct: new THREE.Vector3(), cu: new THREE.Vector3(0, 1, 0)};
+const CAMH = {fz: null, kick: 0, on: false, k: 0, saveP: new THREE.Vector3(), saveT: new THREE.Vector3(), back: false, mot: null, t0: 0, init: false, cp: new THREE.Vector3(), ct: new THREE.Vector3(), cu: new THREE.Vector3(0, 1, 0)};
 function camHug(on, mot = null) {
-  if (on) { if (!CAMH.on && !CAMH.back) { CAMH.saveP.copy(camera.position); CAMH.saveT.copy(controls.target); } CAMH.on = true; CAMH.back = false; CAMH.mot = mot; CAMH.t0 = time; CAMH.init = CAMH.init && CAMH.k > 0.05; controls.enabled = false; }
+  if (on) { if (!CAMH.on && !CAMH.back) { CAMH.saveP.copy(camera.position); CAMH.saveT.copy(controls.target); } CAMH.on = true; CAMH.back = false; CAMH.mot = mot; CAMH.fz = null; CAMH.t0 = time; CAMH.init = CAMH.init && CAMH.k > 0.05; controls.enabled = false; }
   else { CAMH.on = false; CAMH.back = true; }
 }
 const _ch = new THREE.Vector3(), _ct = new THREE.Vector3(), _cu = new THREE.Vector3(), _cup = new THREE.Vector3(), _cfw = new THREE.Vector3(), _cs = new THREE.Vector3();
@@ -7095,20 +7298,30 @@ function stepCamHug(dt) {
   const u = SK.pelvis.u, m = CAMF[G.motion] ? G.motion : CAMF[CAMH.mot] ? CAMH.mot : 'hug', cf = CAMF[m](time - (MSTART[m] ?? time)), upW = _cu.set(0, 1, 0);
   if (cf.head && eyes.length) {
     // in front of her face, whichever way she is lying, and rolled part of the way with her
-    hb.getWorldQuaternion(_phq); _cfw.copy(eyes[0].userData.n).applyQuaternion(_phq).normalize(); _cup.set(0, 1, 0).applyQuaternion(_phq);
-    _cup.addScaledVector(_cfw, -_cup.dot(_cfw)).normalize(); _cs.crossVectors(_cfw, _cup);
+    // (fix: the frame is taken once she has settled, so turning her head does not swing the camera round)
+    if (cf.fix && CAMH.fz?.m === m) { _cfw.copy(CAMH.fz.f); _cup.copy(CAMH.fz.u); _cs.copy(CAMH.fz.s); }
+    else {
+      hb.getWorldQuaternion(_phq); _cfw.copy(eyes[0].userData.n).applyQuaternion(_phq).normalize(); _cup.set(0, 1, 0).applyQuaternion(_phq);
+      _cup.addScaledVector(_cfw, -_cup.dot(_cfw)).normalize(); _cs.crossVectors(_cfw, _cup);
+      if (cf.fix && (W[m] ?? 0) > 0.95) CAMH.fz = {m, f: _cfw.clone(), u: _cup.clone(), s: _cs.clone()};
+    }
     _ch.copy(_ct).addScaledVector(_cfw, cf.d * u).addScaledVector(_cup, (cf.h ?? 0) * u).addScaledVector(_cs, (cf.s ?? 0) * u);
     upW.lerp(_cup, cf.up ?? 0).normalize();
+    if (cf.tf) _ct.addScaledVector(_cfw, cf.tf * u);
   } else {
     const yw = ACT.yaw + (cf.rot ?? 0), fx = Math.sin(yw), fz = Math.cos(yw), d = cf.d * u, sd = (cf.s ?? 0) * u;
     _ch.set(_ct.x + fx * d - fz * sd, _ct.y + (cf.h ?? 0) * u, _ct.z + fz * d + fx * sd);
   }
-  _ct.y += (cf.ty ?? 0) * u;
+  _ct.y += (cf.ty ?? 0) * u; _ch.y += (cf.wy ?? 0) * u;
+  if (cf.wmin && poolOn()) _ch.y = Math.max(_ch.y, POOL.wy + cf.wmin * u); // above the water in the pool
   // eased, so her small movements do not shake the view
   if (!CAMH.init) { CAMH.cp.copy(_ch); CAMH.ct.copy(_ct); CAMH.cu.copy(upW); CAMH.init = true; }
   else { const k = Math.min(1, dt * 5); CAMH.cp.lerp(_ch, k); CAMH.ct.lerp(_ct, k); CAMH.cu.lerp(upW, k).normalize(); }
   const e = CAMH.k * CAMH.k * (3 - 2 * CAMH.k);
   camera.position.lerpVectors(CAMH.saveP, CAMH.cp, e); controls.target.lerpVectors(CAMH.saveT, CAMH.ct, e);
+  // a shake: her tickling, or the pillow landing
+  const sh = ((cf.shake ?? 0) + 0.05 * CAMH.kick) * u * e; CAMH.kick = Math.max(0, CAMH.kick - dt * 3);
+  if (sh > 1e-5) camera.position.add(_cs.set(Math.sin(time * 41), Math.sin(time * 53 + 1), Math.sin(time * 47 + 2)).multiplyScalar(sh));
   camera.up.set(0, 1, 0).lerp(CAMH.cu, e).normalize(); camera.lookAt(controls.target);
   if (CAMH.back && CAMH.k < 0.01) { CAMH.back = false; camera.up.set(0, 1, 0); camera.position.copy(CAMH.saveP); controls.target.copy(CAMH.saveT); controls.enabled = true; controls.update(); }
 }
@@ -7598,9 +7811,15 @@ function bedGo(name) {
     sofa: [{walk: [S.sofa[0] - 0.6, S.sofa[1]]}, {face: -Math.PI / 2}, {fn: () => { ACT.from = [S.sofa[0] - 0.55, S.sofa[1]]; }}, {move: [S.sofa[0], S.sofa[1]], t: 1.2, motion: 'sit', seat: 1, seatY: 0.47, at: 'sofa'}, {play: 'sit'}],
     mirror: [{walk: S.mirror}, {face: 3 * Math.PI / 4}, {play: 'fitcheck'}],
     mirrorflirt: [{walk: S.mirror}, {face: 3 * Math.PI / 4}, {play: 'mirrorflirt'}],
-    ulie: uBed('ubedlie'), umorning: uBed('ubedmorning'), unight: [{fn: () => { BED.lampOn = false; tvSet(false, true); SFX.click?.(); }}, ...uBed('ubednight', [[1.4, 'whisper'], [2.5, 'whisper'], [5.4, 'kiss']])],
+    ulie: uBed('ubedlie', [[1, 'say:Come lie with me.']]), umorning: uBed('ubedmorning', [[8.6, 'say:Good morning, sleepyhead.'], [10.4, 'kiss']]),
+    unight: [{fn: () => { BED.lampOn = false; tvSet(false, true); SFX.click?.(); }}, ...uBed('ubednight', [[1.3, 'wh:Goodnight. Sweet dreams.'], [5.4, 'kiss']])],
+    ustars: [{fn: () => { BED.lampOn = false; tvSet(false, true); SFX.click?.(); }}, ...uBed('ustars', [[1.5, 'wh:Look, that one is ours.'], [7, 'giggle']])],
+    udoze: uBed('udoze', [[1, 'wh:Stay like this.'], [4, 'sigh']]),
+    uwake: uBed('uwake', [[0.5, 'wh:Wake up, sleepyhead.'], [2.2, 'kiss'], [4.5, 'kiss'], [6.7, 'kiss'], [8.4, 'laugh']]),
+    ulap: [{walk: [S.sofa[0] - 0.6, S.sofa[1] + 0.3]}, {face: -Math.PI / 2}, {move: [S.sofa[0] + 0.05, S.sofa[1] + 0.25], t: 1.6, motion: 'sofalounge', fy: 0.46, at: 'onsofa'},
+      {fn: () => { camHug(true, 'ulap'); camSfx('ulap', [[2, 'wh:Hi, you.'], [6, 'giggle']]); }}, {play: 'ulap'}],
     usofa: [{walk: [S.sofa[0] - 0.6, S.sofa[1]]}, {face: -Math.PI / 2}, {fn: () => { ACT.from = [S.sofa[0] - 0.55, S.sofa[1]]; }}, {move: [S.sofa[0], S.sofa[1]], t: 1.2, motion: 'sit', seat: 1, seatY: 0.47, at: 'sofa'},
-      {play: 'sit', t: 0.6}, {fn: () => camHug(true, 'usofa')}, {play: 'usofa'}],
+      {play: 'sit', t: 0.6}, {fn: () => { camHug(true, 'usofa'); camSfx('usofa', [[1.5, 'sigh']]); }}, {play: 'usofa'}],
     mirroradmire: [{walk: S.mirror}, {face: 3 * Math.PI / 4}, {play: 'mirroradmire'}],
     window: [{walk: S.win}, {face: -Math.PI / 2}, {play: 'window'}],
     rug: [{walk: S.rug}, {face: 0}, {play: 'lie'}],
@@ -7933,6 +8152,7 @@ function clubGo(name) {
   else P = {
     stagedance: [...up, {walk: [ox, oz + 0.15]}, {face: 0}, {play: 'bodyroll'}],
     shuffle: dance('shuffle'), ravejump: dance('ravejump'), shimmy: dance('shimmy'), slowwine: dance('slowwine'), salsa: dance('salsa'), droplow: dance('droplow'), vogue: dance('vogue'),
+    uclub: [{walk: S.floor}, {face: 0}, {fn: () => { ACT.at = 'floor'; camHug(true, 'uclub'); camSfx('uclub', [[1, 'say:Dance with me!'], [8.3, 'giggle']]); }}, {play: 'uclub'}],
     toast: dance('toast'), selfie: dance('selfie'), twirl: dance('twirl'), cheer: dance('cheer'), dancemix: [{walk: S.floor}, {face: 0}, {fn: () => { ACT.at = 'floor'; }}, ...mix()],
     stagekiss: [...up, {walk: [ox, oz + 0.75]}, {face: 0}, {play: 'blowkiss'}],
     stagehype: [...up, {walk: [ox, oz + 0.75]}, {face: 0}, {play: 'stagehype'}],
@@ -8538,7 +8758,7 @@ function poolGo(name) {
   if (!POOL.on || !SK) return;
   if (world) exitPhysics();
   if (POOL.race && name !== 'race') POOL.race = null;
-  const W_ = new Set(['freestyle', 'breast', 'back', 'tread', 'float', 'splash', 'wallhang', 'climbout', 'getin', 'splashwar']);
+  const W_ = new Set(['ufloat', 'uswimto', 'freestyle', 'breast', 'back', 'tread', 'float', 'splash', 'wallhang', 'climbout', 'getin', 'splashwar']);
   const water = W_.has(name), q = poolLeave(water);
   const laps = (m, v, n = 2) => { const r = [{swim: [LANE4, POOL.Z1 - 0.7], m, v}]; for (let k = 0; k < n; k++) r.push({swim: [LANE4, POOL.Z0 + 0.7], m, v}, {swim: [LANE4, POOL.Z1 - 0.7], m, v}); return [...r, {play: 'tread'}]; };
   const L = POOL.loungers[1], lz = L.z, side = [L.x + 0.1, lz + 0.74];
@@ -8569,6 +8789,8 @@ function poolGo(name) {
     kiss: kissSteps(),
     splashwar: name === 'splashwar' ? splashWarSteps() : null,
     pushin: name === 'pushin' ? pushSteps() : null,
+    ufloat: [...enterWater(), {swim: [0.4, 0.8], m: 'swimbreast', v: 0.7}, {face: 0}, {play: 'tread', t: 0.6}, {fn: () => { camHug(true, 'ufloat'); camSfx('ufloat', [[2, "wh:Don't let go."], [6, 'giggle']]); }}, {play: 'ufloat'}],
+    uswimto: [...enterWater(), {swim: [-1.2, 0.6], m: 'swimbreast', v: 0.7}, {face: Math.PI / 2}, {play: 'tread', t: 0.5}, {fn: () => { camHug(true, 'uswimto'); camSfx('uswimto', [[1, 'laugh'], [7.4, 'giggle']]); }}, {play: 'uswimto'}],
     centre: [walkTo(1.0, 4.6), {face: 0}, {play: 'idle', t: 0.1}]}[name];
   if (name === 'climbout' && ACT.at === 'water') { ACT.q = q.concat(poolLeave(false)); ACT.cur = null; return; }
   if (!P) return;
@@ -8868,7 +9090,75 @@ function uMornK(lt) { return kf(lt, [[0, 0], [9.5, 0], [10.3, 1], [11.8, 1], [12
 function uDanceRot(lt) { return 0.16 * lt; }
 function lerpR3(r, n, v, k) { const a = r[n] ?? [0, 0, 0]; r[n] = [a[0] + (v[0] - a[0]) * k, a[1] + (v[1] - a[1]) * k, a[2] + (v[2] - a[2]) * k]; }
 function lerpR(r, q, k) { if (k <= 0) return; for (const n in q) lerpR3(r, n, q[n], k); }
-function camSfx(mot, list) { for (const [t, k] of list) setTimeout(() => { if (G.motion === mot) SFX[k]?.(); }, t * 1000); }
+function camSfx(mot, list) { for (const [t, k] of list) setTimeout(() => { if (!mot || G.motion === mot) cue(k); }, t * 1000); }
+// a cue: 'say:...' a spoken line, 'wh:...' a whispered one, giggle / laugh / sigh her voice, anything else a sound
+function cue(k) {
+  if (k.startsWith('say:')) VOICE.say(k.slice(4)); else if (k.startsWith('wh:')) VOICE.say(k.slice(3), true);
+  else if (k === 'giggle' || k === 'laugh' || k === 'sigh') { if (VOICE.on) SFX[k](); } else SFX[k]?.();
+}
+// ---- her voice: short lines spoken by the browser's own speech (a soft female voice where the system has one;
+// whispers slower, higher and quieter, with breath under them) and synthesised giggles, laughs and sighs. It
+// follows the sound switch and the volume, and has its own switch.
+const VOICE = {on: localStorage.getItem('bc_voice') !== '0', v: null,
+  pick() {
+    const vs = window.speechSynthesis?.getVoices?.() ?? [], en = vs.filter(v => /^en/i.test(v.lang)); if (!en.length) return null;
+    for (const n of ['Ava', 'Zoe', 'Allison', 'Samantha', 'Serena', 'Karen', 'Moira', 'Tessa', 'Fiona', 'Victoria', 'Google UK English Female', 'Microsoft Aria', 'Microsoft Jenny', 'Microsoft Zira', 'Google US English']) {
+      const v = en.find(v => v.name.includes(n) && /premium|enhanced|natural/i.test(v.name)) ?? en.find(v => v.name.includes(n)); if (v) return v; }
+    return en.find(v => /female|woman/i.test(v.name)) ?? en[0];
+  },
+  say(text, wh) {
+    if (!this.on || !SFX.on || !window.speechSynthesis) return;
+    this.v ??= this.pick(); const s = new SpeechSynthesisUtterance(text); if (this.v) s.voice = this.v;
+    s.rate = wh ? 0.8 : 0.95; s.pitch = wh ? 1.35 : 1.15; s.volume = Math.min(1, SFX.vol * (wh ? 0.6 : 1.2));
+    speechSynthesis.cancel(); speechSynthesis.speak(s); if (wh) SFX.whisper();
+  }};
+window.speechSynthesis?.addEventListener?.('voiceschanged', () => { VOICE.v = null; });
+{ const c = $('voicetog'); if (c) { c.checked = VOICE.on; c.addEventListener('change', () => { VOICE.on = c.checked; localStorage.setItem('bc_voice', c.checked ? '1' : '0'); if (!c.checked) window.speechSynthesis?.cancel(); else cue('giggle'); }); } }
+// another motion's pose as if it had started at t0, and two poses blended (for moves made of others)
+function subM(name, t0, t) { const s0 = MSTART[name]; MSTART[name] = t0; const p = MOTIONS[name](t); if (s0 === undefined) delete MSTART[name]; else MSTART[name] = s0; return p; }
+function blendPose(a, b, k) {
+  if (k <= 0) return a; if (k >= 1) return b;
+  const o = {...a, ...b}, r = {};
+  for (const key of ['br', 'sw', 'tilt', 'roll', 'yaw', 'laugh', 'pout', 'yawn']) if (a[key] !== undefined || b[key] !== undefined) o[key] = (a[key] ?? 0) * (1 - k) + (b[key] ?? 0) * k;
+  for (const n of new Set([...Object.keys(a.r), ...Object.keys(b.r)])) { const x = a.r[n] ?? [0, 0, 0], y = b.r[n] ?? [0, 0, 0]; r[n] = [x[0] + (y[0] - x[0]) * k, x[1] + (y[1] - x[1]) * k, x[2] + (y[2] - x[2]) * k]; }
+  o.r = r; o.off = [0, 1, 2].map(i => (a.off?.[i] ?? 0) * (1 - k) + (b.off?.[i] ?? 0) * k); return o;
+}
+// ---- what goes on round the moves with you: the pillow flying at you, the screen dark while your eyes are
+// covered or still shut, star lights on the bedroom ceiling, her splashes and her swim over to you in the pool
+const USWIM = 1.1;
+const UFX = {pil: null, p0: null, stars: null, sw: null, beat: -1};
+function stepUFx(dt) {
+  if (!SK) return;
+  const u = SK.pelvis.u, lt = m => time - (MSTART[m] ?? time), on = m => G.motion === m && (W[m] ?? 0) > 0.3;
+  // the pillow: out of her hands at 1.72 s, at you 0.45 s later
+  const pl = on('upillow') ? lt('upillow') : -1;
+  if (pl > 1.72 && pl < 2.17 && bonesObj.hand_R) {
+    const g = UFX.pil ??= (() => { const c = propMesh('pillow').clone(); scene.add(c); return c; })();
+    if (!UFX.p0) UFX.p0 = bonesObj.hand_R.getWorldPosition(new THREE.Vector3());
+    const k = (pl - 1.72) / 0.45; g.visible = true; g.scale.setScalar(u);
+    g.position.lerpVectors(UFX.p0, camera.position, k * 0.92); g.position.y += 0.15 * u * Math.sin(Math.PI * k); g.rotation.set(k * 2.5, k * 1.2, 0);
+  } else if (UFX.pil?.visible) { UFX.pil.visible = false; if (pl >= 2.17) { CAMH.kick = 1; SFX.puff(); } }
+  if (pl < 1.72) UFX.p0 = null;
+  // the screen going dark: her hands over your eyes, or your eyes opening as she wakes you
+  let lid = 0;
+  if (on('ublind')) lid = kf(lt('ublind'), [[0.3, 0], [0.7, 0.96], [3.6, 0.96], [4.0, 0]]);
+  if (on('uwake')) lid = Math.max(lid, kf(lt('uwake'), [[0, 1], [1.3, 1], [1.8, 0.35], [2.0, 0.85], [2.5, 0.1], [2.7, 0.45], [3.1, 0]]));
+  const el = $('eyelid'); if (el && el._v !== lid) { el._v = lid; el.style.opacity = lid.toFixed(3); }
+  // star lights on the bedroom ceiling
+  const sk = BED.on && BED.grp ? (W.ustars ?? 0) : 0;
+  if (sk > 0.01 && !UFX.stars) {
+    const n = 420, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[3 * i] = -2.8 + Math.random() * 5.6; pos[3 * i + 1] = 2.885; pos[3 * i + 2] = -2.3 + Math.random() * 4.8; }
+    const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    UFX.stars = new THREE.Points(gm, new THREE.PointsMaterial({color: '#cfe0ff', size: 0.035, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending})); BED.grp.add(UFX.stars);
+  }
+  if (UFX.stars) { UFX.stars.visible = sk > 0.01; UFX.stars.material.opacity = Math.min(1, sk) * (0.75 + 0.25 * Math.sin(time * 1.7)); }
+  // the pool: splashes thrown your way on each slap, then the swim over to you
+  if (G.motion === 'uswimto' && poolOn()) {
+    const l = lt('uswimto'), f = s3(Math.min(1, Math.max(0, (l - 4.3) / 2.6))), fx = Math.sin(ACT.yaw), fz = Math.cos(ACT.yaw);
+    if (l < 4.3 || !UFX.sw) UFX.sw = [ROOT.x, ROOT.z]; else { ROOT.x = UFX.sw[0] + fx * USWIM * u * f; ROOT.z = UFX.sw[1] + fz * USWIM * u * f; }
+    if (l < 4) { const b = Math.floor(l / 0.45); if (b !== UFX.beat && l % 0.45 > 0.22) { UFX.beat = b; splashAt(ROOT.x + fx * 0.45 * u, ROOT.z + fz * 0.45 * u, 0.5, 40); SFX.splash?.(0.5); } }
+  } else UFX.sw = null;
+}
 // where the camera goes for each of them, after her head: d in front, s to her right, h above, ty to move what
 // it looks at, rot to turn round her with her; head: in front of her face whichever way she lies, rolled up to
 // 'up' of the way with her
@@ -8887,6 +9177,25 @@ const CAMF = {
   ubedmorning: lt => ({head: 1, d: 0.55 - 0.18 * uMornK(lt), h: 0, up: 0.6}),
   ubednight: () => ({head: 1, d: 0.6, h: 0.02, up: 0.6}),
   usofa: () => ({d: 0.34, s: 0.46, h: 0.0}),
+  uwaist: () => ({d: 0.75, s: 0.04, h: 0.08, ty: -0.12}),
+  ubackhug: () => ({d: 0.24, s: 0.4, h: 0.03}),
+  utiptoe: lt => { const k = camKissK(lt); return {d: 0.72 - 0.4 * k, s: 0.16 * (1 - k), h: 0.1 - 0.05 * k, ty: -0.04 * k}; },
+  ucollar: () => ({d: 0.8, s: 0.05, h: 0.05, ty: -0.14}),
+  unuzzle: () => ({d: 0.42, s: 0.12, h: 0.06}),
+  uheart: () => ({d: 0.85, s: 0.05, h: 0.05, ty: -0.16}),
+  upillow: lt => ({d: 1.0 - 0.28 * kf(lt, [[4.6, 0], [5.4, 1], [10, 1], [10.8, 0]]), s: 0.12, h: 0.02}),
+  utickle: lt => ({d: 1.0, h: 0.05, ty: -0.22, shake: 0.006 * kf(lt, [[0.6, 0], [1, 1], [5.4, 1], [5.8, 0]])}),
+  uspin: () => ({d: 2.5, h: -0.1, ty: -0.48}),
+  usteal: lt => ({d: 0.62 - 0.32 * kf(lt, [[0, 0], [0.35, 1], [0.8, 1], [1.1, 0]]), h: 0.03}),
+  ublind: () => ({d: 0.45, h: 0.04}),
+  utreat: () => ({d: 0.75, s: 0.04, h: 0.05, ty: -0.08}),
+  ulap: () => ({head: 1, d: 0.5, h: 0.24, up: 0.9, fix: 1}),
+  ustars: () => ({head: 1, d: 0.12, s: 0.5, h: 0.02, tf: 0.16, up: 1, fix: 1}),
+  udoze: () => ({head: 1, d: 0.42, h: 0.12, wy: 0.38, up: 0.3, fix: 1}),
+  uwake: lt => ({head: 1, d: 0.5 - 0.22 * kf(lt, [[1.6, 0], [2.2, 1], [2.6, 1], [3.0, 0], [3.8, 0], [4.4, 1], [4.8, 1], [5.2, 0], [6.0, 0], [6.6, 1], [7.0, 1], [7.4, 0]]), up: 0.6}),
+  ufloat: () => ({d: -0.2, s: 0.8, h: 0.2, wmin: 0.14}),
+  uswimto: lt => ({d: 1.75 - USWIM * s3(Math.min(1, Math.max(0, (lt - 4.3) / 2.6))), h: 0.1, wmin: 0.14}),
+  uclub: lt => { const c = lt % 16, nk = kf(c, [[7.4, 0], [8.2, 1], [14.6, 1], [15.4, 0]]); return {d: 0.62 - 0.2 * nk, h: 0.04 + 0.012 * Math.sin(lt * TAU * 2)}; },
 };
 // the kiss for the camera: how far in she leans, over time
 function camKissK(lt) { return kf(lt, [[0, 0], [1.8, 0], [2.6, 1], [4.4, 1], [5.0, 0.15], [6.3, 0.15], [6.8, 1], [7.8, 1], [8.4, 0]]); }
@@ -9034,7 +9343,7 @@ function stepStudio(dt) {
   stepKeys(dt);
   if (!WASH.on && (ACT.cur || ACT.q.length)) stepAct(dt);
   stepFog(dt); stepLipstick(); stepCamHug(dt); stepTilt(dt);
-  stepProps();
+  stepProps(); stepUFx(dt);
   stepToys(dt);
   stepWash(dt);
   stepPool(dt);
