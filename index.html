@@ -76,6 +76,8 @@ input[type=color]{width:44px;height:36px;border:1px solid var(--line);border-rad
 .micro{display:flex;align-items:center;gap:6px}.micro input{flex:1;min-width:0}
 .nudge{width:28px;height:28px;border-radius:8px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font-size:16px;line-height:1;padding:0;flex:none}
 .nudge:hover{border-color:var(--acc)}
+.sreset{width:26px;height:26px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--ink);opacity:.6;font-size:14px;line-height:1;padding:0;flex:none;cursor:pointer}.sreset:hover{opacity:1;border-color:var(--acc)}
+label.ctl .sreset{margin-left:4px}
 .note{color:var(--mute);font-size:14px;margin:12px 0}
 .check{display:flex;gap:10px;align-items:center;font-size:14px;font-weight:500;min-height:44px}
 .check input{width:20px;height:20px;accent-color:var(--acc)}
@@ -202,6 +204,14 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
           <button data-mot="u_jump" data-cat="you" aria-pressed="false" hidden>Jump into your arms</button>
           <button data-mot="u_confess" data-cat="you" aria-pressed="false" hidden>Shy confession</button>
           <button data-mot="u_note" data-cat="you" aria-pressed="false" hidden>Love note</button>
+          <button data-mot="u_cheek" data-cat="you" aria-pressed="false" hidden>Hand on your cheek</button>
+          <button data-mot="u_fixhair" data-cat="you" aria-pressed="false" hidden>Fix your hair</button>
+          <button data-mot="u_tease" data-cat="you" aria-pressed="false" hidden>Lean in and tease</button>
+          <button data-mot="u_flutter" data-cat="you" aria-pressed="false" hidden>Butterfly kisses</button>
+          <button data-mot="u_bighug" data-cat="you" aria-pressed="false" hidden>Long hug</button>
+          <button data-mot="u_name" data-cat="you" aria-pressed="false" hidden>Write on your chest</button>
+          <button data-mot="u_pinky" data-cat="you" aria-pressed="false" hidden>Pinky promise</button>
+          <button data-mot="u_sway" data-cat="you" aria-pressed="false" hidden>Sway with no music</button>
           <button data-mot="mirrorflirt" data-cat="every" aria-pressed="false">Flirt with herself</button>
           <button data-mot="spinsway" data-cat="every" aria-pressed="false">Spin and sway</button>
           <button data-mot="mirroradmire" data-cat="every" aria-pressed="false">Admire herself</button>
@@ -256,7 +266,7 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <span class="acth">TV</span>
         <button class="pill" data-bed="tv">TV on / off</button><button class="pill" data-bed="tvch">Change channel</button><button class="pill" data-bed="watchtv">Watch TV on the sofa</button>
         <span class="acth">With her friend</span>
-        <button class="pill" data-bed="movienight">Movie night</button><button class="pill" data-bed="ulie">Come lie with me</button><button class="pill" data-bed="umorning">Good morning</button><button class="pill" data-bed="ulap">Head in your lap</button><button class="pill" data-bed="utray">Breakfast in bed</button><button class="pill" data-bed="uhairbrush">Brush her hair</button><button class="pill" data-bed="ufort">Blanket fort</button><button class="pill" data-bed="urain">Rainy window</button><button class="pill" data-bed="utuckin">Tuck you in</button><button class="pill" data-bed="ustars">Stargazing together</button><button class="pill" data-bed="udoze">Cuddle and doze</button><button class="pill" data-bed="uwake">Wake you with kisses</button><button class="pill" data-bed="unight">Goodnight</button><button class="pill" data-bed="usofa">Cuddle on the sofa</button><button class="pill" data-bed="lietogether">Lie together</button><button class="pill" data-bed="sleepover">Sleepover in bed</button><button class="pill" data-bed="piggy">Piggyback ride</button><button class="pill" data-bed="backrub">Sunscreen on her back</button><button class="pill" data-bed="armwrestle">Arm wrestling</button>
+        <button class="pill" data-bed="movienight">Movie night</button><button class="pill" data-bed="ulie">Come lie with me</button><button class="pill" data-bed="umorning">Good morning</button><button class="pill" data-bed="ulap">Head in your lap</button><button class="pill" data-bed="utray">Breakfast in bed</button><button class="pill" data-bed="uhairbrush">Brush her hair</button><button class="pill" data-bed="ufort">Blanket fort</button><button class="pill" data-bed="urain">Rainy window</button><button class="pill" data-bed="utuckin">Tuck you in</button><button class="pill" data-bed="ureadto">Read to you</button><button class="pill" data-bed="upillowtalk">Pillow talk</button><button class="pill" data-bed="ucoffee">Morning coffee</button><button class="pill" data-bed="umirror2">Mirror for two</button><button class="pill" data-bed="umovie">Movie cuddle</button><button class="pill" data-bed="usocks">Dancing in socks</button><button class="pill" data-bed="uwrestle">Play fight</button><button class="pill" data-bed="ustars">Stargazing together</button><button class="pill" data-bed="udoze">Cuddle and doze</button><button class="pill" data-bed="uwake">Wake you with kisses</button><button class="pill" data-bed="unight">Goodnight</button><button class="pill" data-bed="usofa">Cuddle on the sofa</button><button class="pill" data-bed="lietogether">Lie together</button><button class="pill" data-bed="sleepover">Sleepover in bed</button><button class="pill" data-bed="piggy">Piggyback ride</button><button class="pill" data-bed="backrub">Sunscreen on her back</button><button class="pill" data-bed="armwrestle">Arm wrestling</button>
         <span class="acth">Bed</span>
         <button class="pill" data-bed="lie">Lie on the bed</button><button class="pill" data-bed="wake">Wake up in bed</button>
         <button class="pill" data-bed="phone">Phone on the bed</button><button class="pill" data-bed="edge">Sit on the bed</button>
@@ -278,7 +288,7 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <button class="pill" data-clublight="spot">Spotlight only</button><button class="pill" data-clublight="neon">Pink and blue neon</button>
         <label class="ctl">Brightness <input type="range" id="clubexp" min="0.5" max="1.6" step="0.01" value="1"><output id="clubexp-o">100%</output></label>
         <span class="acth">Stage</span>
-        <button class="pill" data-club="uclub">Dance with you</button><button class="pill" data-club="uspot">Spotted across the room</button><button class="pill" data-club="uclubwh">Whisper over the music</button><button class="pill" data-club="ulast">Last dance</button><button class="pill" data-club="stagedance">Dance on the stage</button><button class="pill" data-club="stagestrut">Strut and pose on the stage</button><button class="pill" data-club="stagehype">Hype the crowd</button>
+        <button class="pill" data-club="uclub">Dance with you</button><button class="pill" data-club="uspot">Spotted across the room</button><button class="pill" data-club="uclubwh">Whisper over the music</button><button class="pill" data-club="ulast">Last dance</button><button class="pill" data-club="ushare">Share a drink</button><button class="pill" data-club="ushoulders">Hands on your shoulders</button><button class="pill" data-club="utug">Pull you onto the floor</button><button class="pill" data-club="uphoto">Photo booth</button><button class="pill" data-club="stagedance">Dance on the stage</button><button class="pill" data-club="stagestrut">Strut and pose on the stage</button><button class="pill" data-club="stagehype">Hype the crowd</button>
         <span class="acth">Pole</span>
         <button class="pill" data-club="polewalk">Pole walk</button><button class="pill" data-club="polespin">Fireman spin</button>
         <button class="pill" data-club="poleclimb">Climb and pose</button><button class="pill" data-club="polewave">Body wave on the pole</button>
@@ -311,7 +321,7 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
         <span class="acth">In the water</span>
         <button class="pill" data-pool="getin">Get in the pool</button><button class="pill" data-pool="freestyle">Freestyle laps</button>
         <button class="pill" data-pool="breast">Breaststroke laps</button><button class="pill" data-pool="back">Backstroke laps</button>
-        <button class="pill" data-pool="tread">Tread water</button><button class="pill" data-pool="float">Float on her back</button><button class="pill" data-pool="ufloat">Float together</button><button class="pill" data-pool="uswimto">Splash and swim to you</button><button class="pill" data-pool="uedge">Sunset on the edge</button><button class="pill" data-pool="upiggy">Piggyback in the water</button><button class="pill" data-pool="udip">Underwater kiss</button>
+        <button class="pill" data-pool="tread">Tread water</button><button class="pill" data-pool="float">Float on her back</button><button class="pill" data-pool="ufloat">Float together</button><button class="pill" data-pool="uswimto">Splash and swim to you</button><button class="pill" data-pool="uedge">Sunset on the edge</button><button class="pill" data-pool="upiggy">Piggyback in the water</button><button class="pill" data-pool="udip">Underwater kiss</button><button class="pill" data-pool="umoon">Moonlit float</button><button class="pill" data-pool="uwallwh">Whisper at the wall</button><button class="pill" data-pool="utowel">Wrap you in a towel</button><button class="pill" data-pool="ulotion2">Sunscreen on your shoulders</button>
         <button class="pill" data-pool="splash">Splash and play</button><button class="pill" data-pool="wallhang">Rest at the side</button>
         <button class="pill" data-pool="climbout">Climb out by the ladder</button>
         <span class="acth">Jump in</span>
@@ -443,6 +453,7 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","cannon-es":"https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"}}</script>
 <script type="module" src="main.js"></script>
+<div id="flashfx" style="position:fixed;inset:0;pointer-events:none;opacity:0;z-index:5;background:#fff"></div>
 <div id="eyelid" style="position:fixed;inset:0;pointer-events:none;opacity:0;z-index:5;background:radial-gradient(ellipse at 50% 50%,#1a0d09 0%,#050202 60%,#000 100%)"></div>
 </body>
 </html>
