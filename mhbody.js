@@ -393,8 +393,9 @@ export function skinWeights(M, r) {
   const soft = [['glute_L', SK.glute_L.t, [0.085, 0.085, 0.075], 0.8, v => pos[3 * v + 2] < SK.glute_L.t[2] + 0.01],
     ['glute_R', SK.glute_R.t, [0.085, 0.085, 0.075], 0.8, v => pos[3 * v + 2] < SK.glute_R.t[2] + 0.01],
     ['belly', SK.belly.t, [0.12, 0.09, 0.08], 0.6, v => pos[3 * v + 2] > SK.belly.t[2]]];
+  const all = new Array(nb);
   for (let v = 0; v < nb; v++) {
-    const ws = []; for (let k = 0; k < 4; k++) if (M.sw[4 * v + k]) ws.push([map[M.si[4 * v + k]], M.sw[4 * v + k]]);
+    const ws = []; all[v] = ws; for (let k = 0; k < 4; k++) if (M.sw[4 * v + k]) ws.push([map[M.si[4 * v + k]], M.sw[4 * v + k]]);
     for (const [n, c, rr, mx, ok] of soft) {
       if (!ok(v)) continue;
       const dx = (pos[3 * v] - c[0]) / (rr[0] * s), dy = (pos[3 * v + 1] - c[1]) / (rr[1] * s), dz = (pos[3 * v + 2] - c[2]) / (rr[2] * s), q = dx * dx + dy * dy + dz * dz;
@@ -425,7 +426,30 @@ export function skinWeights(M, r) {
       const wh = e[1]; e[1] = wh * (1 - c[0]);
       for (let k = 0; k < 3; k++) { const w = wh * (c[k] - (c[k + 1] ?? 0)); if (w > 1e-4) ws.push([BONES.indexOf(`f${bf + 1}${k + 1}_${sd}`), w]); }
     }
-    ws.sort((a, b) => b[1] - a[1]); const top = ws.slice(0, 4), tot = top.reduce((a, e) => a + e[1], 0) || 1;
+  }
+  // elbows and knees: MakeHuman hands a vertex from one bone to the next over a narrow band, so a bent joint
+  // creased into a pinch. The weights round each of these joints are blurred over the mesh, spreading the bend
+  // over a longer stretch of skin (the shader's dual-quaternion skinning then keeps its volume).
+  const nbr = neighbours(M), J = [];
+  for (const sd of ['L', 'R']) { J.push([SK['forearm_' + sd].t, 0.075 * s]); J.push([SK['shin_' + sd].t, 0.095 * s]); }
+  const zone = [], fall = [];
+  for (let v = 0; v < nb; v++) {
+    let f = 0; for (const [c, R0] of J) { const d = Math.hypot(pos[3 * v] - c[0], pos[3 * v + 1] - c[1], pos[3 * v + 2] - c[2]); if (d < R0) { const q = 1 - d / R0; f = Math.max(f, q * q * (3 - 2 * q)); } }
+    if (f > 0) { zone.push(v); fall.push(f); }
+  }
+  for (let it = 0; it < 8; it++) {
+    const next = zone.map((v, i) => {
+      const acc = new Map(), n = nbr[v];
+      for (const j of n) for (const [b, w] of all[j]) acc.set(b, (acc.get(b) ?? 0) + w / n.length);
+      const a = 0.65 * fall[i], out = new Map();
+      for (const [b, w] of all[v]) out.set(b, (1 - a) * w);
+      for (const [b, w] of acc) out.set(b, (out.get(b) ?? 0) + a * w);
+      return [...out];
+    });
+    zone.forEach((v, i) => { all[v] = next[i]; });
+  }
+  for (let v = 0; v < nb; v++) {
+    const ws = all[v]; ws.sort((a, b) => b[1] - a[1]); const top = ws.slice(0, 4), tot = top.reduce((a, e) => a + e[1], 0) || 1;
     top.forEach(([b, w], k) => { si[4 * v + k] = b; sw[4 * v + k] = w / tot; });
   }
   return {si, sw};

@@ -539,6 +539,52 @@ const SEL = `
   if (sl > 0.0) { float fr = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.2, 0.36, 1.0), 0.14 + 0.55 * fr * fr); } }
 `;
+// dual-quaternion skinning: a bent elbow or knee keeps its volume instead of collapsing into a pinch, as plain
+// linear blending makes it. Each bone's matrix becomes a rotation and a shift (and its overall scale), blended as
+// dual quaternions. Swapped in for three.js's skinning in the body's (and the scalp shell's) shaders.
+const DQS_HEAD = `
+vec4 dqM2Q(mat3 m) {
+  float t = m[0][0] + m[1][1] + m[2][2], s; vec4 q;
+  if (t > 0.0) { s = sqrt(t + 1.0) * 2.0; q = vec4((m[1][2] - m[2][1]) / s, (m[2][0] - m[0][2]) / s, (m[0][1] - m[1][0]) / s, 0.25 * s); }
+  else if (m[0][0] > m[1][1] && m[0][0] > m[2][2]) { s = sqrt(1.0 + m[0][0] - m[1][1] - m[2][2]) * 2.0; q = vec4(0.25 * s, (m[1][0] + m[0][1]) / s, (m[2][0] + m[0][2]) / s, (m[1][2] - m[2][1]) / s); }
+  else if (m[1][1] > m[2][2]) { s = sqrt(1.0 + m[1][1] - m[0][0] - m[2][2]) * 2.0; q = vec4((m[1][0] + m[0][1]) / s, 0.25 * s, (m[2][1] + m[1][2]) / s, (m[2][0] - m[0][2]) / s); }
+  else { s = sqrt(1.0 + m[2][2] - m[0][0] - m[1][1]) * 2.0; q = vec4((m[2][0] + m[0][2]) / s, (m[2][1] + m[1][2]) / s, 0.25 * s, (m[0][1] - m[1][0]) / s); }
+  return q;
+}
+vec4 dqMul(vec4 a, vec4 b) { return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
+vec4 dqR = vec4(0.0, 0.0, 0.0, 1.0), dqT = vec4(0.0); float dqS = 1.0;
+void dqAdd(mat4 b, float w, vec4 ref, inout vec4 r, inout vec4 d, inout float sc) {
+  if (w <= 0.0) return;
+  float k = length(b[0].xyz); mat3 m = mat3(b[0].xyz / k, b[1].xyz / k, b[2].xyz / k);
+  vec4 q = dqM2Q(m); if (dot(q, ref) < 0.0) { q = -q; }
+  vec4 e = 0.5 * dqMul(vec4(b[3].xyz, 0.0), q);
+  r += w * q; d += w * e; sc += w * k;
+}
+void dqBlend(mat4 bx, mat4 by, mat4 bz, mat4 bw, vec4 w) {
+  vec4 ref = dqM2Q(mat3(normalize(bx[0].xyz), normalize(bx[1].xyz), normalize(bx[2].xyz))), r = vec4(0.0), d = vec4(0.0); float sc = 0.0;
+  dqAdd(bx, w.x, ref, r, d, sc); dqAdd(by, w.y, ref, r, d, sc); dqAdd(bz, w.z, ref, r, d, sc); dqAdd(bw, w.w, ref, r, d, sc);
+  float l = length(r); dqR = r / l; dqT = d / l; dqS = sc / max(1e-4, w.x + w.y + w.z + w.w);
+}
+vec3 dqPoint(vec3 p) {
+  p *= dqS;
+  vec3 v = p + 2.0 * cross(dqR.xyz, cross(dqR.xyz, p) + dqR.w * p);
+  return v + 2.0 * (dqR.w * dqT.xyz - dqT.w * dqR.xyz + cross(dqR.xyz, dqT.xyz));
+}
+vec3 dqDir(vec3 p) { return p + 2.0 * cross(dqR.xyz, cross(dqR.xyz, p) + dqR.w * p); }
+`;
+function dqs(vs) {
+  return vs.replace('#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n#ifdef USE_SKINNING\n' + DQS_HEAD + '#endif')
+    .replace('#include <skinnormal_vertex>', `#ifdef USE_SKINNING
+  dqBlend(boneMatX, boneMatY, boneMatZ, boneMatW, skinWeight);
+  objectNormal = (bindMatrixInverse * vec4(dqDir((bindMatrix * vec4(objectNormal, 0.0)).xyz), 0.0)).xyz;
+  #ifdef USE_TANGENT
+  objectTangent = (bindMatrixInverse * vec4(dqDir((bindMatrix * vec4(objectTangent, 0.0)).xyz), 0.0)).xyz;
+  #endif
+#endif`)
+    .replace('#include <skinning_vertex>', `#ifdef USE_SKINNING
+  transformed = (bindMatrixInverse * vec4(dqPoint((bindMatrix * vec4(transformed, 1.0)).xyz), 1.0)).xyz;
+#endif`);
+}
 function skinMat(clothOn, Uo = U) {
   const m = new THREE.MeshPhysicalMaterial({vertexColors: true, roughness: 0.52, sheen: 0.18, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.7, 0.36, 0.28),
     clearcoat: 0.06, clearcoatRoughness: 0.45, envMapIntensity: 0.6, specularIntensity: 0.5});
@@ -557,7 +603,7 @@ function skinMat(clothOn, Uo = U) {
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 0.3, uLotion * (1.0 - gCw)); material.clearcoat += 0.35 * uLotion * (1.0 - gCw);')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 1.0, vHw); material.clearcoat *= 1.0 - vHw; material.specularColor *= 1.0 - 0.85 * vHw; material.specularF90 *= 1.0 - 0.85 * vHw; material.sheenColor *= (1.0 - vHw);\n' +
           'material.roughness = mix(material.roughness, gRough, gCw); material.roughness = clamp(material.roughness + (skinH(vOP) - 0.5) * 0.14 * (1.0 - gCw), 0.05, 1.0); material.roughness = mix(material.roughness, 0.06, gDrop * (1.0 - gCw)); material.clearcoat = mix(material.clearcoat, 1.0, gDrop * (1.0 - gCw)); material.clearcoat *= 1.0 - gCw; material.specularColor *= 1.0 - 0.45 * gCw; material.sheenColor = mix(material.sheenColor, vec3(0.25), gCw);');
-    sh.vertexShader = 'varying float vLip;\n' + sh.vertexShader.replace('vOP = position;', 'vOP = position; vLip = max(-zone, 0.0); vArm = max(zone, 0.0);');
+    sh.vertexShader = dqs('varying float vLip;\n' + sh.vertexShader.replace('vOP = position;', 'vOP = position; vLip = max(-zone, 0.0); vArm = max(zone, 0.0);'));
     sh.fragmentShader = 'varying float vLip;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 0.18, 0.85 * gMkLip); material.clearcoat = max(material.clearcoat, 0.5 * gMkLip); material.roughness = mix(material.roughness, 0.3, 0.5 * gMkHi);');
   };
   return m;
@@ -789,6 +835,77 @@ function createBody(r) {
   bodyMesh.userData = {group: 'body', dom};
   rig.add(bodyMesh); bodyMesh.bind(skel, new THREE.Matrix4());
   meshes = [bodyMesh];
+  // what is drawn is a smoother copy (SUB below); this mesh stays, undrawn, for picking, drawing on her, the scalp
+  // shell and the look-alike copies
+  subBuild();
+  const sm = SUB.mesh = new THREE.SkinnedMesh(SUB.geo, matSk);
+  sm.frustumCulled = false; sm.castShadow = true; sm.receiveShadow = true; sm.userData = {group: 'body'};
+  rig.add(sm); sm.bind(skel, new THREE.Matrix4()); subSync();
+}
+// ---- the body as drawn: every triangle split in four, the new points on its edges pushed out onto the curve the
+// surface makes there (Phong tessellation from the vertex normals), so the silhouette and the shading are round
+// and soft instead of showing the mesh's flat facets. Every attribute of the body follows: whenever one changes, its
+// values are copied over (and averaged along each edge). Under the hair shell and round the eyes the new points stay
+// flat, so the shell and the eyeballs still fit.
+const SUB = {geo: null, mesh: null, ea: null, eb: null, nb: 0, n: 0, ver: {}};
+function subBuild() {
+  const src = cache.body.geo, nb = MH.nBody, I = MH.idx, key = new Map(), ea = [], eb = [];
+  const E = (a, b) => { const k = a < b ? a * 65536 + b : b * 65536 + a; let e = key.get(k); if (e === undefined) { e = ea.length; key.set(k, e); ea.push(a); eb.push(b); } return nb + e; };
+  const idx = new Uint32Array(I.length * 4);
+  for (let t = 0, o = 0; t < I.length; t += 3) {
+    const a = I[t], b = I[t + 1], c = I[t + 2], ab = E(a, b), bc = E(b, c), ca = E(c, a);
+    idx[o++] = a; idx[o++] = ab; idx[o++] = ca; idx[o++] = ab; idx[o++] = b; idx[o++] = bc; idx[o++] = ca; idx[o++] = bc; idx[o++] = c; idx[o++] = ab; idx[o++] = bc; idx[o++] = ca;
+  }
+  SUB.ea = Uint32Array.from(ea); SUB.eb = Uint32Array.from(eb); SUB.nb = nb; SUB.n = nb + ea.length;
+  const g = new THREE.BufferGeometry();
+  for (const k in src.attributes) { const A0 = src.attributes[k]; g.setAttribute(k, new THREE.BufferAttribute(new A0.array.constructor(SUB.n * A0.itemSize), A0.itemSize, A0.normalized)); }
+  g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
+  SUB.geo = g; SUB.ver = {};
+}
+function subSync() {
+  if (!SUB.geo) return;
+  const src = cache.body.geo, g = SUB.geo, nb = SUB.nb, ea = SUB.ea, eb = SUB.eb, ne = ea.length;
+  let shape = false, skin = false;
+  for (const k in src.attributes) {
+    const A0 = src.attributes[k]; if (SUB.ver[k] === A0.version) continue; SUB.ver[k] = A0.version;
+    if (k === 'skinIndex' || k === 'skinWeight') { skin = true; continue; }
+    const s0 = A0.array, d = g.attributes[k].array, n = A0.itemSize; d.set(s0.subarray(0, nb * n));
+    if (k === 'bid') for (let e = 0; e < ne; e++) d[nb + e] = s0[ea[e]];
+    else for (let e = 0; e < ne; e++) { const o = (nb + e) * n, a = ea[e] * n, b = eb[e] * n; for (let j = 0; j < n; j++) d[o + j] = 0.5 * (s0[a + j] + s0[b + j]); }
+    if (k === 'normal') for (let e = 0; e < ne; e++) { const o = (nb + e) * 3, l = Math.hypot(d[o], d[o + 1], d[o + 2]) || 1; d[o] /= l; d[o + 1] /= l; d[o + 2] /= l; }
+    if (k === 'position' || k === 'normal') shape = true;
+    g.attributes[k].needsUpdate = true;
+  }
+  if (skin) {
+    const si = src.attributes.skinIndex.array, sw = src.attributes.skinWeight.array, di = g.attributes.skinIndex.array, dw = g.attributes.skinWeight.array;
+    di.set(si.subarray(0, nb * 4)); dw.set(sw.subarray(0, nb * 4));
+    for (let e = 0; e < ne; e++) {
+      const m = new Map();
+      for (const v of [ea[e], eb[e]]) for (let j = 0; j < 4; j++) { const w = sw[4 * v + j]; if (w > 0) m.set(si[4 * v + j], (m.get(si[4 * v + j]) ?? 0) + 0.5 * w); }
+      const top = [...m].sort((x, y) => y[1] - x[1]).slice(0, 4), tot = top.reduce((x, y) => x + y[1], 0) || 1, o = 4 * (nb + e);
+      for (let j = 0; j < 4; j++) { di[o + j] = top[j]?.[0] ?? 0; dw[o + j] = (top[j]?.[1] ?? 0) / tot; }
+    }
+    g.attributes.skinIndex.needsUpdate = g.attributes.skinWeight.needsUpdate = true;
+  }
+  if (shape) subPhong();
+}
+function subPhong() {
+  const src = cache.body.geo, P = src.attributes.position.array, N = src.attributes.normal.array, d = SUB.geo.attributes.position.array, nb = SUB.nb, ea = SUB.ea, eb = SUB.eb;
+  // how round each vertex may go: flat under the hair shell, and close round the eyes
+  const hw = cache.body.hairW, eye = MR?.eye, sv = SUB.sv ??= new Float32Array(nb);
+  for (let v = 0; v < nb; v++) {
+    let k = 0.75 * (1 - Math.min(1, (hw?.[v] ?? 0) * 4));
+    if (eye) for (const sd of ['L', 'R']) { const c = eye[sd].c, r = eye[sd].r, dd = Math.hypot(P[3 * v] - c[0], P[3 * v + 1] - c[1], P[3 * v + 2] - c[2]); if (dd < 2.4 * r) k *= Math.max(0, (dd - 1.3 * r) / (1.1 * r)); }
+    sv[v] = k;
+  }
+  for (let e = 0; e < ea.length; e++) {
+    const a = 3 * ea[e], b = 3 * eb[e], o = 3 * (nb + e), al = Math.min(sv[ea[e]], sv[eb[e]]);
+    d[o] = 0.5 * (P[a] + P[b]); d[o + 1] = 0.5 * (P[a + 1] + P[b + 1]); d[o + 2] = 0.5 * (P[a + 2] + P[b + 2]); if (al <= 0) continue;
+    const hx = 0.5 * (P[b] - P[a]), hy = 0.5 * (P[b + 1] - P[a + 1]), hz = 0.5 * (P[b + 2] - P[a + 2]);
+    const da = hx * N[a] + hy * N[a + 1] + hz * N[a + 2], db = -(hx * N[b] + hy * N[b + 1] + hz * N[b + 2]);
+    d[o] -= 0.5 * al * (da * N[a] + db * N[b]); d[o + 1] -= 0.5 * al * (da * N[a + 1] + db * N[b + 1]); d[o + 2] -= 0.5 * al * (da * N[a + 2] + db * N[b + 2]);
+  }
+  SUB.geo.attributes.position.needsUpdate = true;
 }
 function updateRig() {
   if (!rig) {
@@ -1163,6 +1280,7 @@ function capMaterial() {
     sh.uniforms.uStripe = {value: braidTex()};
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float cw; attribute vec3 cd; attribute vec3 hp; varying vec3 vCd; varying vec3 vHp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCd = cd; vHp = hp; transformed += normal * (0.0012 + 0.003 * cw);');
+    sh.vertexShader = dqs(sh.vertexShader);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2D uStripe; varying vec3 vCd; varying vec3 vHp;
       const vec2 HL[${A.HAIRLINE.length}] = vec2[${A.HAIRLINE.length}](${HL});
@@ -1407,6 +1525,7 @@ function buildBraid() {
   // the skin under the shell takes on the hair colour, so no scalp shows at its broken edge
   ce.hairW ??= new Float32Array(nv);
   for (let v = 0; v < nv; v++) ce.hairW[v] = Math.max(ce.hairW[v], cw[v]);
+  if (SUB.geo) SUB.ver.position = -1;
   const idx = ce.m.idx;
   if (!BRAID.cap) {
     const g = new THREE.BufferGeometry(), src = ce.geo;
@@ -10416,6 +10535,7 @@ function stepStudio(dt) {
   if (!WASH.on && (ACT.cur || ACT.q.length)) stepAct(dt);
   stepFog(dt); stepLipstick(); stepCamHug(dt); stepTilt(dt);
   stepProps(); stepUFx(dt); stepTalk();
+  if (SUB.mesh) { subSync(); SUB.mesh.visible = true; bodyMesh.visible = false; }
   stepToys(dt);
   stepWash(dt);
   stepPool(dt);
