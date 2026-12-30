@@ -8144,21 +8144,21 @@ function comeGo(kind) {
   if (ACT.cur || ACT.q.length || ACT.at) actCancel();
   if (POV.on) setPOV(false);
   const g = CAMGO[kind] ?? {}, u = SK.pelvis.u, dx = camera.position.x - ROOT.x, dz = camera.position.z - ROOT.z, D = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz);
-  if (g.wink) { ACT.q = [{walk: [ROOT.x - dx / D * 1.3 * u, ROOT.z - dz / D * 1.3 * u]}, {face: a + Math.PI}, {fn: () => camSfx('ulookback', [[2.4, 'kiss'], [3.2, 'giggle']])}, {play: 'ulookback'}]; ACT.cur = null; return; }
+  // every move with you happens where she stands: she only turns to face you (or away), and the camera comes to her;
+  // walking over first took her into walls and off ledges
+  if (g.wink) { ACT.q = [{face: a + Math.PI}, {fn: () => camSfx('ulookback', [[2.4, 'kiss'], [3.2, 'giggle']])}, {play: 'ulookback'}]; ACT.cur = null; return; }
   if (g.catch) {
     // catch me: she beckons, runs off a few steps, turns back laughing, and you catch her up for a hug
-    ACT.q = [{face: a}, {fn: () => camSfx(null, [[0.3, 'say:Catch me if you can!']])}, {play: 'beckon', t: 1.6}, {walk: [ROOT.x - dx / D * 2 * u, ROOT.z - dz / D * 2 * u]}, {face: a}, {fn: () => camSfx(null, [[0, 'laugh']])}, {play: 'beckon', t: 1.2},
+    ACT.q = [{face: a}, {fn: () => camSfx(null, [[0.3, 'say:Catch me if you can!']])}, {play: 'beckon', t: 1.6}, {fn: () => camSfx(null, [[0, 'laugh']])}, {play: 'beckon', t: 1.2},
       {fn: () => { camHug(true, 'hug'); camSfx('hug', [[2.4, 'giggle']]); }}, {play: 'hug', t: 9.2}, {fn: () => camHug(false)}, {play: 'closeby'}]; ACT.cur = null; return;
   }
-  const stop = (g.close || g.steal ? 0.5 : 0.95) * u, go = Math.min(2.6, Math.max(0, D - stop)), tx = ROOT.x + dx / D * go, tz = ROOT.z + dz / D * go;
   if (g.steal) {
     // a stolen kiss: she comes up, kisses you quickly, then hurries off a couple of metres and looks back at you
     // over her shoulder, laughing, and blows you a kiss
-    ACT.q = [{face: a}, ...(go > 0.06 ? [{walk: [tx, tz]}, {face: a}] : []), {fn: () => { camHug(true, 'usteal'); camSfx(null, [[0.4, 'kiss'], [1.0, 'laugh']]); }}, {play: 'usteal', t: 1.5}, {fn: () => camHug(false)},
-      {walk: [tx - dx / D * 2.2 * u, tz - dz / D * 2.2 * u]}, {face: a + Math.PI}, {fn: () => camSfx('ulookback', [[0.2, 'giggle'], [2.4, 'kiss']])}, {play: 'ulookback'}]; ACT.cur = null; return;
+    ACT.q = [{face: a}, {fn: () => { camHug(true, 'usteal'); camSfx(null, [[0.4, 'kiss'], [1.0, 'laugh']]); }}, {play: 'usteal', t: 1.5}, {fn: () => camHug(false)},
+      {face: a + Math.PI}, {fn: () => camSfx('ulookback', [[0.2, 'giggle'], [2.4, 'kiss']])}, {play: 'ulookback'}]; ACT.cur = null; return;
   }
-  const q = [{face: a}]; if (g.hi) q.push({fn: () => camSfx(null, g.hi)}); if (!g.nob) q.push({play: 'beckon', t: g.close ? 2.2 : 3.4});
-  if (go > 0.06) q.push({walk: [tx, tz]}, {face: a});
+  const q = [{face: a}]; if (g.hi) q.push({fn: () => camSfx(null, g.hi)}); if (!g.nob && !g.close) q.push({play: 'beckon', t: 2.2});
   if (g.play) {
     if (g.close || g.cam) q.push({fn: () => camHug(true, g.play)});
     if (g.sfx) q.push({fn: () => camSfx(g.play, g.sfx)});
