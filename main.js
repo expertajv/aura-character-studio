@@ -1786,9 +1786,11 @@ function yogaSeq(seq, lt, ease = 1.2) {
   for (const n of new Set([...Object.keys(A), ...Object.keys(B)])) { const u = A[n] ?? Z, v = B[n] ?? Z; r[n] = [u[0] + (v[0] - u[0]) * k, u[1] + (v[1] - u[1]) * k, u[2] + (v[2] - u[2]) * k]; }
   return r;
 }
+const MOOD = {on: false, next: 0, cur: null, back: 0, last: null}; // the flirty mood (see stepMood)
 const MOTIONS = {
   still: () => null,
   idle(t) {
+    if (MOOD.on) return moodIdle(t);
     const br = Math.sin(t * TAU / 4.4), sw = Math.sin(t * 0.55), yw = Math.sin(t * 0.31);
     return {br, off: [0.012 * sw, 0, 0], r: {
       pelvis: [0, 0.03 * yw, 0.028 * sw], abdomen: [0.012 * br, 0, -0.014 * sw], chest: [-0.03 * br, -0.025 * yw, -0.016 * sw], neck: [0.015 * br, 0, 0],
@@ -10235,14 +10237,48 @@ const TALK = ["wh:You look really good today.", "wh:Come closer. I don't bite. M
   "say:You're cute when you're shy.", "wh:Goodnight can wait.", "wh:You make my heart race.", "wh:Lie with me a while.",
   "say:I saw that look.", "wh:Closer. Closer. Perfect."];
 const TALKS = {on: false, next: 0, recent: []};
+// flirty mood: while it is on she stands with a soft smile and a lazier sway of the hips, head tipped toward you,
+// and every 9 to 16 seconds of standing about she does something flirty (a kiss, a giggle, fixing her hair, a spin,
+// a sway, a pose) and goes back to standing; her talk comes more often and with clingier lines
+const MOOD_GEST = [['blowkiss', 3.6, 'kiss'], ['giggle', 4.2, 'giggle'], ['fixhair', 6, 'sigh'], ['spinsway', 8, 'giggle'], ['hipsway', 6, 'hum'], ['pose', 7.5, null], ['laugh', 5, 'laugh']];
+const MOOD_TALK = ["wh:Don't go anywhere.", "say:Hey. Eyes on me.", "wh:I can't stop thinking about you.", "say:You're not getting away that easily.",
+  "wh:Pay attention to me.", "wh:I'm all yours.", "say:I'm in a mood today. A good one.", "wh:Come here and hold me.", "say:Bet you can't resist me.",
+  "wh:You're blushing. I love it.", "wh:One more kiss. Then another.", "say:I dressed up for you, you know.", "wh:Tell me I'm pretty.",
+  "say:Admit it. You missed me.", "wh:Stay close to me tonight.", "say:Stop pretending you're not looking."];
+function moodIdle(t) {
+  const br = Math.sin(t * TAU / 4.4), sw = Math.sin(t * 0.45), yw = Math.sin(t * 0.27), lk = Math.sin(t * 0.19);
+  return {br, off: [0.02 * sw, 0, 0], laugh: 0.38 + 0.12 * Math.max(0, Math.sin(t * 0.23)) ** 3, r: {
+    pelvis: [0, 0.05 * yw, 0.06 * sw], abdomen: [0.012 * br, 0, -0.03 * sw], chest: [-0.03 * br, -0.03 * yw, -0.03 * sw], neck: [0.02, 0, 0.04],
+    head: [0.07 + 0.03 * Math.sin(t * 0.37), 0.15 * lk, 0.12 + 0.04 * Math.sin(t * 0.29)],
+    thigh_L: [-0.04 * Math.max(0, -sw), 0, -0.05 * sw], thigh_R: [-0.04 * Math.max(0, sw), 0, -0.05 * sw], shin_L: [0.12 * Math.max(0, -sw), 0, 0], shin_R: [0.12 * Math.max(0, sw), 0, 0],
+    foot_L: [0.06 * Math.max(0, -sw), 0, 0], foot_R: [0.06 * Math.max(0, sw), 0, 0],
+    upperArm_L: [0.03, 0, -0.04 + 0.02 * br], upperArm_R: [-0.05, 0, 0.05 - 0.02 * br], forearm_L: [-0.25, 0, 0], forearm_R: [-0.35, 0, 0], hand_L: [-0.1, 0, 0], hand_R: [-0.15, 0, 0]}};
+}
+function stepMood() {
+  if (!MOOD.on) return;
+  if (MOOD.cur) { // a gesture is playing: back to standing when it is over, or let go if you picked something else
+    if (G.motion !== MOOD.cur) { MOOD.cur = null; MOOD.next = time + 9 + Math.random() * 7; }
+    else if (time > MOOD.back) { startMotion('idle'); MOOD.cur = null; MOOD.next = time + 9 + Math.random() * 7; }
+    return;
+  }
+  if (G.motion !== 'idle' || ACT.q.length || ACT.cur) { MOOD.next = Math.max(MOOD.next, time + 4); return; }
+  if (time < MOOD.next) return;
+  let g; do g = MOOD_GEST[Math.random() * MOOD_GEST.length | 0]; while (g[0] === MOOD.last);
+  MOOD.last = g[0]; MOOD.cur = g[0]; MOOD.back = time + g[1]; startMotion(g[0]);
+  if (g[2] && VOICE.on && SFX.on) setTimeout(() => { if (MOOD.cur === g[0]) cue(g[2]); }, 900);
+}
 function stepTalk() {
   if (!TALKS.on || !VOICE.on || !SFX.on || time < TALKS.next) return;
   if (HER.end && SFX.ac && HER.end > SFX.ac.currentTime - 1.5) { TALKS.next = time + 2; return; } // she is mid-line: wait
-  TALKS.next = time + 7 + Math.random() * 6;
-  let k; do k = TALK[Math.random() * TALK.length | 0]; while (TALKS.recent.includes(k));
+  TALKS.next = time + (MOOD.on ? 5 + Math.random() * 4 : 7 + Math.random() * 6);
+  const L = MOOD.on ? TALK.concat(MOOD_TALK, MOOD_TALK) : TALK;
+  let k; do k = L[Math.random() * L.length | 0]; while (TALKS.recent.includes(k));
   TALKS.recent.push(k); if (TALKS.recent.length > 8) TALKS.recent.shift();
   cue(k); if (Math.random() < 0.35) setTimeout(() => { if (TALKS.on) cue('giggle'); }, 2600);
 }
+{ const c = $('moodtog'); if (c) { c.checked = MOOD.on = localStorage.getItem('bc_mood') === '1'; MOOD.next = 6;
+  c.addEventListener('change', () => { MOOD.on = c.checked; localStorage.setItem('bc_mood', c.checked ? '1' : '0'); MOOD.next = time + 3; MOOD.cur = null;
+    if (c.checked) { const t = $('talktog'); if (t && !t.checked) t.click(); } }); } }
 { const c = $('talktog'); if (c) { c.checked = TALKS.on = localStorage.getItem('bc_talk') === '1';
   c.addEventListener('change', () => { TALKS.on = c.checked; localStorage.setItem('bc_talk', c.checked ? '1' : '0'); TALKS.next = time + 0.8;
     if (c.checked && !VOICE.on) { const v = $('voicetog'); if (v && !v.checked) v.click(); } }); } }
@@ -10667,7 +10703,7 @@ function stepStudio(dt) {
   stepKeys(dt);
   if (!WASH.on && (ACT.cur || ACT.q.length)) stepAct(dt);
   stepFog(dt); stepLipstick(); stepCamHug(dt); stepTilt(dt);
-  stepProps(); stepUFx(dt); stepTalk();
+  stepProps(); stepUFx(dt); stepTalk(); stepMood();
   if (SUB.mesh) { subSync(); SUB.mesh.visible = true; bodyMesh.visible = false; }
   stepToys(dt);
   stepWash(dt);
