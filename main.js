@@ -32,7 +32,11 @@ const PERF = {on: (() => {
   const touch = matchMedia('(pointer: coarse)').matches, small = Math.min(screen.width, screen.height) < 900;
   return touch && (small || (navigator.hardwareConcurrency || 8) <= 4);
 })()};
-const prCap = () => Math.min(devicePixelRatio, PERF.on ? 1 : 1.5);
+// Quality: Low is Performance mode; High is the usual; Ultra splits her body's triangles once more (16 for each of
+// the model's, so her outline stays round even close up), draws at up to twice the screen's resolution, sharpens the
+// shadows and adds the finest skin detail. It steps down to High by itself if the computer can't keep up.
+const QUAL = {ultra: !PERF.on && localStorage.getItem('bc_quality') === 'ultra', slow: 0};
+const prCap = () => Math.min(devicePixelRatio, PERF.on ? 1 : QUAL.ultra ? 2 : 1.5);
 let PR_MAX = prCap(); const perf = {pr: PR_MAX, acc: 0, n: 0, t: 0};
 renderer.setPixelRatio(PR_MAX);
 function adaptRes(dtRaw) {
@@ -47,6 +51,7 @@ function adaptRes(dtRaw) {
   if (pr !== perf.pr) { perf.pr = pr; renderer.setPixelRatio(pr); renderer.setSize(stage.clientWidth, stage.clientHeight, false); }
   // a slow computer: still under about 36 frames a second at the lowest resolution for a few seconds, so Performance
   // mode turns itself on (unless it was switched off by hand)
+  if (QUAL.ultra && pr <= 1 && avg > 24) { if (++QUAL.slow >= 3) { QUAL.slow = 0; setQuality('high'); showHint('Quality set to High to keep her smooth on this computer.', 3500); } } else QUAL.slow = 0;
   if (!PERF.on && pr <= prMin && avg > 28 && localStorage.getItem('bc_perf_manual') !== '0') { perf.slow = (perf.slow || 0) + 1; if (perf.slow >= 3) { perf.slow = 0; setPerf(true); showHint('Performance mode turned on to keep her smooth on this computer. You can turn it off in Scene.', 5000); } }
   else perf.slow = 0;
 }
@@ -68,7 +73,7 @@ scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
 const key = new THREE.DirectionalLight(0xfff0e4, 2.6);
 key.position.set(2.2, 4.2, 3.2);
 key.castShadow = true;
-key.shadow.mapSize.set(PERF.on ? 1024 : 2048, PERF.on ? 1024 : 2048);
+{ const m = PERF.on ? 1024 : QUAL.ultra ? 4096 : 2048; key.shadow.mapSize.set(m, m); }
 Object.assign(key.shadow.camera, {left: -2, right: 2, top: 2.6, bottom: -1, near: 0.5, far: 12});
 key.shadow.bias = -0.0003; key.shadow.normalBias = 0.015;
 scene.add(key); scene.add(key.target);
@@ -150,15 +155,61 @@ const U = {uSel: {value: -1}, uBump: {value: 0.00007}, uSss: {value: 1}, uChT: {
   uWrap: {value: new THREE.Vector4()}, uCos: {value: 0}, uCosK: {value: 0}, uCosA: {value: new THREE.Color()}, uCosB: {value: new THREE.Color()}, uCosC: {value: new THREE.Color()},
   uMaskK: {value: 0}, uMaskC: {value: new THREE.Color('#9fcfae')}, uToe: {value: new THREE.Vector4(0, 0, -9, -9)}, uNailK: {value: new THREE.Vector2()}, uNailC: {value: new THREE.Color('#c41a3b')}, uLotion: {value: 0}, uHeadI: {value: -9},
   uTime: {value: 0}, uHitP: {value: new THREE.Vector3()}, uHitC: {value: new THREE.Color()}, uHitK: {value: 0}, uHitR: {value: 0.06}, uHitL: {value: 4},
+  uT0: {value: null}, uT1: {value: null}, uT2: {value: null}, uT3: {value: null}, uTatN: {value: 0},
+  uTC: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 1))}, uTU: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(1, 0, 0, 1))},
+  uTV: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 1, 0, 0))}, uTN: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, 0))},
   uPaint: {value: null}, uPMin: {value: new THREE.Vector3(-0.46, -0.02, -0.26)}, uPSize: {value: new THREE.Vector3(0.918, 2.04, 0.618)},
   uLm0: {value: new THREE.Vector4(0, 1.4, 0, 0.3)}, uLm1: {value: new THREE.Vector4(0.16, 1.42, 0, 1)}, uLm2: {value: new THREE.Vector4(0.12, 0.92, 0, 9)},
-  uLm3: {value: new THREE.Vector4(0.09, 0.45, 0.02, 0)}, uPore: {value: 0.5}, uFrk: {value: 0}, uFrkZ: {value: 0}, uEye: {value: new THREE.Vector4(0.03, 1.6, 0.08, 0.012)}, uTan: {value: 0}, uTanS: {value: 0}, uWet: {value: 0}, uMkA: {value: new THREE.Vector4()}, uBrowM: {value: new THREE.Matrix4()}, uBrowP: {value: new THREE.Vector4()}, uBrowQ: {value: new THREE.Vector4()}, uBrowC: {value: new THREE.Color()}, uBrowS: {value: -1}, uMkB: {value: new THREE.Vector4()}, uMkT: {value: new THREE.Vector4(1.22, 0.42, -0.06, 0.1)}, uMkS: {value: new THREE.Color()}, uMkL: {value: new THREE.Color()}, uMkBl: {value: new THREE.Color()}, uMkH: {value: new THREE.Color()}, uMkC: {value: new THREE.Color()}, uMkP: {value: new THREE.Color()}, uLm4: {value: new THREE.Vector4(0.2, 1.05, -0.02, 0)}, uLm5: {value: new THREE.Vector4(0.09, 0.75, -9, 0)}};
+  uLm3: {value: new THREE.Vector4(0.09, 0.45, 0.02, 0)}, uDet: {value: PERF.on ? 0 : QUAL.ultra ? 1.5 : 1}, uPore: {value: 0.5}, uFrk: {value: 0}, uFrkZ: {value: 0}, uEye: {value: new THREE.Vector4(0.03, 1.6, 0.08, 0.012)}, uTan: {value: 0}, uTanS: {value: 0}, uWet: {value: 0}, uMkA: {value: new THREE.Vector4()}, uBrowM: {value: new THREE.Matrix4()}, uBrowP: {value: new THREE.Vector4()}, uBrowQ: {value: new THREE.Vector4()}, uBrowC: {value: new THREE.Color()}, uBrowS: {value: -1}, uMkB: {value: new THREE.Vector4()}, uMkT: {value: new THREE.Vector4(1.22, 0.42, -0.06, 0.1)}, uMkS: {value: new THREE.Color()}, uMkL: {value: new THREE.Color()}, uMkBl: {value: new THREE.Color()}, uMkH: {value: new THREE.Color()}, uMkC: {value: new THREE.Color()}, uMkP: {value: new THREE.Color()}, uLm4: {value: new THREE.Vector4(0.2, 1.05, -0.02, 0)}, uLm5: {value: new THREE.Vector4(0.09, 0.75, -9, 0)}};
+const TATGL = `
+// image tattoos: each is laid on the rest-pose body from a point and the skin's direction there, flat or wrapped round
+// a cylinder (an arm, a leg, the waist) so it curves with the body; only skin facing its way takes it, so it never
+// shows through on the far side. C: centre, width. U: right, height. V: up, wrap radius (0 flat). N: out, opacity (+2 ink)
+uniform sampler2D uT0;
+uniform sampler2D uT1;
+uniform sampler2D uT2;
+uniform sampler2D uT3;
+uniform float uTatN;
+uniform vec4 uTC[4];
+uniform vec4 uTU[4];
+uniform vec4 uTV[4];
+uniform vec4 uTN[4];
+varying vec3 vON;
+vec2 tatUV(vec4 C, vec4 Uu, vec4 V, vec4 N, out float k) {
+  vec3 d = vOP - C.xyz, dir; float du = dot(d, Uu.xyz), dv = dot(d, V.xyz), dn = dot(d, N.xyz), R = V.w, x;
+  if (R > 0.0) { float h = R + dn; x = R * atan(du, h); dir = normalize(Uu.xyz * du + N.xyz * h);
+    k = 1.0 - smoothstep(0.45 * R + 0.012, 0.65 * R + 0.02, abs(length(vec2(du, h)) - R)); }
+  else { x = du; dir = N.xyz; k = 1.0 - smoothstep(0.25 * C.w + 0.01, 0.4 * C.w + 0.02, abs(dn)); }
+  k *= smoothstep(0.02, 0.3, dot(normalize(vON), dir));
+  return vec2(x / C.w + 0.5, dv / Uu.w + 0.5);
+}
+void tatOne(inout vec3 col, sampler2D tx, vec4 C, vec4 Uu, vec4 V, vec4 N) {
+  float k; vec2 uv = tatUV(C, Uu, V, N, k);
+  if (k <= 0.0 || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return;
+  vec4 t = texture(tx, uv); float ink = step(1.5, N.w), a = t.a * (N.w - 2.0 * ink) * k;
+  col = mix(mix(col, t.rgb, a), col * mix(vec3(1.0), t.rgb * 0.92, a), ink);
+}
+void tattoos(inout vec3 col) {
+  if (uTatN < 0.5) return; tatOne(col, uT0, uTC[0], uTU[0], uTV[0], uTN[0]);
+  if (uTatN < 1.5) return; tatOne(col, uT1, uTC[1], uTU[1], uTV[1], uTN[1]);
+  if (uTatN < 2.5) return; tatOne(col, uT2, uTC[2], uTU[2], uTV[2], uTN[2]);
+  if (uTatN < 3.5) return; tatOne(col, uT3, uTC[3], uTU[3], uTV[3], uTN[3]);
+}
+`;
 const NOISE = `
 float h31(vec3 p){ p=fract(p*0.3183099+0.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float vn(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
             mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float skinH(vec3 p){ return vn(p*650.0)*0.55 + vn(p*190.0)*0.3 + vn(p*48.0)*0.15; }
+// the fine criss-cross lines of the skin's surface: two sets of shallow grooves about 2 to 3 mm apart, their angle
+// drifting across the body; only where a pixel is small enough to show them
+float skinLines(vec3 p, float px){
+  float f = 1.0 - smoothstep(0.25, 0.7, px * 2400.0); if (f <= 0.0) return 0.0;
+  float w = vn(p * 40.0) * 6.2832; vec3 d1 = normalize(vec3(cos(w), 0.6, sin(w))), d2 = normalize(vec3(-sin(w), -0.45, cos(w)));
+  float a = abs(sin(dot(p, d1) * 2400.0 + vn(p * 900.0) * 2.5)), b = abs(sin(dot(p, d2) * 2050.0 + vn(p * 700.0 + 2.0) * 2.5));
+  return (sqrt(sqrt(a)) + sqrt(sqrt(b)) - 2.0) * 0.5 * f;
+}
 `;
 const PAMPER = `
 uniform float uMaskK; uniform vec3 uMaskC; uniform vec4 uToe; uniform vec2 uNailK; uniform vec3 uNailC; uniform float uLotion; uniform float uHeadI;
@@ -351,7 +402,7 @@ void landmarks(vec3 p){
 // Skin detail: pores (tiny darker dots), freckles (face, shoulders or all over), tan lines (paler skin where a
 // swimsuit would sit, soft edged) and water beads when she is wet. Positions are rest-pose, so all of it rides on the skin.
 const SKH = `
-uniform float uPore; uniform float uFrk; uniform float uFrkZ; uniform vec4 uEye; uniform float uTan; uniform float uTanS; uniform float uWet;
+uniform float uDet; uniform float uPore; uniform float uFrk; uniform float uFrkZ; uniform vec4 uEye; uniform float uTan; uniform float uTanS; uniform float uWet;
 float gDrop = 0.0, gDropH = 0.0;
 
 // Makeup, drawn per pixel so every edge is clean whatever the mesh: lipstick on the lips (their outline taken from
@@ -487,7 +538,7 @@ void skinDetail(inout vec3 col){
 }
 `;
 const BUMP = `
-{ float hh = skinH(vOP);
+{ float hh = skinH(vOP) + 0.45 * uDet * skinLines(vOP, length(fwidth(vOP)));
   vec3 sp = -vViewPosition; vec3 sx = dFdx(sp), sy = dFdy(sp);
   float fade = 1.0 - smoothstep(0.6, 2.4, length(vViewPosition));
   vec2 dh = vec2(dFdx(hh), dFdy(hh)) * uBump * fade;
@@ -505,6 +556,15 @@ const MOTTLE = `
 `;
 // Light scatters under skin, so the edge between lit and shadowed skin glows warm instead of turning grey.
 // A wrapped diffuse term, tinted blood red, added only in the band the plain term leaves dark.
+// Light behind her comes through where skin is thin and seen edge-on (the rim of an ear, the nose, fingers, the
+// outline of her body): a warm red glow, only in the finer qualities.
+const BACKLIT = `
+#if NUM_DIR_LIGHTS > 0
+if (uDet > 0.01) { vec3 vd = normalize(vViewPosition); vec3 L = directionalLights[0].direction;
+  float th = pow(max(0.0, dot(vd, -L)), 3.0) * pow(1.0 - max(0.0, dot(normal, vd)), 2.0);
+  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * th * vec3(0.55, 0.13, 0.06) * 0.5 * uDet * (1.0 - gCw) * (1.0 - vHw); }
+#endif
+`;
 const SSS = `
 { vec3 sc = vec3(0.2, 0.055, 0.03) * uSss * (1.0 - gCw) * (1.0 - vHw);
 #if NUM_DIR_LIGHTS > 0
@@ -591,14 +651,14 @@ function skinMat(clothOn, Uo = U) {
   m.onBeforeCompile = sh => {
     for (const k in Uo) sh.uniforms[k] = Uo[k];
     sh.uniforms.uClothOn = {value: clothOn ? 1 : 0};
-    sh.vertexShader = 'attribute vec3 lau;\nuniform float uLaugh;\nattribute vec3 pou;\nattribute vec3 ywn;\nuniform float uPout;\nuniform float uYawn;\nattribute vec3 pta;\nattribute vec3 ptb;\nuniform vec2 uPT;\nattribute vec2 jig;\nuniform vec3 uJigL;\nuniform vec3 uJigR;\nattribute float bid;\nattribute float hw;\nattribute float zone;\nattribute float cut;\nvarying float vBid;\nvarying float vHw;\nvarying float vArm;\nvarying float vCut;\nvarying vec3 vOP;\n' +
-      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += jig.x * uJigL + jig.y * uJigR + lau * uLaugh + pou * uPout + ywn * uYawn + pta * uPT.x + ptb * uPT.y;\nvBid = bid; vHw = hw; vArm = zone; vCut = cut; vOP = position;');
+    sh.vertexShader = 'attribute vec3 lau;\nuniform float uLaugh;\nattribute vec3 pou;\nattribute vec3 ywn;\nuniform float uPout;\nuniform float uYawn;\nattribute vec3 pta;\nattribute vec3 ptb;\nuniform vec2 uPT;\nattribute vec2 jig;\nuniform vec3 uJigL;\nuniform vec3 uJigR;\nattribute float bid;\nattribute float hw;\nattribute float zone;\nattribute float cut;\nvarying float vBid;\nvarying float vHw;\nvarying float vArm;\nvarying float vCut;\nvarying vec3 vOP;\nvarying vec3 vON;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvON = normal;\ntransformed += jig.x * uJigL + jig.y * uJigR + lau * uLaugh + pou * uPout + ywn * uYawn + pta * uPT.x + ptb * uPT.y;\nvBid = bid; vHw = hw; vArm = zone; vCut = cut; vOP = position;');
     // cut: the hidden end of a head, hand or foot mesh, under the body's skin past the band it shares with it
-    sh.fragmentShader = 'uniform vec3 uHitP;\nuniform vec3 uHitC;\nuniform float uHitK;\nuniform float uHitR;\nuniform float uTime;\nuniform float uSel;\nuniform float uBump;\nuniform float uSss;\nvarying float vBid;\nvarying float vHw;\nvarying float vCut;\nvarying vec3 vOP;\nuniform highp sampler3D uPaint;\nuniform vec3 uPMin;\nuniform vec3 uPSize;\n' + NOISE + CLOTH + SKH + LAND + PAMPER +
+    sh.fragmentShader = 'uniform vec3 uHitP;\nuniform vec3 uHitC;\nuniform float uHitK;\nuniform float uHitR;\nuniform float uTime;\nuniform float uSel;\nuniform float uBump;\nuniform float uSss;\nvarying float vBid;\nvarying float vHw;\nvarying float vCut;\nvarying vec3 vOP;\nuniform highp sampler3D uPaint;\nuniform vec3 uPMin;\nuniform vec3 uPSize;\n' + NOISE + CLOTH + SKH + LAND + PAMPER + TATGL +
       sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vCut > 0.5) discard;').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + BUMP).replace('#include <dithering_fragment>', SEL + '\n#include <dithering_fragment>')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n' + MOTTLE + '\nskinDetail(diffuseColor.rgb);\nwearClothes(diffuseColor.rgb);\npamper(diffuseColor.rgb);\n{ vec4 pc = texture(uPaint, (vOP - uPMin) / uPSize); diffuseColor.rgb = diffuseColor.rgb * (1.0 - pc.a) + pc.rgb; gCw = max(gCw, pc.a * 0.5); }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + MOTTLE + '\nskinDetail(diffuseColor.rgb);\ntattoos(diffuseColor.rgb);\nwearClothes(diffuseColor.rgb);\npamper(diffuseColor.rgb);\n{ vec4 pc = texture(uPaint, (vOP - uPMin) / uPSize); diffuseColor.rgb = diffuseColor.rgb * (1.0 - pc.a) + pc.rgb; gCw = max(gCw, pc.a * 0.5); }')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uHitC * (uHitK * (1.0 - smoothstep(0.0, uHitR, distance(vOP, uHitP))));')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SSS)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SSS + BACKLIT)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uCosC * gGlow * 1.2;')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 0.3, uLotion * (1.0 - gCw)); material.clearcoat += 0.35 * uLotion * (1.0 - gCw);')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 1.0, vHw); material.clearcoat *= 1.0 - vHw; material.specularColor *= 1.0 - 0.85 * vHw; material.specularF90 *= 1.0 - 0.85 * vHw; material.sheenColor *= (1.0 - vHw);\n' +
@@ -888,6 +948,69 @@ function subSync() {
     g.attributes.skinIndex.needsUpdate = g.attributes.skinWeight.needsUpdate = true;
   }
   if (shape) subPhong();
+}
+// Ultra: the smooth body split once more, the same way (its new points on the curve from the first split's
+// normals), kept in step with it the same way
+const SUB2 = {geo: null, mesh: null, ea: null, eb: null, nb: 0, n: 0, ver: {}, sv: null};
+function sub2Make() {
+  const src = SUB.geo, nb = SUB.n, I = src.index.array, key = new Map(), ea = [], eb = [];
+  const E = (a, b) => { const k = a < b ? a * 131072 + b : b * 131072 + a; let e = key.get(k); if (e === undefined) { e = ea.length; key.set(k, e); ea.push(a); eb.push(b); } return nb + e; };
+  const idx = new Uint32Array(I.length * 4);
+  for (let t = 0, o = 0; t < I.length; t += 3) {
+    const a = I[t], b = I[t + 1], c = I[t + 2], ab = E(a, b), bc = E(b, c), ca = E(c, a);
+    idx[o++] = a; idx[o++] = ab; idx[o++] = ca; idx[o++] = ab; idx[o++] = b; idx[o++] = bc; idx[o++] = ca; idx[o++] = bc; idx[o++] = c; idx[o++] = ab; idx[o++] = bc; idx[o++] = ca;
+  }
+  SUB2.ea = Uint32Array.from(ea); SUB2.eb = Uint32Array.from(eb); SUB2.nb = nb; SUB2.n = nb + ea.length;
+  const g = new THREE.BufferGeometry();
+  for (const k in src.attributes) { const A0 = src.attributes[k]; g.setAttribute(k, new THREE.BufferAttribute(new A0.array.constructor(SUB2.n * A0.itemSize), A0.itemSize, A0.normalized)); }
+  g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
+  SUB2.geo = g; SUB2.ver = {};
+  const sm = SUB2.mesh = new THREE.SkinnedMesh(g, SUB.mesh.material);
+  sm.frustumCulled = false; sm.castShadow = true; sm.receiveShadow = true; sm.userData = {group: 'body'};
+  rig.add(sm); sm.bind(skel, new THREE.Matrix4());
+}
+function sub2Sync() {
+  const src = SUB.geo, g = SUB2.geo, nb = SUB2.nb, ea = SUB2.ea, eb = SUB2.eb, ne = ea.length;
+  let shape = false, skin = false;
+  for (const k in src.attributes) {
+    const A0 = src.attributes[k]; if (SUB2.ver[k] === A0.version) continue; SUB2.ver[k] = A0.version;
+    if (k === 'skinIndex' || k === 'skinWeight') { skin = true; continue; }
+    const s0 = A0.array, d = g.attributes[k].array, n = A0.itemSize; d.set(s0.subarray(0, nb * n));
+    if (k === 'bid') for (let e = 0; e < ne; e++) d[nb + e] = s0[ea[e]];
+    else for (let e = 0; e < ne; e++) { const o = (nb + e) * n, a = ea[e] * n, b = eb[e] * n; for (let j = 0; j < n; j++) d[o + j] = 0.5 * (s0[a + j] + s0[b + j]); }
+    if (k === 'normal') for (let e = 0; e < ne; e++) { const o = (nb + e) * 3, l = Math.hypot(d[o], d[o + 1], d[o + 2]) || 1; d[o] /= l; d[o + 1] /= l; d[o + 2] /= l; }
+    if (k === 'position' || k === 'normal') shape = true;
+    g.attributes[k].needsUpdate = true;
+  }
+  if (skin) {
+    const si = src.attributes.skinIndex.array, sw = src.attributes.skinWeight.array, di = g.attributes.skinIndex.array, dw = g.attributes.skinWeight.array;
+    di.set(si.subarray(0, nb * 4)); dw.set(sw.subarray(0, nb * 4));
+    const bi = new Float32Array(8), bw = new Float32Array(8);
+    for (let e = 0; e < ne; e++) {
+      // the two ends' bones merged, half weight each, the four strongest kept
+      let m = 0;
+      for (const v of [ea[e], eb[e]]) for (let j = 0; j < 4; j++) { const w = sw[4 * v + j]; if (w <= 0) continue; const b = si[4 * v + j]; let f = 0; while (f < m && bi[f] !== b) f++; if (f === m) { bi[m] = b; bw[m++] = 0; } bw[f] += 0.5 * w; }
+      const o = 4 * (nb + e); let tot = 0;
+      for (let j = 0; j < 4; j++) { let best = -1; for (let f = 0; f < m; f++) if (bw[f] > 0 && (best < 0 || bw[f] > bw[best])) best = f; if (best < 0) { di[o + j] = 0; dw[o + j] = 0; continue; } di[o + j] = bi[best]; dw[o + j] = bw[best]; tot += bw[best]; bw[best] = 0; }
+      if (tot > 0) for (let j = 0; j < 4; j++) dw[o + j] /= tot;
+    }
+    g.attributes.skinIndex.needsUpdate = g.attributes.skinWeight.needsUpdate = true;
+  }
+  if (shape) sub2Phong();
+}
+function sub2Phong() {
+  const src = SUB.geo, P = src.attributes.position.array, N = src.attributes.normal.array, d = SUB2.geo.attributes.position.array, nb = SUB2.nb, ea = SUB2.ea, eb = SUB2.eb;
+  const s0 = SUB.sv, n0 = SUB.nb, sv = SUB2.sv ??= new Float32Array(nb);
+  for (let v = 0; v < n0; v++) sv[v] = s0[v];
+  for (let e = 0; e < SUB.ea.length; e++) sv[n0 + e] = Math.min(s0[SUB.ea[e]], s0[SUB.eb[e]]);
+  for (let e = 0; e < ea.length; e++) {
+    const a = 3 * ea[e], b = 3 * eb[e], o = 3 * (nb + e), al = Math.min(sv[ea[e]], sv[eb[e]]);
+    d[o] = 0.5 * (P[a] + P[b]); d[o + 1] = 0.5 * (P[a + 1] + P[b + 1]); d[o + 2] = 0.5 * (P[a + 2] + P[b + 2]); if (al <= 0) continue;
+    const hx = 0.5 * (P[b] - P[a]), hy = 0.5 * (P[b + 1] - P[a + 1]), hz = 0.5 * (P[b + 2] - P[a + 2]);
+    const da = hx * N[a] + hy * N[a + 1] + hz * N[a + 2], db = -(hx * N[b] + hy * N[b + 1] + hz * N[b + 2]);
+    d[o] -= 0.5 * al * (da * N[a] + db * N[b]); d[o + 1] -= 0.5 * al * (da * N[a + 1] + db * N[b + 1]); d[o + 2] -= 0.5 * al * (da * N[a + 2] + db * N[b + 2]);
+  }
+  SUB2.geo.attributes.position.needsUpdate = true;
 }
 function subPhong() {
   const src = cache.body.geo, P = src.attributes.position.array, N = src.attributes.normal.array, d = SUB.geo.attributes.position.array, nb = SUB.nb, ea = SUB.ea, eb = SUB.eb;
@@ -5359,7 +5482,7 @@ function pick(ev) {
 let down = null;
 stage.addEventListener('pointerdown', ev => {
   if (ev.target !== canvas || ev.button !== 0) return;
-  if (drawStart(ev)) { ev.stopPropagation(); return; }
+  if (tatStart(ev) || drawStart(ev)) { ev.stopPropagation(); return; }
   down = {x: ev.clientX, y: ev.clientY};
   if (world) {
     const hit = pick(ev);
@@ -5376,6 +5499,7 @@ stage.addEventListener('pointerdown', ev => {
   }
 }, {capture: true});
 canvas.addEventListener('pointermove', ev => {
+  if (TAT.drag) { tatMove(ev); return; }
   if (draw.stroke) { drawMove(ev); return; }
   if (!drag) return;
   const r = canvas.getBoundingClientRect();
@@ -5385,6 +5509,7 @@ canvas.addEventListener('pointermove', ev => {
   if (p) { p.y = Math.max(p.y, 0.02); drag.j.position.set(p.x, p.y, p.z); }
 });
 canvas.addEventListener('pointerup', ev => {
+  if (TAT.drag) { TAT.drag = false; controls.enabled = true; down = null; tatSave(); return; }
   if (draw.stroke) { drawEnd(); down = null; return; }
   const wasDrag = !!drag;
   endDrag();
@@ -5544,6 +5669,119 @@ function clearPaint(which) {
 const PKEY = 'female-body-creator-paint-v1';
 let paintT = 0;
 const DRAWCOL = ['#e0457b', '#b3122e', '#1d1d22', '#f1eee8', '#1f4fd1', '#0f7a6a', '#e8b32a', '#7a4ad8', '#5a3a28'];
+
+// ---------------- image tattoos ----------------
+// Up to four pictures (PNG with a transparent background works best) laid on her skin: place one by clicking or
+// dragging on her, then size, turn, fade and wrap it. Ink blends it into the skin like a real tattoo (white turns
+// clear); Normal lays the picture over the skin as it is. Saved in this browser.
+const TAT = {list: [], sel: -1, place: false, drag: false};
+const TATKEY = 'bc_tattoos';
+function tatAxes(t) {
+  const n = new THREE.Vector3(...t.n).normalize(), up = Math.abs(n.y) > 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+  const v = up.sub(n.clone().multiplyScalar(up.dot(n))).normalize().applyAxisAngle(n, -t.rot * Math.PI / 180), u = v.clone().cross(n);
+  if (t.flip) u.negate();
+  return {n, u, v};
+}
+function tatSync() {
+  const L = TAT.list.filter(t => t.p && t.tex); U.uTatN.value = L.length;
+  L.forEach((t, i) => {
+    const {n, u, v} = tatAxes(t), w = t.size, h = t.size * t.asp;
+    U.uTC.value[i].set(t.p[0], t.p[1], t.p[2], w); U.uTU.value[i].set(u.x, u.y, u.z, h);
+    U.uTV.value[i].set(v.x, v.y, v.z, t.wrap > 0.02 ? 1 / (t.wrap * 28) : 0); U.uTN.value[i].set(n.x, n.y, n.z, t.op + (t.ink ? 2 : 0));
+    U['uT' + i].value = t.tex;
+  });
+}
+// how round the body is where it lands: the way through to the far side of the same arm, leg or waist
+function tatWrapAt(p, n) {
+  const ps = bodyMesh.geometry.attributes.position.array, ns = bodyMesh.geometry.attributes.normal.array;
+  let best = 1;
+  for (let i = 0; i < ps.length; i += 3) {
+    const dx = ps[i] - p[0], dy = ps[i + 1] - p[1], dz = ps[i + 2] - p[2], al = -(dx * n[0] + dy * n[1] + dz * n[2]);
+    if (al < 0.015 || al > best) continue;
+    if (ns[i] * n[0] + ns[i + 1] * n[1] + ns[i + 2] * n[2] > -0.3) continue;
+    const px = dx + al * n[0], py = dy + al * n[1], pz = dz + al * n[2];
+    if (px * px + py * py + pz * pz < 0.012 * 0.012) best = al;
+  }
+  const R = Math.min(0.25, Math.max(0.035, best / 2));
+  return +(1 / (28 * R)).toFixed(2);
+}
+function tatHitAt(ev) { const hit = drawHit(ev); return hit && !hit.cloth ? hit : null; }
+function tatPut(hit) {
+  const t = TAT.list[TAT.sel]; if (!t) return;
+  t.p = hit.p; t.n = hit.n; if (t.autoWrap) t.wrap = tatWrapAt(hit.p, hit.n);
+  tatSync(); tatPanel();
+}
+function tatStart(ev) {
+  if (!TAT.place || world || ev.button !== 0) return false;
+  const hit = tatHitAt(ev); if (!hit) return false;
+  TAT.drag = true; controls.enabled = false; canvas.setPointerCapture(ev.pointerId); tatPut(hit); return true;
+}
+function tatMove(ev) { const hit = tatHitAt(ev); if (hit) tatPut(hit); }
+function tatTexture(url) {
+  return new Promise(res => { const im = new Image(); im.onload = () => {
+    const tex = new THREE.Texture(im); Object.assign(tex, {colorSpace: THREE.SRGBColorSpace, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, flipY: true});
+    tex.needsUpdate = true; res({tex, asp: im.height / im.width}); }; im.onerror = () => res(null); im.src = url; });
+}
+// the picture is shrunk to 1024 pixels at most (768 if the browser runs out of room to save it)
+function tatShrink(file, max) {
+  return new Promise(res => { const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => {
+    const k = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+    cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); res(cv.toDataURL('image/png')); }; im.onerror = () => res(null); im.src = r.result; }; r.readAsDataURL(file); });
+}
+async function tatAdd(file) {
+  if (TAT.list.length >= 4) { showHint('Four images at most: remove one first.', 2500); return; }
+  const url = await tatShrink(file, 1024); if (!url) { showHint('That file could not be read as an image.', 2500); return; }
+  const tt = await tatTexture(url); if (!tt) return;
+  TAT.list.push({url, tex: tt.tex, asp: tt.asp, p: null, n: null, size: 0.12, rot: 0, op: 0.9, wrap: 0.3, autoWrap: true, ink: true, flip: false});
+  TAT.sel = TAT.list.length - 1; TAT.place = true; if (draw.on) { draw.on = false; buildDrawSync?.(); }
+  showHint('Click or drag on her to place the image.', 3000); tatPanel(); tatSave();
+}
+function tatSave() {
+  const out = TAT.list.map(({url, p, n, size, rot, op, wrap, autoWrap, ink, flip}) => ({url, p, n, size, rot, op, wrap, autoWrap, ink, flip}));
+  try { localStorage.setItem(TATKEY, JSON.stringify(out)); } catch { showHint('Not enough room in this browser to save the images: they stay until you reload.', 3500); }
+}
+async function tatLoad() {
+  let L; try { L = JSON.parse(localStorage.getItem(TATKEY) || '[]'); } catch { L = []; }
+  for (const t of L.slice(0, 4)) { const tt = await tatTexture(t.url); if (tt) TAT.list.push({...t, tex: tt.tex, asp: tt.asp}); }
+  TAT.sel = TAT.list.length ? 0 : -1; tatSync(); tatPanel();
+}
+function tatPanel() {
+  const box = $('tatbox'); if (!box) return;
+  const cm = v => Math.round(v * 100) + ' cm', pc = v => Math.round(v * 100) + '%', dg = v => Math.round(v) + '°', t = TAT.list[TAT.sel];
+  const on = (k, v) => `class="chip${v ? ' on' : ''}" aria-pressed="${!!v}" data-tat="${k}"`;
+  box.innerHTML = `<div class="chips" role="group" aria-label="Images">${TAT.list.map((x, i) => `<button class="chip${i === TAT.sel ? ' on' : ''}" data-tsel="${i}" aria-pressed="${i === TAT.sel}"><img src="${x.url}" alt="" style="height:18px;width:18px;object-fit:contain;vertical-align:middle"> ${i + 1}</button>`).join('')}` +
+    `<label class="chip" style="cursor:pointer">+ Add image<input type="file" id="tatfile" accept="image/png,image/webp,image/jpeg,image/gif" hidden></label></div>` +
+    (t ? `<div class="chips"><button ${on('place', TAT.place)}>${TAT.place ? 'Placing: click on her' : 'Place on body'}</button><button ${on('ink', t.ink)}>${t.ink ? 'Ink' : 'Normal'}</button><button ${on('flip', t.flip)}>Flip</button><button ${on('auto', t.autoWrap)}>Auto wrap</button><button class="chip" data-tat="del">Remove</button></div>` +
+      (t.p ? '' : '<p class="note">Not on her yet: click or drag on her body to place it.</p>') +
+      slider('tat-size', 'Size', 0.02, 0.6, 0.005, t.size, cm, 0.12) + slider('tat-rot', 'Rotate', -180, 180, 1, t.rot, dg, 0) +
+      slider('tat-op', 'Opacity', 0.05, 1, 0.01, t.op, pc, 0.9) + slider('tat-wrap', 'Wrap round the body', 0, 1, 0.01, t.wrap, pc, 0.3) : '<p class="note">No images yet.</p>');
+}
+function tatUI() {
+  const sec = document.createElement('div');
+  sec.innerHTML = '<h2>Image tattoos</h2><p class="note">Add a picture (a PNG with a transparent background works best), then click or drag on her to place it. It stays on her skin in every pose, wraps round her arms, legs and waist, and goes under clothes. Up to four.</p><div id="tatbox"></div>';
+  $('tab-draw').appendChild(sec);
+  const box = $('tatbox');
+  box.addEventListener('change', e => { if (e.target.id === 'tatfile' && e.target.files[0]) { tatAdd(e.target.files[0]); e.target.value = ''; } });
+  box.addEventListener('click', e => {
+    const s = e.target.closest('[data-tsel]'); if (s) { TAT.sel = +s.dataset.tsel; tatPanel(); return; }
+    const b = e.target.closest('[data-tat]'); if (!b) return; const t = TAT.list[TAT.sel]; if (!t) return;
+    const k = b.dataset.tat;
+    if (k === 'place') { TAT.place = !TAT.place; if (TAT.place && draw.on) { draw.on = false; buildDrawSync?.(); } showHint(TAT.place ? 'Click or drag on her to place the image.' : '', TAT.place ? 2500 : 0); }
+    if (k === 'ink') t.ink = !t.ink;
+    if (k === 'flip') t.flip = !t.flip;
+    if (k === 'auto') { t.autoWrap = !t.autoWrap; if (t.autoWrap && t.p) t.wrap = tatWrapAt(t.p, t.n); }
+    if (k === 'del') { t.tex?.dispose(); TAT.list.splice(TAT.sel, 1); TAT.sel = Math.min(TAT.sel, TAT.list.length - 1); if (!TAT.list.length) TAT.place = false; }
+    tatSync(); tatPanel(); tatSave();
+  });
+  box.addEventListener('input', e => {
+    const t = TAT.list[TAT.sel]; if (!t) return;
+    const m = {'tat-size': ['size', v => Math.round(v * 100) + ' cm'], 'tat-rot': ['rot', v => Math.round(v) + '°'], 'tat-op': ['op', v => Math.round(v * 100) + '%'], 'tat-wrap': ['wrap', v => Math.round(v * 100) + '%']}[e.target.id];
+    if (!m) return; t[m[0]] = +e.target.value; if (m[0] === 'wrap') { t.autoWrap = false; const a = box.querySelector('[data-tat="auto"]'); if (a) { a.classList.remove('on'); a.setAttribute('aria-pressed', false); } }
+    $(e.target.id + '-o').textContent = m[1](t[m[0]]); tatSync(); clearTimeout(TAT.st); TAT.st = setTimeout(tatSave, 600);
+  });
+  tatLoad();
+}
+let buildDrawSync = null;
 function buildDrawTab() {
   const mm = v => Math.round(v * 2000) + ' mm', pc = v => Math.round(v * 100) + '%';
   $('tab-draw').innerHTML = '<p class="note">Turn drawing on, then drag on her skin or clothes to paint. Drag on empty space to turn the camera as usual. Paint on the skin stays on her body; paint on swinging fabric stays on that garment.</p>' +
@@ -5557,7 +5795,7 @@ function buildDrawTab() {
     document.querySelectorAll('[data-dc]').forEach(b => b.classList.toggle('on', b.dataset.dc === draw.col));
   };
   $('tab-draw').addEventListener('click', e => {
-    if (e.target.id === 'd-on') { draw.on = !draw.on; if (draw.on && world) exitPhysics(); showHint(draw.on ? 'Drag on her to paint.' : '', draw.on ? 2000 : 0); }
+    if (e.target.id === 'd-on') { draw.on = !draw.on; if (draw.on && TAT.place) { TAT.place = false; tatPanel(); } if (draw.on && world) exitPhysics(); showHint(draw.on ? 'Drag on her to paint.' : '', draw.on ? 2000 : 0); }
     const t = e.target.closest('[data-dtool]'); if (t) draw.erase = t.dataset.dtool === 'erase';
     const c = e.target.closest('[data-dc]'); if (c) { draw.col = c.dataset.dc; $('d-col').value = draw.col; draw.erase = false; }
     if (e.target.id === 'd-undo') undoStroke();
@@ -5566,6 +5804,7 @@ function buildDrawTab() {
     sync();
   });
   $('d-col').addEventListener('input', e => { draw.col = e.target.value; draw.erase = false; sync(); });
+  buildDrawSync = sync;
   for (const [id, k, f] of [['d-size', 'size', mm], ['d-op', 'op', pc], ['d-hard', 'hard', pc]]) $(id).addEventListener('input', e => { draw[k] = +e.target.value; $(id + '-o').textContent = f(draw[k]); });
   sync();
 }
@@ -6401,13 +6640,23 @@ $('recentre').addEventListener('click', recentre);
 function setPerf(on) {
   PERF.on = on; localStorage.setItem('bc_perf', on ? '1' : '0'); $('perftog').checked = on;
   PR_MAX = prCap(); perf.pr = PR_MAX; renderer.setPixelRatio(PR_MAX); renderer.setSize(stage.clientWidth, stage.clientHeight, false);
-  const m = on ? 1024 : 2048; key.shadow.mapSize.set(m, m); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; }
+  if (on) QUAL.ultra = false; U.uDet.value = on ? 0 : QUAL.ultra ? 1.5 : 1;
+  { const q = $('qualsel'); if (q) q.value = on ? 'low' : QUAL.ultra ? 'ultra' : 'high'; }
+  const m = on ? 1024 : QUAL.ultra ? 4096 : 2048; key.shadow.mapSize.set(m, m); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; }
   renderer.shadowMap.type = on ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   // live mirrors draw the whole scene a second time: off in Performance mode (scenes built later leave them out)
   scene.traverse(o => { if (o.isReflector) o.visible = !on; });
   buildStrands();
 }
 $('perftog').checked = PERF.on;
+function setQuality(q) {
+  localStorage.setItem('bc_quality', q === 'low' ? 'high' : q);
+  if (q === 'low') localStorage.setItem('bc_perf_manual', '1'); else localStorage.removeItem('bc_perf_manual');
+  QUAL.ultra = q === 'ultra'; QUAL.slow = 0;
+  setPerf(q === 'low');
+}
+{ const q = $('qualsel'); if (q) { q.value = PERF.on ? 'low' : QUAL.ultra ? 'ultra' : 'high';
+  q.addEventListener('change', () => { setQuality(q.value); showHint({low: 'Quality Low: lighter hair, shadows and resolution', high: 'Quality High', ultra: 'Quality Ultra: smoothest body, sharpest shadows and finest skin. Needs a strong computer.'}[q.value], 2600); }); } }
 $('snaketog')?.addEventListener('change', e => setSnake(e.target.checked));
 $('perftog').addEventListener('change', e => { localStorage.setItem('bc_perf_manual', e.target.checked ? '1' : '0'); setPerf(e.target.checked); showHint(e.target.checked ? 'Performance mode on: lighter hair, shadows and resolution' : 'Performance mode off: full quality', 2200); });
 $('wind').addEventListener('input', e => { G.wind = +e.target.value; $('wind-o').textContent = pct(G.wind); });
@@ -9265,7 +9514,7 @@ const nFrames = n => new Promise(r => { const f = () => (--n <= 0 ? r() : reques
 function cloneU() {
   const o = {};
   for (const k in U) { const v = U[k].value; o[k] = {value: v && typeof v.clone === 'function' && !v.isTexture ? v.clone() : v}; }
-  if (o.uSel) o.uSel.value = -1; if (o.uHitK) o.uHitK.value = 0; o.uJigL?.value.set(0, 0, 0); o.uJigR?.value.set(0, 0, 0); if (o.uPaint) o.uPaint.value = null;
+  if (o.uSel) o.uSel.value = -1; if (o.uHitK) o.uHitK.value = 0; o.uJigL?.value.set(0, 0, 0); o.uJigR?.value.set(0, 0, 0); if (o.uPaint) o.uPaint.value = null; for (const k of ['uT0', 'uT1', 'uT2', 'uT3', 'uTC', 'uTU', 'uTV', 'uTN']) o[k] = U[k]; o.uTatN = {value: 0};
   o.uTime = U.uTime; if (U.uWet) o.uWet = {value: 0}; if (o.uLaugh) o.uLaugh.value = 0; if (o.uPout) o.uPout.value = 0; if (o.uYawn) o.uYawn.value = 0;
   return o;
 }
@@ -9342,7 +9591,7 @@ async function crewLooks(n, bodies, dress, msg, look) {
       G.motion = 'still'; paint(); requestLive(); requestBuild();
       // let her hair fall and settle for a moment, however fast or slow the device draws
       { const t0 = time; let k = 0; while ((time - t0 < 0.9 || k < 14) && k < 90) { await nFrames(1); k++; } }
-      const C = crewSnapshot(); if (look && C.U.uPaint) C.U.uPaint.value = U.uPaint.value; C.body = look ? 'copy' : bodies[i % bodies.length]; C.s = look ? 1 : 0.97 + Math.random() * 0.06; C.g.scale.setScalar(C.s); C.ht = performance.now(); out.push(C);
+      const C = crewSnapshot(); if (look && C.U.uPaint) { C.U.uPaint.value = U.uPaint.value; C.U.uTatN = U.uTatN; } C.body = look ? 'copy' : bodies[i % bodies.length]; C.s = look ? 1 : 0.97 + Math.random() * 0.06; C.g.scale.setScalar(C.s); C.ht = performance.now(); out.push(C);
     }
   } catch (e) { console.error(e); showHint?.('Could not bring them in.', 2500); for (const C of out) { for (const m of C.mats) m.dispose(); for (const g of C.geos) g.dispose(); } out.length = 0; }
   S = JSON.parse(keep); eyeMat.map.dispose(); eyeMat.map = eyeTexture(S.p.eyes); eyeMat.needsUpdate = true;
@@ -10704,7 +10953,8 @@ function stepStudio(dt) {
   if (!WASH.on && (ACT.cur || ACT.q.length)) stepAct(dt);
   stepFog(dt); stepLipstick(); stepCamHug(dt); stepTilt(dt);
   stepProps(); stepUFx(dt); stepTalk(); stepMood();
-  if (SUB.mesh) { subSync(); SUB.mesh.visible = true; bodyMesh.visible = false; }
+  if (SUB.mesh) { subSync(); SUB.mesh.visible = true; bodyMesh.visible = false;
+    if (QUAL.ultra && SUB.sv) { if (!SUB2.mesh) sub2Make(); sub2Sync(); SUB2.mesh.visible = true; SUB.mesh.visible = false; } else if (SUB2.mesh) SUB2.mesh.visible = false; }
   stepToys(dt);
   stepWash(dt);
   stepPool(dt);
@@ -10724,7 +10974,7 @@ function start(data) {
   if (saved) S = saved;
   eyeMat.map.dispose(); eyeMat.map = eyeTexture(S.p.eyes);
   window.claude?.hot?.snapshot?.(() => ({S}));
-  buildBodyTab(); buildDrawTab(); loadPaint(); buildLightUI(); initStudio(); applyLight(false);
+  buildBodyTab(); buildDrawTab(); tatUI(); loadPaint(); buildLightUI(); initStudio(); applyLight(false);
   renderAdd();
   setMode('sculpt');
   hist = [JSON.stringify(S)]; hi = 0; updateUndo();
