@@ -437,6 +437,7 @@ void makeup(inout vec3 col) {
     vec3 lc = uMkP * (0.88 + 0.12 * ln + 0.05 * ln2) * clamp(mkLum(col) / 0.42, 0.85, 1.1);
     col = mix(col, lc, 0.93 * k); gMkLip = k;
   }
+  col *= 1.0 - 0.6 * smoothstep(1.0, 1.45, vLip); // in the shade where the lips meet
   float er = uEye.w; if (er <= 0.0 || vOP.z < uEye.z - 3.5 * er) return;
   float ax = (abs(vOP.x) - uEye.x) / er, ay = (vOP.y - uEye.y) / er, az = (vOP.z - uEye.z) / er;
   float L = clamp(mkLum(col) / 0.5, 0.35, 1.3), px = max(length(fwidth(vec2(ax, ay))), 0.01);
@@ -651,6 +652,16 @@ function dqs(vs) {
   transformed = (bindMatrixInverse * vec4(dqPoint((bindMatrix * vec4(transformed, 1.0)).xyz), 1.0)).xyz;
 #endif`);
 }
+// where the lips meet, no lamp reaches: taken off after every light is summed
+const LIPSHADE = `{ float sh = 1.0 - smoothstep(0.98, 1.3, vLip); reflectedLight.directSpecular *= sh; reflectedLight.indirectSpecular *= sh; reflectedLight.directDiffuse *= 0.45 + 0.55 * sh;
+#ifdef USE_CLEARCOAT
+  clearcoatSpecularDirect *= sh; clearcoatSpecularIndirect *= sh;
+#endif
+#ifdef USE_SHEEN
+  sheenSpecularDirect *= sh; sheenSpecularIndirect *= sh;
+#endif
+}
+`;
 function skinMat(clothOn, Uo = U) {
   const m = new THREE.MeshPhysicalMaterial({vertexColors: true, roughness: 0.52, sheen: 0.18, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.7, 0.36, 0.28),
     clearcoat: 0.06, clearcoatRoughness: 0.45, envMapIntensity: 0.6, specularIntensity: 0.5});
@@ -673,7 +684,7 @@ function skinMat(clothOn, Uo = U) {
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 1.0, vHw); material.clearcoat *= 1.0 - vHw; material.specularColor *= 1.0 - 0.85 * vHw; material.specularF90 *= 1.0 - 0.85 * vHw; material.sheenColor *= (1.0 - vHw);\n' +
           'material.roughness = mix(material.roughness, gRough, gCw); material.roughness = clamp(material.roughness + (skinH(vOP) - 0.5) * 0.14 * (1.0 - gCw), 0.05, 1.0); material.roughness = mix(material.roughness, 0.06, gDrop * (1.0 - gCw)); material.clearcoat = mix(material.clearcoat, 1.0, gDrop * (1.0 - gCw)); material.clearcoat *= 1.0 - gCw; material.specularColor *= 1.0 - 0.45 * gCw; material.sheenColor = mix(material.sheenColor, vec3(0.25), gCw);');
     sh.vertexShader = dqs('varying float vLip;\n\n' + sh.vertexShader.replace('vOP = position;', 'vOP = position; vLip = max(-zone, 0.0); vArm = max(zone, 0.0);'));
-    sh.fragmentShader = 'varying float vLip;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 0.34, 0.75 * gMkLip); material.clearcoat = max(material.clearcoat, 0.18 * gMkLip); material.roughness = clamp(material.roughness + uSkR * (1.0 - gCw) * (1.0 - gMkLip), 0.06, 1.0); material.clearcoat = clamp(material.clearcoat + uSkCC * (1.0 - gCw), 0.0, 1.0);\n#ifdef USE_SHEEN\nmaterial.sheenColor *= 1.0 + uVel * 2.5 * (1.0 - gCw);\n#endif\n material.roughness = mix(material.roughness, 0.3, 0.5 * gMkHi);');
+    sh.fragmentShader = 'varying float vLip;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', LIPSHADE + '#include <aomap_fragment>').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 0.34, 0.75 * gMkLip); material.clearcoat = max(material.clearcoat, 0.18 * gMkLip); material.roughness = clamp(material.roughness + uSkR * (1.0 - gCw) * (1.0 - gMkLip), 0.06, 1.0); material.clearcoat = clamp(material.clearcoat + uSkCC * (1.0 - gCw), 0.0, 1.0);\n#ifdef USE_SHEEN\nmaterial.sheenColor *= 1.0 + uVel * 2.5 * (1.0 - gCw);\n#endif\n material.roughness = mix(material.roughness, 0.3, 0.5 * gMkHi);');
   };
   return m;
 }
@@ -865,10 +876,44 @@ function headFrame(r) {
   HCOLL = dom ? [{c: [0, e0[1] + top - ry, e0[2] + (lo[2] + hi3[2]) / 2], r: [Math.max(hi3[0], -lo[0]) * 0.97, ry, (hi3[2] - lo[2]) / 2]},
     {c: mul([0, 0.072, 0.034], u), r: mul([0.063, 0.072, 0.066], u)}] : null;
 }
+// The lips, as a smooth field: 0 on the face, 1 on the lips, and above 1 inside the mouth, so colour always runs right
+// over the inner edge and into the corners (the raw lip map fades out there, which left them bare).
+function lipField() {
+  if (MH.lipF) return MH.lipF;
+  const n = MH.nBody, I = MH.idx, nb = Array.from({length: n}, () => new Set()), F = Float32Array.from(MH.lip.subarray(0, n));
+  for (let t = 0; t < I.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { nb[I[t + a]].add(I[t + b]); nb[I[t + b]].add(I[t + a]); }
+  // what the lips cut off from the rest of her is the inside of the mouth
+  const seen = new Uint8Array(n), parts = [], near = [];
+  for (let s = 0; s < n; s++) { if (seen[s] || F[s] >= 0.5) continue; const q = [s]; seen[s] = 1; for (let i = 0; i < q.length; i++) for (const w of nb[q[i]]) if (!seen[w] && F[w] < 0.5) { seen[w] = 1; q.push(w); } parts.push(q); }
+  parts.sort((a, b) => b.length - a.length);
+  for (const q of parts.slice(1)) if (q.some(v => [...nb[v]].some(w => F[w] >= 0.5))) for (const v of q) { F[v] = 1.7; near.push(v); }
+  // the two corners, where upper and lower lip meet, are closed with a small round patch
+  let half = 0; for (const sg of [1, -1]) {
+    let c = -1; for (const v of near) for (const w of nb[v]) if (F[w] < 1.5 && (c < 0 || sg * MH.base[3 * w] > sg * MH.base[3 * c])) c = w;
+    if (c < 0) continue; const w0 = Math.abs(MH.base[3 * c]), x = MH.base[3 * c] - sg * 0.1 * w0, y = MH.base[3 * c + 1], z = MH.base[3 * c + 2], R = 0.3 * w0; half = w0;
+    for (let v = 0; v < n; v++) { const d = Math.hypot(MH.base[3 * v] - x, MH.base[3 * v + 1] - y, MH.base[3 * v + 2] - z); if (d < R) F[v] = Math.max(F[v], Math.min(1.2, 1.7 * (1 - d / R))); }
+  }
+  const on = []; for (let v = 0; v < n; v++) if (F[v] > 0.02 || [...nb[v]].some(w => F[w] > 0.02)) on.push(v);
+  for (let it = 0; it < 2; it++) { const G = F.slice(); for (const v of on) { let s = 0; for (const w of nb[v]) s += G[w]; F[v] = G[v] + 0.4 * (s / nb[v].size - G[v]); } }
+  // where one lip faces the other closely it lies in its shade: above 1 there too, so that edge never glares
+  if (half) {
+    const P = MH.base, N = new Float32Array(P.length), lips = on.filter(v => F[v] > 0.5), S = new Float32Array(n), D = 0.26 * half; MHB.normals(MH, P, N);
+    for (const v of lips) { let best = D;
+      for (const w of lips) {
+        const x = P[3 * w] - P[3 * v], y = P[3 * w + 1] - P[3 * v + 1], z = P[3 * w + 2] - P[3 * v + 2], d = Math.hypot(x, y, z);
+        if (d < best && N[3 * v] * N[3 * w] + N[3 * v + 1] * N[3 * w + 1] + N[3 * v + 2] * N[3 * w + 2] < 0.1 && x * N[3 * v] + y * N[3 * v + 1] + z * N[3 * v + 2] > 0.35 * d) best = d;
+      }
+      S[v] = 1 - best / D; }
+    for (let it = 0; it < 1; it++) { const G = S.slice(); for (const v of lips) { let s = 0; for (const w of nb[v]) s += G[w]; S[v] = Math.max(G[v] * 0.7, 0.5 * G[v] + 0.5 * s / nb[v].size); } }
+    for (const v of lips) F[v] = Math.max(F[v], Math.min(1, F[v]) + 0.8 * S[v]);
+  }
+  return MH.lipF = F;
+}
 function createBody(r) {
   const nb = MH.nBody, W = MHB.skinWeights(MH, r), si = W.si, sw = W.sw;
   const dom = new Uint8Array(nb), bid = new Float32Array(nb), zone = new Float32Array(nb), tint = new Float32Array(nb * 3), brW = new Float32Array(nb);
   const armT = new Set(['upperArm', 'forearm', 'hand']), LIP = [0.84, 0.56, 0.55];
+  const lipF = lipField();
   for (let v = 0; v < nb; v++) {
     let best = -1, bw = 0, arm = 0;
     for (let k = 0; k < 4; k++) {
@@ -877,8 +922,8 @@ function createBody(r) {
       if (armT.has(A.typeOf(main))) arm += w;
       if (A.typeOf(n) === 'breast') brW[v] += w;
     }
-    dom[v] = best; bid[v] = best; zone[v] = Math.min(1, Math.max(0, (arm - 0.15) / 0.7)) || -MH.lip[v]; // arms positive, the lip map negative (they never meet)
-    const l = Math.min(1, Math.max(0, (MH.lip[v] - 0.45) / 0.4)), lt = l * l * (3 - 2 * l);
+    dom[v] = best; bid[v] = best; zone[v] = Math.min(1, Math.max(0, (arm - 0.15) / 0.7)) || -lipF[v]; // arms positive, the lip map negative (they never meet)
+    const l = Math.min(1, Math.max(0, (lipF[v] - 0.45) / 0.4)), lt = l * l * (3 - 2 * l);
     for (let k = 0; k < 3; k++) tint[3 * v + k] = 1 + (LIP[k] - 1) * lt;
   }
   const pos = new Float32Array(r.pos), nor = MHB.normals(MH, pos);
@@ -942,6 +987,10 @@ function subSync() {
     if (k === 'bid') for (let e = 0; e < ne; e++) d[nb + e] = s0[ea[e]];
     else for (let e = 0; e < ne; e++) { const o = (nb + e) * n, a = ea[e] * n, b = eb[e] * n; for (let j = 0; j < n; j++) d[o + j] = 0.5 * (s0[a + j] + s0[b + j]); }
     if (k === 'normal') { for (let e = 0; e < ne; e++) { const o = (nb + e) * 3, l = Math.hypot(d[o], d[o + 1], d[o + 2]) || 1; d[o] /= l; d[o + 1] /= l; d[o + 2] /= l; } if (SUB.sv) subRelax(d, [0.5, 0.5], true); }
+    if (k === 'zone' && g === SUB.geo) { // the lip edge, rounded off between the mesh's points
+      const {off, nb: near} = subAdj(), on = []; for (let v = 0; v < SUB.n; v++) if (d[v] < -0.01) on.push(v);
+      for (let it = 0; it < 4; it++) { const c = d.slice(); for (const v of on) { let s = 0; for (let j = off[v]; j < off[v + 1]; j++) s += Math.min(0, c[near[j]]); d[v] = c[v] + 0.5 * (s / (off[v + 1] - off[v]) - c[v]); } }
+    }
     if (k === 'position' || k === 'normal') shape = true;
     g.attributes[k].needsUpdate = true;
   }
