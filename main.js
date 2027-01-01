@@ -168,7 +168,7 @@ const U = {uSel: {value: -1}, uBump: {value: 0.00007}, uSss: {value: 1}, uChT: {
   uBr: {value: new THREE.Vector3(0.056, 0.128, 0.074)}, uBs: {value: 1}, uCloth: {value: new THREE.Color('#1d1d22')},
   // the two garments: her pelvis and size, the neckline, hem/sleeve/waist/cuff, arm and leg lines; uHide: what each one covers
   uTh: {value: new THREE.Vector4(0, 0, 0, 0)}, uGp: {value: new THREE.Vector4(0, 1, 0, 1)}, uGn: {value: new THREE.Vector4()}, uGe: {value: new THREE.Vector4()}, uGs: {value: new THREE.Vector3()}, uGd: {value: new THREE.Vector3()}, uGh: {value: new THREE.Vector3()}, uGk: {value: new THREE.Vector3()}, uGa: {value: new THREE.Vector3()}, uGc: {value: 0.15}, uGv: {value: 0}, uShF: {value: new THREE.Vector4(0, 1, 0, 0)}, uShP: {value: new THREE.Vector4(0, 0, 0, 1)}, uShQ: {value: new THREE.Vector2()}, uGo: {value: 0}, uHide: {value: new THREE.Vector3()},
-  uWear: {value: new THREE.Vector3()}, uStrap: {value: new THREE.Vector3(0.08, 0.25, 0.0)}, uKeep: {value: 0},
+  uWear: {value: new THREE.Vector3()}, uStrap: {value: new THREE.Vector3(0.08, 0.25, 0.0)}, uKeep: {value: 0}, uRide: {value: 0},
   uSh: {value: new THREE.Vector4(0.15, 1.3, 0, 0.5)}, uAd: {value: new THREE.Vector3(0.27, -0.96, 0)}, uLegY: {value: new THREE.Vector2(-0.42, -0.82)},
   uJigL: {value: new THREE.Vector3()}, uJigR: {value: new THREE.Vector3()}, uLaugh: {value: 0}, uPout: {value: 0}, uYawn: {value: 0}, uPT: {value: new THREE.Vector2()},
   uWrap: {value: new THREE.Vector4()}, uCos: {value: 0}, uCosK: {value: 0}, uCosA: {value: new THREE.Color()}, uCosB: {value: new THREE.Color()}, uCosC: {value: new THREE.Color()},
@@ -267,7 +267,7 @@ void pamper(inout vec3 col){
 const CLOTH = `
 uniform vec4 uChT; uniform vec4 uPvT; uniform vec3 uBr; uniform float uBs; uniform vec3 uCloth;
 uniform vec4 uTh; uniform vec4 uGp; uniform vec4 uGn; uniform vec4 uGe; uniform vec3 uGs; uniform vec3 uGd; uniform vec3 uHide; uniform float uGv;
-uniform vec3 uStrap; uniform vec3 uWear; uniform float uKeep; uniform vec4 uSh; uniform vec3 uAd; uniform vec2 uLegY; uniform float uClothOn;
+uniform vec3 uStrap; uniform vec3 uWear; uniform float uKeep; uniform float uRide; uniform vec4 uSh; uniform vec3 uAd; uniform vec2 uLegY; uniform float uClothOn;
 varying float vArm;
 float gCw = 0.0, gRough = 0.5;
 float bnd(float v, float lo, float hi, float e){ return smoothstep(lo-e, lo+e, v) * (1.0 - smoothstep(hi-e, hi+e, v)); }
@@ -345,13 +345,13 @@ bool covered(){
 void wearClothes(inout vec3 col){
   if (uClothOn < 0.5) return;
   vec3 q = (vOP - uChT.xyz) / uChT.w, r = (vOP - uPvT.xyz) / uPvT.w;
-  float e = 0.0006 + fwidth(q.y) * 0.8, bodyW = 1.0 - smoothstep(0.55, 0.62, vArm), yb = uBr.y - 0.036*uBs;
+  float e = 0.0006 + 0.8 * max(fwidth(q.y), min(0.003, max(fwidth(q.x), fwidth(q.z)))), bodyW = 1.0 - smoothstep(0.55, 0.62, vArm), yb = uBr.y - 0.036*uBs;
   float c0t, c0b;
   if (uWear.x > 4.5) { c0t = 0.0; c0b = 0.0; }
   else if (uWear.x > 3.5) { c0t = triTop(q, e, 0.66, 0.003); c0b = nanoBottom(r, e); }
   else if (uWear.x < 0.5) { c0t = triTop(q, e, 1.0, 0.0042); c0b = microBottom(r, e); }
   else if (uWear.x < 1.5) { c0t = triTop(q, e, 1.32, 0.006); c0b = briefs(r, e, 0.03, 0.07); }
-  else if (uWear.x < 2.5) { c0t = upper(q, e, 0.172, 0.19, 0.036, 0.088, 0.135) * above(q.y, yb - 0.018, e); c0b = briefs(r, e, 0.065, 0.045); }
+  else if (uWear.x < 2.5) { c0t = upper(q, e, 0.172, 0.19, 0.036, 0.088, 0.135) * above(q.y, yb - 0.018, e); c0b = uRide > 0.5 ? pants(r, e, 0.085, -0.17) : briefs(r, e, 0.065, 0.045); }
   else { c0t = upper(q, e, 0.15, 0.11, 0.03, 0.075, 0.13) * above(r.y, 0.02, e); c0b = briefs(r, e, 0.06, 0.085); }
   // a top or bottom worn over the base layer replaces that half of it unless the base layer is kept on under clothes
   if (uWear.y > 0.5 && uKeep < 0.5) c0t = 0.0;
@@ -360,7 +360,15 @@ void wearClothes(inout vec3 col){
   float c0 = max(c0t, c0b) * bodyW;
   if (uTh.w > 0.0 && vOP.z < uTh.z + 0.07) { float td = length((vOP - uTh.xyz) * vec3(1.0, 0.92, 0.35)) - uTh.w; c0 *= smoothstep(-0.0008, 0.0008, td); col *= 1.0 - 0.25 * c0 * (1.0 - smoothstep(0.0, 0.006, td)); }
   col = mix(col, uCloth, c0) * (1.0 - 0.4 * c0 * (1.0 - c0));
-  gCw = c0; gRough = 0.42;
+  // seen close: a fine knit, laid along whichever way the cloth faces; the sports set has a bound edge with a row of stitches
+  if (c0 > 0.01) {
+    vec3 an = abs(cross(dFdx(vOP), dFdy(vOP))); vec2 kq = an.y > max(an.x, an.z) ? vOP.xz : an.x > an.z ? vOP.zy : vOP.xy; float kp = max(length(fwidth(vOP)), 1e-6), near = 1.0 - smoothstep(0.00012, 0.00035, kp);
+    if (near > 0.0) { vec2 kc = kq * vec2(1000.0, 800.0); float row = abs(fract(kc.x) - 0.5) * 2.0, st = abs(fract(kc.y + row * 0.5) - 0.5) * 2.0; col *= mix(1.0, 0.62 + 0.4 * (1.0 - row * row) + 0.22 * st, near * c0); }
+    if (uWear.x > 1.5 && uWear.x < 2.5) {
+      float b = 0.005, c1 = max(upper(q, e, 0.172 - b, 0.19 - b, 0.036 + b, 0.088 - b, 0.135 - b) * above(q.y, yb - 0.018 + b, e), uRide > 0.5 ? pants(r, e, 0.085 - b, -0.17 + b) : briefs(r, e, 0.065 - b, 0.045 + b)), fine = 1.0 - smoothstep(0.0003, 0.0009, kp);
+      col = mix(col, uCloth * 1.25 + 0.012, c0 * (1.0 - c1) * 0.75 * fine); col *= 1.0 - 0.5 * fine * 4.0 * c1 * (1.0 - c1) * step(0.3, fract((kq.x + kq.y) * 330.0)); }
+  }
+  gCw = c0; gRough = 0.6;
 }
 `;
 // Anatomy that shows through the skin, placed from her own joints so it follows every body shape: collarbones with
@@ -577,7 +585,7 @@ const BUMP = `
   float fade = 1.0 - smoothstep(0.6, 2.4, length(vViewPosition));
   vec2 dh = vec2(dFdx(hh), dFdy(hh)) * uBump * fade;
   dh *= 1.0 - 0.85 * gCw;
-  { float px = length(fwidth(vOP)), kf = gCw * (1.0 - smoothstep(0.0004, 0.0012, px)); float kn = abs(sin(vOP.x * 2200.0 + 0.6 * sin(vOP.y * 700.0))) * abs(sin(vOP.y * 2600.0)); dh += vec2(dFdx(kn), dFdy(kn)) * 0.00005 * kf; }
+  { float px = length(fwidth(vOP)), kf = gCw * (1.0 - smoothstep(0.0004, 0.0012, px)); float kn = abs(sin(vOP.x * 2200.0 + 0.6 * sin(vOP.y * 700.0))) * abs(sin(vOP.y * 2600.0)); dh += vec2(dFdx(kn), dFdy(kn)) * 0.00001 * kf; }
   float lh = (gLH + gDropH * (1.0 - smoothstep(0.6, 1.8, length(vViewPosition)))) * (1.0 - gCw); dh += vec2(dFdx(lh), dFdy(lh));
   vec3 R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1) * faceDirection;
   vec3 gg = sign(det) * (dh.x * R1 + dh.y * R2); normal = normalize(abs(det) * normal - gg); }
@@ -2339,6 +2347,7 @@ function paint() {
   const sk = new THREE.Color(S.p.skin), hr = new THREE.Color(S.p.hair);
   matSk.color.copy(sk); matRg.color.copy(sk); matHF.color.copy(sk); U.uCloth.value.set(S.p.cloth);
   U.uWear.value.set(A.wearId('base', S.p.base), A.wearId('top', S.p.top), A.wearId('bottom', S.p.bottom));
+  U.uRide.value = ANT.on && ANT.base ? 1 : 0; // on the ant ride her sports set has real shorts
   U.uKeep.value = S.p.baseUnder === 'show' ? 1 : 0; applySkin(); applyMakeup();
   garmentLook(); shoeLook(); hairExtras();
   U.uBrowC.value.set(S.p.hair).multiplyScalar(Math.max(0.15, 0.95 - 0.35 * (S.p.browDark - 1)));
@@ -9582,6 +9591,19 @@ function steerSkin() {
   if (key !== STEER.wear && performance.now() - (STEER.wat ?? 0) > 600) { STEER.wear = key; STEER.wat = performance.now(); s.wear([S.p.top !== 'none' && GARM.top?.mesh, S.p.bottom !== 'none' && GARM.bottom?.mesh, SHOE.L?.visible && SHOE.L, SHOE.R?.visible && SHOE.R].filter(Boolean).map(o => o.geometry)); }
   s.frame(); return s;
 }
+function arrowWay(X, c, kx, ky, dt, turned) {
+  // the way the arrow points on the screen, laid on the surface it is on. Where that surface is seen edge-on or from
+  // behind, the arrow means nothing there: it keeps going the way it was until the view has swung round to it
+  const e = camera.matrixWorld.elements, cam = new THREE.Vector3().set(e[12], e[13], e[14]).sub(c.p).normalize(), face = c.n.dot(cam), fl = c.v < 0;
+  const w = new THREE.Vector3().set(e[0], e[1], e[2]).multiplyScalar(kx).addScaledVector(new THREE.Vector3().set(e[4], e[5], e[6]), ky).addScaledVector(new THREE.Vector3().set(e[8], e[9], e[10]), fl ? -ky : -0.25 * ky); w.addScaledVector(c.n, -w.dot(c.n));
+  if (turned && !fl && face < -0.1 && kx && X.cam) { w.x -= 2 * kx * e[0]; w.y -= 2 * kx * e[1]; w.z -= 2 * kx * e[2]; w.addScaledVector(c.n, -w.dot(c.n)); } // it is on her far side: right as it will be once the view has come round
+  // the direction asked for is carried along the surface as it curves (X.w), and corrected by the screen where that is clear
+  if (!turned) X.w.applyQuaternion(_stq.setFromUnitVectors(X.wn, c.n)).addScaledVector(c.n, -X.w.dot(c.n));
+  const clear = fl ? 1 : Math.max(0, Math.min(1, (face - 0.25) / 0.35)) * Math.min(1, w.length() / 0.5);
+  if (w.lengthSq() > 1e-4) { w.normalize(); if (turned || X.w.lengthSq() < 0.01) X.w.copy(w); else if (w.dot(X.w) > -0.5 || clear > 0.9) X.w.lerp(w, clear * Math.min(1, dt * 8)); }
+  if (!fl && kx && !ky && Math.abs(c.n.y) < 0.7) X.w.y *= 1 - Math.min(1, dt * 7); // sideways stays level round her
+  X.w.addScaledVector(c.n, -X.w.dot(c.n)); if (X.w.lengthSq() < 0.01) X.w.copy(c.h); X.w.normalize(); X.wn.copy(c.n); return X.w.clone();
+}
 function steerPath(R, Ls, dt, u) {
   const s = steerSkin(), off = 0.9 * R, c = STEER.c ??= new Crawler(s), gy = groundY(), V3 = () => new THREE.Vector3(), X = STEER;
   c.water = ACT.at === 'water'; c.lim = gy > 0.05 ? [ROOT.x, ROOT.z, ACT.at === 'stage' || ACT.at === 'pole' ? 1.5 : 0.75] : null;
@@ -9597,17 +9619,7 @@ function steerPath(R, Ls, dt, u) {
   if ((kx || ky) && eyes) { // through its own eyes: left and right turn it, up goes on, down stops
     c.ride(); c.goal = null; if (kx) { c.h.applyAxisAngle(c.n, -kx * 1.9 * dt); c.hold(); } if (ky >= 0) want = c.h.clone();
   } else if (kx || ky) {
-    // the way the arrow points on the screen, laid on the surface it is on. Where that surface is seen edge-on or from
-    // behind, the arrow means nothing there: it keeps going the way it was until the view has swung round to it
-    const e = camera.matrixWorld.elements, cam = V3().set(e[12], e[13], e[14]).sub(c.p).normalize(), face = c.n.dot(cam), fl = c.v < 0, turned = key !== X.key;
-    const w = V3().set(e[0], e[1], e[2]).multiplyScalar(kx).addScaledVector(V3().set(e[4], e[5], e[6]), ky).addScaledVector(V3().set(e[8], e[9], e[10]), fl ? -ky : -0.25 * ky); w.addScaledVector(c.n, -w.dot(c.n));
-    if (turned && !fl && face < -0.1 && kx && X.cam) { w.x -= 2 * kx * e[0]; w.y -= 2 * kx * e[1]; w.z -= 2 * kx * e[2]; w.addScaledVector(c.n, -w.dot(c.n)); } // it is on her far side: right as it will be once the view has come round
-    // the direction asked for is carried along the surface as it curves (X.w), and corrected by the screen where that is clear
-    if (!turned) X.w.applyQuaternion(_stq.setFromUnitVectors(X.wn, c.n)).addScaledVector(c.n, -X.w.dot(c.n));
-    const clear = fl ? 1 : Math.max(0, Math.min(1, (face - 0.25) / 0.35)) * Math.min(1, w.length() / 0.5);
-    if (w.lengthSq() > 1e-4) { w.normalize(); if (turned || X.w.lengthSq() < 0.01) X.w.copy(w); else if (w.dot(X.w) > -0.5 || clear > 0.9) X.w.lerp(w, clear * Math.min(1, dt * 8)); }
-    if (!fl && kx && !ky && Math.abs(c.n.y) < 0.7) X.w.y *= 1 - Math.min(1, dt * 7); // sideways stays level round her
-    X.w.addScaledVector(c.n, -X.w.dot(c.n)); if (X.w.lengthSq() < 0.01) X.w.copy(c.h); X.w.normalize(); X.wn.copy(c.n); want = X.w.clone();
+    want = arrowWay(X, c, kx, ky, dt, key !== X.key);
   }
   X.key = key;
   X.v += ((want || c.goal ? 1 : 0) - X.v) * Math.min(1, dt * (want || c.goal ? 7 : 20)); // it gets going softly
@@ -9652,8 +9664,9 @@ function steerClick(x, y) {
 }
 // ---------------- ant ride: you are a tiny ant exploring her ----------------
 // It walks anywhere over her skin, hair and clothes or over the floor while she goes on moving; you ride just behind it.
-const ANT = {on: false, o: null, c: null, size: 0.008, spd: 1, eye: false, d: 1, n: new THREE.Vector3(0, 1, 0), h: new THREE.Vector3(0, 0, 1), seen: new Set(), at: '', base: null};
+const ANT = {on: false, o: null, c: null, size: 0.008, spd: 1, view: 'wide', cam: true, w: new THREE.Vector3(), wn: new THREE.Vector3(0, 1, 0), key: '0,0', az: 0, tg: new THREE.Vector3(), d: 1, n: new THREE.Vector3(0, 1, 0), h: new THREE.Vector3(0, 0, 1), seen: new Set(), at: '', base: null};
 const ANTPL = [['head', 'her head'], ['neck', 'her neck'], ['chest', 'her upper body'], ['abdomen', 'her waist'], ['pelvis', 'her hips'], ['upperArm', 'upper arm'], ['forearm', 'forearm'], ['hand', 'hand'], ['f', 'fingers'], ['thigh', 'thigh'], ['shin', 'lower leg'], ['foot', 'foot']];
+const ANTBARE = ['none', 'nano', 'micro']; // the ride is so close that she wears her sports set instead of these
 const ANTALL = 2 + 3 + 7 * 2 + 1; // every place there is, the floor too
 function antPlace(c) {
   if (c.v < 0) return 'the floor'; const s = STEER.skin; let b = 0, bw = -1; for (let k = 0; k < 4; k++) if (s.sw[4 * c.v + k] > bw) { bw = s.sw[4 * c.v + k]; b = s.si[4 * c.v + k]; }
@@ -9662,35 +9675,56 @@ function antPlace(c) {
 }
 function setAnt(on) {
   if (on === ANT.on || (on && (!SUB.geo || !bonesObj.head))) { $('anttog').checked = ANT.on; return; }
-  ANT.on = on; $('anttog').checked = on; $('antbox').hidden = !on; $('anthud').hidden = !on;
+  ANT.on = on; if (!on) U.uRide.value = 0; $('anttog').checked = on; $('antbox').hidden = !on; $('anthud').hidden = !on;
   if (on) {
     if (steering()) snakeAct('climb'); if (POV.on) setPOV(false);
-    if (['none', 'nano', 'micro'].includes(S.p.base)) { ANT.base = S.p.base; S.p.base = 'sport'; paint(); syncBodyTab?.(); } // up this close she wears her sports set
+    if (ANTBARE.includes(S.p.base)) { ANT.base = S.p.base; S.p.base = 'sport'; paint(); syncBodyTab?.(); } // up this close she wears her sports set
     ANT.o ??= new Ant(scene); ANT.o.g.visible = true; const s = steerSkin(), c = ANT.c = new Crawler(s), V3 = () => new THREE.Vector3(); c.weave = 0; c.rad = 0.009; c.rail = true; c.fl = groundY();
     const a = bonesObj.upperArm_L.getWorldPosition(V3()), b = bonesObj.neck.getWorldPosition(V3()), p = a.clone().lerp(b, 0.25); p.y += 0.07; const v = s.nearest(p, 1), q = s.at(v, V3()), off = 0.1 * ANT.size;
     c.v = v; c.p.copy(q); c.h.copy(a).sub(b).normalize(); s.height(v, q, 0.009, c.n); c.h.addScaledVector(c.n, -c.h.dot(c.n)).normalize(); c.p.addScaledVector(c.n, off); c.hold();
     c.seeds = ['foot_L', 'foot_R', 'shin_L', 'shin_R', 'hand_L', 'hand_R', 'pelvis', 'chest', 'head'].filter(b => bonesObj[b]).map(b => s.nearest(bonesObj[b].getWorldPosition(V3()), 5));
-    ANT.n.copy(c.n); ANT.h.copy(c.h); ANT.seen.clear(); ANT.at = ''; ANT.d = 1; setPOV(true, 'ant'); steerPad('Ant');
-  } else { if (ANT.o) ANT.o.g.visible = false; if (POV.on && POV.mode === 'ant') setPOV(false); steerPad(''); if (ANT.base) { if (S.p.base === 'sport') S.p.base = ANT.base; ANT.base = null; paint(); syncBodyTab?.(); } }
+    ANT.w.set(0, 0, 0); ANT.key = ''; ANT.n.copy(c.n); ANT.h.copy(c.h); ANT.seen.clear(); ANT.at = ''; ANT.d = 1; setPOV(true, 'ant'); steerPad('Ant');
+  } else { if (ANT.o) ANT.o.g.visible = false; if (ANT.ring) ANT.ring.visible = false; if (POV.on && POV.mode === 'ant') setPOV(false); steerPad(''); if (ANT.base) { if (S.p.base === 'sport') S.p.base = ANT.base; ANT.base = null; paint(); syncBodyTab?.(); } }
 }
 function steerPad(name) { const b = $('snakepad'); b.hidden = !name; if (name) b.querySelector('span').textContent = name; STEER.pad.x = STEER.pad.y = 0; }
 function stepAnt(dt) {
   if (!ANT.on) return; const c = ANT.c, s = steerSkin(), L = ANT.size, off = 0.1 * L, X = STEER.pad; c.s = s; c.water = ACT.at === 'water'; c.fl = groundY(); c.lim = c.fl > 0.05 ? [ROOT.x, ROOT.z, ACT.at === 'stage' || ACT.at === 'pole' ? 1.5 : 0.75] : null;
-  if (S.p.base === 'none') { S.p.base = 'sport'; paint(); }
+  if (ANTBARE.includes(S.p.base)) { ANT.base ??= S.p.base; S.p.base = 'sport'; paint(); syncBodyTab?.(); showHint('She keeps her sports set on during the ride', 2200); }
   const t = (KEYS.arrowright ? 1 : 0) - (KEYS.arrowleft ? 1 : 0) + X.x, f = (KEYS.arrowup ? 1 : 0) + Math.max(0, X.y), b = KEYS.arrowdown || X.y < 0;
-  let want = null; if (t || b) { c.goal = null; c.rh.applyAxisAngle(c.rn, -(t || 1) * (b && !t ? 3.4 : 2.1) * dt); } // turning on the spot, or right round
-  if (f) { c.ride(); want = c.h.clone(); }
-  let went = 0; const sp = L * 7 * ANT.spd * (KEYS.shift ? 2.2 : 1), N = Math.max(1, Math.min(4, Math.ceil(sp * dt / 0.003))); for (let i = 0; i < N; i++) went += c.step(dt / N, want && i ? c.h.clone() : want, sp, off);
-  const g = new THREE.Vector3().copy(c.p).addScaledVector(c.n, -off); ANT.o.step(dt, g, c.h, c.n, L, went);
+  const ky = (KEYS.arrowup ? 1 : 0) - (KEYS.arrowdown ? 1 : 0) + X.y, key = t + ',' + ky, wide = ANT.view === 'wide'; let want = null;
+  if (wide) { if (t || ky) { c.ride(); c.goal = null; want = arrowWay(ANT, c, t, ky, dt, key !== ANT.key); } ANT.key = key; } // seen from outside, it goes the way the arrow points
+  else if (t || b) { c.goal = null; c.rh.applyAxisAngle(c.rn, -(t || 1) * (b && !t ? 3.4 : 2.1) * dt); } // turning on the spot, or right round
+  if (f && !wide) { c.ride(); want = c.h.clone(); }
+  let went = 0; const sp = L * 7 * ANT.spd * (KEYS.shift ? 2.2 : 1), N = Math.max(1, Math.min(4, Math.ceil(sp * dt / 0.003))); for (let i = 0; i < N; i++) went += c.step(dt / N, want && i && !wide ? c.h.clone() : want, sp, off);
+  const g = new THREE.Vector3().copy(c.p).addScaledVector(c.n, -off); const sh = wide ? Math.max(L, 0.05 * camera.position.distanceTo(c.p)) : L; ANT.o.step(dt, g, c.h, c.n, sh, went * sh / L); ANT.o.mat.emissive.set(wide ? '#8a3212' : '#000000'); antRing(c, wide);
   const at = antPlace(c); if (at && at !== ANT.at) { ANT.at = at; ANT.seen.add(at); $('anthud').textContent = `On ${at} · ${ANT.seen.size} of ${ANTALL} places explored`; }
+}
+// from outside: about half a metre of her in view, upright, swinging round her to the side the ant is on
+function antWide(dt, first) {
+  const c = ANT.c, D = 0.5 * ANT.d, k = first ? 1 : 1 - Math.exp(-dt * 5), fl = c.v < 0; if (first) ANT.tg.copy(c.p); else ANT.tg.lerp(c.p, k);
+  const hz = Math.hypot(ANT.n.x, ANT.n.z); if (hz > 0.25 && !fl) { const a = Math.atan2(ANT.n.x, ANT.n.z); let d = a - ANT.az; d = Math.atan2(Math.sin(d), Math.cos(d)); const over = first ? d : Math.sign(d) * Math.max(0, Math.abs(d) - 0.35); ANT.az += first ? over : over * (1 - Math.exp(-dt * (Math.abs(d) > 1.3 ? 5 : 2.5))); } // small bends do not swing it
+  else if (first) ANT.az = 0;
+  const e0 = fl ? 0.7 : 0.18 + 0.5 * Math.max(0, ANT.n.y) + 0.35 * Math.min(0, ANT.n.y); ANT.el = first ? e0 : ANT.el + (e0 - ANT.el) * (1 - Math.exp(-dt * 2));
+  const el = Math.max(-0.5, Math.min(1.4, ANT.el - POV.pitch)), a = ANT.az + POV.yaw; camera.position.set(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el)).multiplyScalar(D).add(ANT.tg);
+  if (!c.water) camera.position.y = Math.max(camera.position.y, c.fl + 0.03); camera.up.set(0, 1, 0); camera.lookAt(ANT.tg);
+}
+// a soft ring marks the ant from that far off, even when a limb is in the way
+function antRing(c, on) {
+  ANT.ring ??= (() => { const o = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48), new THREE.MeshBasicMaterial({color: '#ffffff', transparent: true, opacity: 0.8, depthTest: false, depthWrite: false})); o.renderOrder = 50; scene.add(o); return o; })();
+  const r = ANT.ring; r.visible = on; if (!on) return; r.position.copy(c.p); r.quaternion.copy(camera.quaternion); r.scale.setScalar(camera.position.distanceTo(c.p) * (0.034 + 0.002 * Math.sin(time * 3)));
+}
+function antView(v) {
+  ANT.view = v; ANT.d = 1; POV.yaw = POV.pitch = 0; POV.init = false; ANT.key = ''; document.querySelectorAll('[data-antview]').forEach(b => { const on = b.dataset.antview === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  if (ANT.on) showHint(v === 'wide' ? 'The ant goes the way the arrow points. Click a place to send it there. Drag to look round, scroll to zoom.' : 'Up walks on, left and right turn it, down turns it round. Shift runs.', 4000);
 }
 // riding along: behind and above the ant (or out of its eyes), its ground always down, however she holds herself
 function stepAntPOV(dt) {
   if (!ANT.on) { setPOV(false); return; } const c = ANT.c, L = ANT.size, k = POV.init ? Math.min(1, dt * 9) : 1; POV.init = true;
   ANT.n.lerp(c.n, k).normalize(); ANT.h.lerp(c.h, Math.min(1, k * 0.8)).addScaledVector(ANT.n, -ANT.h.dot(ANT.n)); if (ANT.h.lengthSq() < 1e-4) ANT.h.copy(c.h); ANT.h.normalize();
-  const n = ANT.n, h = _sf.copy(ANT.h).applyAxisAngle(n, POV.yaw), up = Math.max(-0.1, Math.min(1.45, 0.42 - POV.pitch)), look = new THREE.Vector3(); ANT.o.g.visible = !ANT.eye;
-  if (ANT.eye) { camera.position.copy(c.p).addScaledVector(n, 0.32 * L).addScaledVector(ANT.h, 0.3 * L); look.copy(camera.position).addScaledVector(h, Math.cos(POV.pitch - 0.12)).addScaledVector(n, Math.sin(POV.pitch - 0.12)); }
-  else { const D = 4.2 * L * ANT.d; camera.position.copy(c.p).addScaledVector(h, -D * Math.cos(up)).addScaledVector(n, D * Math.sin(up) + 0.3 * L); look.copy(c.p).addScaledVector(h, 1.1 * L * ANT.d).addScaledVector(n, 0.25 * L); }
+  const n = ANT.n, h = _sf.copy(ANT.h).applyAxisAngle(n, POV.yaw), up = Math.max(-0.1, Math.min(1.45, 0.62 - POV.pitch)), look = new THREE.Vector3(), eye = ANT.view === 'eye', first = k === 1; ANT.o.g.visible = !eye;
+  if (ANT.view === 'wide') { antWide(dt, first); return; }
+  if (eye) { camera.position.copy(c.p).addScaledVector(n, 0.32 * L).addScaledVector(ANT.h, 0.3 * L); look.copy(camera.position).addScaledVector(h, Math.cos(POV.pitch - 0.12)).addScaledVector(n, Math.sin(POV.pitch - 0.12)); }
+  else { const D = 6.5 * L * ANT.d; camera.position.copy(c.p).addScaledVector(h, -D * Math.cos(up)).addScaledVector(n, D * Math.sin(up) + 0.3 * L); look.copy(c.p).addScaledVector(h, 1.1 * L * ANT.d).addScaledVector(n, 0.25 * L); }
   // never under her skin or the floor
   if (c.v >= 0) { const s = STEER.skin; ANT.cv = s.near(ANT.cv >= 0 ? ANT.cv : c.v, camera.position); for (let i = 0; i < 2; i++) { const H = s.height(ANT.cv, camera.position, 0.009, _su), d = camera.position.distanceTo(s.at(ANT.cv, _pe2)); if (d < 0.06 && H < 0.5 * L) camera.position.addScaledVector(_su, 0.5 * L - H); } } else ANT.cv = -1;
   if (!c.water) camera.position.y = Math.max(camera.position.y, c.fl + 0.25 * L);
@@ -9699,7 +9733,7 @@ function stepAntPOV(dt) {
 function initAnt() {
   const pc = v => Math.round(v * 100) + '%', set = (id, f, o) => $(id).addEventListener('input', e => { f(+e.target.value); $(id + '-o').textContent = o(+e.target.value); });
   $('anttog').addEventListener('change', e => setAnt(e.target.checked)); set('antsize', v => { ANT.size = v / 1000; }, v => v + ' mm'); set('antspeed', v => { ANT.spd = v; }, pc);
-  $('anteye').addEventListener('click', () => { ANT.eye = !ANT.eye; $('anteye').classList.toggle('on', ANT.eye); $('anteye').setAttribute('aria-pressed', ANT.eye); });
+  document.querySelectorAll('[data-antview]').forEach(b => b.addEventListener('click', () => antView(b.dataset.antview)));
 }
 { let d0 = null; stage.addEventListener('pointerdown', e => { d0 = (steering() || ANT.on) && e.target === canvas && e.button === 0 ? [e.clientX, e.clientY] : null; }, true);
   stage.addEventListener('pointerup', e => { if (!d0) return; const m = Math.hypot(e.clientX - d0[0], e.clientY - d0[1]); d0 = null; if (m < 6 && (steering() || ANT.on)) { down = null; steerClick(e.clientX, e.clientY); } }, true);
@@ -11043,7 +11077,7 @@ function setPOV(on, mode = 'her') {
   else { const s = POV.saved; if (s) { camera.position.copy(s.p); controls.target.copy(s.t); camera.fov = s.fov; } camera.near = 0.02; controls.enabled = true; hairRoot.visible = true; if (hornGrp) hornGrp.visible = true; }
   camera.updateProjectionMatrix();
   if (on && mode === 'snake') { camera.near = 0.004; camera.updateProjectionMatrix(); showHint("Snake's view: drag to look round, scroll to change the view, press it again to leave", 2600); return; }
-  if (on && mode === 'ant') { camera.near = 0.0012; camera.updateProjectionMatrix(); showHint('Arrow keys walk and turn, Shift runs. Or click a place to go there. Drag to look, scroll to zoom.', 6500); return; }
+  if (on && mode === 'ant') { camera.near = 0.0012; camera.updateProjectionMatrix(); antView(ANT.view); return; }
   showHint(on ? 'First-person view: drag to look round, scroll to change the view, V to leave' : 'Back to the orbit view', 2200);
 }
 function povButtons() {
@@ -11174,7 +11208,7 @@ addEventListener('blur', () => { for (const k in KEYS) KEYS[k] = false; });
 stage.addEventListener('pointerdown', e => { if (!POV.on || e.target !== canvas) return; e.stopImmediatePropagation(); POV.drag = {x: e.clientX, y: e.clientY}; canvas.setPointerCapture(e.pointerId); }, true);
 stage.addEventListener('pointermove', e => { if (!POV.on) return; if (POV.drag) { POV.yaw -= (e.clientX - POV.drag.x) * 0.005; POV.pitch = Math.max(-1.3, Math.min(1.3, POV.pitch - (e.clientY - POV.drag.y) * 0.005)); POV.drag = {x: e.clientX, y: e.clientY}; } e.stopImmediatePropagation(); }, true);
 stage.addEventListener('pointerup', e => { if (!POV.on) return; POV.drag = null; e.stopImmediatePropagation(); }, true);
-stage.addEventListener('wheel', e => { if (!POV.on || e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation(); if (POV.mode === 'ant' && !ANT.eye) { ANT.d = Math.max(0.5, Math.min(12, ANT.d * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); return; } POV.fov = Math.max(40, Math.min(100, POV.fov + Math.sign(e.deltaY) * 4)); camera.fov = POV.fov; camera.updateProjectionMatrix(); }, {capture: true, passive: false});
+stage.addEventListener('wheel', e => { if (!POV.on || e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation(); if (POV.mode === 'ant' && ANT.view !== 'eye') { ANT.d = Math.max(0.5, Math.min(ANT.view === 'wide' ? 4 : 12, ANT.d * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); return; } POV.fov = Math.max(40, Math.min(100, POV.fov + Math.sign(e.deltaY) * 4)); camera.fov = POV.fov; camera.updateProjectionMatrix(); }, {capture: true, passive: false});
 function initPOV() { initAnt(); $('povbtn')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'her'), 'her')); $('snakepov')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'snake'), 'snake')); $('keyhelp')?.addEventListener('click', () => $('keys').hidden = !$('keys').hidden); }
 
 // ---- the steamed-up mirror: a film of condensation over the vanity mirror's glass, drawn into a small canvas
