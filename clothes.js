@@ -159,10 +159,13 @@ export function buildTop(src, SK, c, remap) {
   // and over the chest it hangs free (her skin is not drawn there), so it never prints the details under it
   const clear = Float32Array.from(aw, (a, v) => ((a < 0.2 ? mix(0.004, 0.017, 1 - sst(c.waist, c.waist + 0.08 * u, B[3 * v + 1])) : 0.004) - 0.16 * free[v] ** 1.5) * u);
   taut(P, B, N, nb, clear, 16, 0.6);
+  // the slack: how far it hangs off her, evened out, as a jump in it would show as a line in the folds
+  for (let v = 0; v < n; v++) { const k = 3 * v; loose[v] = mix(Math.max(0, (P[k] - B[k]) * N[k] + (P[k + 1] - B[k + 1]) * N[k + 1] + (P[k + 2] - B[k + 2]) * N[k + 2] - pad), 0.022 * u, Math.min(1, free[v] * 1.5)); }
+  for (let it = 0; it < 12; it++) { const Q = loose.slice(); for (let v = 0; v < n; v++) { const a = nb.st[v], b = nb.st[v + 1]; if (a === b) continue; let s = 0; for (let i = a; i < b; i++) s += Q[nb.li[i]]; loose[v] += (s / (b - a) - Q[v]) * 0.6; } }
   // folds, deeper where there is more slack: down the body from the bust, and along the sleeve
   const F = normals(P, cut.idx);
   for (let v = 0; v < n; v++) {
-    const k = 3 * v, l = loose[v] = Math.max(0.022 * u * free[v], (P[k] - B[k]) * N[k] + (P[k + 1] - B[k + 1]) * N[k + 1] + (P[k + 2] - B[k + 2]) * N[k + 2] - pad), x = P[k], y = P[k + 1], z = P[k + 2];
+    const k = 3 * v, l = loose[v], x = P[k], y = P[k + 1], z = P[k + 2];
     const arms = sst(0.3, 0.8, aw[v]), th = Math.atan2(z - cz, x), dn = (y1 - y) / u;
     const body = Math.sin(th * 5 + dn * 2.2 + 0.6) * 0.55 + Math.sin(th * 9 - dn * 3.5 + 2) * 0.35 + Math.sin(th * 15 + dn * 5) * 0.16;
     const a = arm[sdOf(x)], s = along(x, y, z), sl = Math.sin(z / u * 62 + s / u * 14) * 0.5 + Math.sin(s / u * 48 + z / u * 30 + y / u * 22) * 0.4;
@@ -171,7 +174,12 @@ export function buildTop(src, SK, c, remap) {
   }
   taut(P, B, N, nb, clear, 1, 0.3);
   const g = pack(src, cut, P, B, loose, remap); g.arm = aw;
-  evenPull(g, nb, Float32Array.from(aw, (a, v) => a > 0.1 ? 0 : 1 - sst(c.waist - 0.02 * u, c.waist + 0.06 * u, B[3 * v + 1])), 40);
+  evenPull(g, nb, Float32Array.from(aw, (a, v) => a > 0.1 ? 0 : Math.max(free[v], 1 - sst(c.waist - 0.02 * u, c.waist + 0.06 * u, B[3 * v + 1]))), 40);
+  // her mesh is crowded where her body creases; the cloth is shaded evenly across those places, so none of them shows
+  const M = g.nor, soft = v => Math.max(free[v], aw[v] < 0.1 ? 0.5 : 0);
+  for (let it = 0; it < 10; it++) { const Q = M.slice(); for (let v = 0; v < n; v++) { const w = soft(v), a = nb.st[v], b = nb.st[v + 1]; if (!w || a === b) continue;
+    for (let j = 0; j < 3; j++) { let s = 0; for (let i = a; i < b; i++) s += Q[3 * nb.li[i] + j]; M[3 * v + j] += (s / (b - a) - Q[3 * v + j]) * 0.7 * w; } } }
+  for (let k = 0; k < M.length; k += 3) { const l = Math.hypot(M[k], M[k + 1], M[k + 2]) || 1; M[k] /= l; M[k + 1] /= l; M[k + 2] /= l; }
   return g;
 }
 

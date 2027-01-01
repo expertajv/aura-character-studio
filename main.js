@@ -1940,7 +1940,7 @@ const _tA = new THREE.Vector3(), _tB = new THREE.Vector3(), _white = new THREE.C
 function buildGarment(k) {
   const a = SUB.geo.attributes, c = WG.cutOf(SK), b = n => A.BONES.indexOf(n), top = k === 'top';
   const src = {n: SUB.n, pos: a.position.array, nor: a.normal.array, zone: a.zone.array, jig: a.jig.array, si: a.skinIndex.array, sw: a.skinWeight.array, idx: SUB.geo.index.array, head: b('head')}, t0 = performance.now();
-  const g = top ? WG.buildTop(src, SK, c, {[b('breast_L')]: [b('chest'), 0.8], [b('breast_R')]: [b('chest'), 0.8], [b('belly')]: [b('abdomen'), 0.7],
+  const g = top ? WG.buildTop(src, SK, c, {[b('breast_L')]: [b('chest'), 0.9], [b('breast_R')]: [b('chest'), 0.9], [b('belly')]: [b('abdomen'), 0.7],
     [b('thigh_L')]: [b('pelvis'), 0.25], [b('thigh_R')]: [b('pelvis'), 0.25], [b('glute_L')]: [b('pelvis'), 0.4], [b('glute_R')]: [b('pelvis'), 0.4]}) : WG.buildJeans(src, SK, c, {[b('abdomen')]: [b('pelvis'), 1], [b('belly')]: [b('pelvis'), 1], [b('foot_L')]: [b('shin_L'), 1], [b('foot_R')]: [b('shin_R'), 1]});
   U.uGp.value.set(...c.pv, c.u); U.uGn.value.set(...c.neck); U.uGe.value.set(c.hem, c.sleeve, c.waist, c.cuff);
   U.uGs.value.set(...c.arm.L.s); U.uGd.value.set(...c.arm.L.d); U.uGh.value.set(...c.hip); U.uGk.value.set(...c.knee); U.uGa.value.set(...c.ankle); if (c.halfW) U.uGc.value = c.halfW;
