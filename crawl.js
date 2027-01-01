@@ -1,0 +1,90 @@
+// crawl.js — lets a creature go anywhere over her skin and the floor: it follows her real, moving surface, steered by
+// a direction (keys, buttons) or sent to a spot (it finds its own way over her body to get there).
+import * as THREE from 'three';
+const qm = new THREE.Matrix4(), V = () => new THREE.Vector3();
+const t1 = V(), t2 = V(), t3 = V(), t4 = V(), sP = V(), sN = V(), vP = V(), vN = V(), ONE = V();
+
+// her surface: where every point of it is right now (the same dual-quaternion skinning the picture uses)
+export class Skin {
+  constructor() { this.idx = null; this.dq = null; this.r = new THREE.Quaternion(); this.t = V(); this.lift = null; }
+  set(geo, skel) {
+    const a = geo.attributes, idx = geo.index.array; this.P = a.position.array; this.N = a.normal.array; this.si = a.skinIndex.array; this.sw = a.skinWeight.array; this.sk = skel; this.n = this.P.length / 3;
+    if (this.idx === idx && this.n0 === this.n) return; this.idx = idx; this.n0 = this.n;
+    const n = this.n, rep = this.rep = new Int32Array(n), m = new Map(), P = this.P;
+    for (let v = 0; v < n; v++) { const k = Math.round(P[3 * v] * 2e4) + ',' + Math.round(P[3 * v + 1] * 2e4) + ',' + Math.round(P[3 * v + 2] * 2e4), r = m.get(k); if (r === undefined) { m.set(k, v); rep[v] = v; } else rep[v] = r; }
+    const c = this.off = new Int32Array(n + 1), E = (a, b) => { c[a + 1]++; c[b + 1]++; };
+    const each = f => { for (let i = 0; i < idx.length; i += 3) { const a = rep[idx[i]], b = rep[idx[i + 1]], d = rep[idx[i + 2]]; if (a !== b) f(a, b); if (b !== d) f(b, d); if (d !== a) f(d, a); } };
+    each(E); for (let i = 0; i < n; i++) c[i + 1] += c[i]; const w = c.slice(), nb = this.nb = new Int32Array(c[n]); each((a, b) => { nb[w[a]++] = b; nb[w[b]++] = a; });
+    // her body is the biggest connected piece (eyes, teeth and lashes are their own)
+    const seen = new Int32Array(n).fill(-1); let best = 0, bi = 0; for (let s = 0, id = 0; s < n; s++) { if (rep[s] !== s || seen[s] >= 0) continue; const q = [s]; seen[s] = id; for (let h = 0; h < q.length; h++) for (let k = c[q[h]]; k < c[q[h] + 1]; k++) if (seen[nb[k]] < 0) { seen[nb[k]] = id; q.push(nb[k]); } if (q.length > best) { best = q.length; bi = id; } id++; }
+    this.ok = Uint8Array.from({length: n}, (_, v) => rep[v] === v && seen[v] === bi ? 1 : 0); this.mark = new Int32Array(n); this.stamp = 0;
+  }
+  frame() {
+    const B = this.sk.bones, I = this.sk.boneInverses, D = this.dq?.length === B.length * 8 ? this.dq : (this.dq = new Float64Array(B.length * 8)), q = this.r;
+    for (let i = 0; i < B.length; i++) { qm.multiplyMatrices(B[i].matrixWorld, I[i]); qm.decompose(t1, q, ONE); D.set([q.x, q.y, q.z, q.w, 0.5 * (t1.x * q.w + t1.y * q.z - t1.z * q.y), 0.5 * (t1.y * q.w + t1.z * q.x - t1.x * q.z), 0.5 * (t1.z * q.w + t1.x * q.y - t1.y * q.x), -0.5 * (t1.x * q.x + t1.y * q.y + t1.z * q.z)], 8 * i); }
+  }
+  xf(v) { // how the skin at point v has moved: a turn (r) and a shift (t)
+    const D = this.dq, e = [0, 0, 0, 0, 0, 0, 0, 0], b0 = 8 * this.si[4 * v];
+    for (let k = 0; k < 4; k++) { let w = this.sw[4 * v + k]; if (w <= 0) continue; const b = 8 * this.si[4 * v + k]; if (D[b] * D[b0] + D[b + 1] * D[b0 + 1] + D[b + 2] * D[b0 + 2] + D[b + 3] * D[b0 + 3] < 0) w = -w; for (let i = 0; i < 8; i++) e[i] += w * D[b + i]; }
+    const l = Math.hypot(e[0], e[1], e[2], e[3]) || 1, [x, y, z, w, a, b, c, d] = e.map(k => k / l); this.r.set(x, y, z, w);
+    this.t.set(2 * (-d * x + a * w - b * z + c * y), 2 * (-d * y + a * z + b * w - c * x), 2 * (-d * z - a * y + b * x + c * w));
+  }
+  at(v, p, n) { this.xf(v); p.fromArray(this.P, 3 * v).applyQuaternion(this.r).add(this.t); if (n) n.fromArray(this.N, 3 * v).applyQuaternion(this.r); return p; }
+  nearest(p, step = 1) { let b = -1, bd = 1e9; for (let v = 0; v < this.n; v += step) { if (!this.ok[v]) continue; const d = this.at(v, t1).distanceToSquared(p); if (d < bd) { bd = d; b = v; } } return b < 0 ? b : this.near(b, p); }
+  near(v, p) { let d = this.at(v, t1).distanceToSquared(p); for (let it = 0; it < 60; it++) { let b = v; for (let k = this.off[v]; k < this.off[v + 1]; k++) { const a = this.nb[k], e = this.at(a, t1).distanceToSquared(p); if (e < d) { d = e; b = a; } for (let j = this.off[a]; j < this.off[a + 1]; j++) { const c = this.nb[j], f = this.at(c, t1).distanceToSquared(p); if (f < d) { d = f; b = c; } } } if (b === v) break; v = b; } return v; }
+  // the smoothed surface round p: its height under p (returned) and its normal (out)
+  height(v, p, rad, out) {
+    const st = ++this.stamp, q = [v]; this.mark[v] = st; let W = 0, H = 0; out.set(0, 0, 0); const r2 = Math.max(rad * rad, 1.7 * this.at(v, t1).distanceToSquared(p));
+    for (let h = 0; h < q.length && q.length < 260; h++) { const a = q[h]; this.at(a, vP, vN); const d = vP.distanceToSquared(p); if (d >= r2 && h) continue; const w = (1 - Math.min(0.999, d / r2)) ** 2; W += w; H += w * (t2.copy(p).sub(vP).dot(vN) - (this.lift ? this.lift[a] : 0)); out.addScaledVector(vN, w); for (let k = this.off[a]; k < this.off[a + 1]; k++) { const b = this.nb[k]; if (this.mark[b] !== st) { this.mark[b] = st; q.push(b); } } }
+    out.normalize(); return H / W;
+  }
+  // how far every point is from the given ones, walking over her skin
+  field(src) {
+    const n = this.n, F = new Float32Array(n).fill(1e9), B = [], P = this.P, S = 0.004; const put = (v, d) => { F[v] = d; (B[Math.floor(d / S)] ??= []).push(v); }; for (const v of src) put(v, 0);
+    for (let i = 0; i < B.length; i++) { const q = B[i]; if (!q) continue; for (let h = 0; h < q.length; h++) { const v = q[h]; if (Math.floor(F[v] / S) < i) continue; for (let k = this.off[v]; k < this.off[v + 1]; k++) { const a = this.nb[k], d = F[v] + Math.hypot(P[3 * a] - P[3 * v], P[3 * a + 1] - P[3 * v + 1], P[3 * a + 2] - P[3 * v + 2]); if (d < F[a] - 1e-7) put(a, d); } } } return F;
+  }
+  // what she wears stands off her skin: the thickness over each point, from the garments' own points (all at rest)
+  wear(geos) {
+    this.lift = new Float32Array(this.n); if (!geos.length) return; const g = new Map(), C = 0.012, key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + z + 512;
+    for (const o of geos) { const p = o.attributes.position.array; for (let i = 0; i < p.length; i += 3) { const k = key(Math.floor(p[i] / C), Math.floor(p[i + 1] / C), Math.floor(p[i + 2] / C)); let l = g.get(k); if (!l) g.set(k, l = []); l.push(p[i], p[i + 1], p[i + 2]); } }
+    for (let v = 0; v < this.n; v++) { if (!this.ok[v]) continue; const e = 3 * v, x = this.P[e], y = this.P[e + 1], z = this.P[e + 2], a = this.N[e], b = this.N[e + 1], c = this.N[e + 2]; let m = 0;
+      for (let s = 0; s < 4; s++) { const X = Math.floor((x + a * s * C) / C), Y = Math.floor((y + b * s * C) / C), Z = Math.floor((z + c * s * C) / C); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) { const l = g.get(key(X + i, Y + j, Z + k)); if (!l) continue; for (let q = 0; q < l.length; q += 3) { const dx = l[q] - x, dy = l[q + 1] - y, dz = l[q + 2] - z, h = dx * a + dy * b + dz * c; if (h > m && h < 0.045 && dx * dx + dy * dy + dz * dz - h * h < 1.5e-4) m = h; } } } this.lift[v] = m; }
+  }
+}
+
+export class Crawler {
+  constructor(skin) { this.s = skin; this.p = V(); this.h = V().set(0, 0, 1); this.n = V().set(0, 1, 0); this.v = -1; this.goal = null; this.seeds = []; this.rp = V(); this.rh = V(); this.rn = V(); }
+  hold() { if (this.v < 0) return; this.s.xf(this.v); const q = this.s.r.clone().invert(); this.rp.copy(this.p).sub(this.s.t).applyQuaternion(q); this.rh.copy(this.h).applyQuaternion(q); this.rn.copy(this.n).applyQuaternion(q); }
+  ride() { if (this.v < 0) return; this.s.xf(this.v); this.p.copy(this.rp).applyQuaternion(this.s.r).add(this.s.t); this.h.copy(this.rh).applyQuaternion(this.s.r); this.n.copy(this.rn).applyQuaternion(this.s.r); }
+  place(p, h, off) { this.p.copy(p); this.h.copy(h).normalize(); const v = this.s.nearest(p, 2), d = v < 0 ? 9 : this.s.at(v, t3).distanceTo(p); if (p.y < 1.6 * off && d > 2.5 * off) { this.v = -1; this.n.set(0, 1, 0); } else { this.v = v; this.s.height(v, p, 3 * off, this.n); } this.goal = null; this.hold(); }
+  // send it to a point of her skin, or (v < 0) to a place on the floor
+  send(v, p) { let src = [v]; if (v < 0) { const s = this.s, y = []; let lo = 1e9; for (let i = 0; i < s.n; i++) if (s.ok[i]) { const h = s.at(i, t1).y; y[i] = h; if (h < lo) lo = h; } src = []; for (const i in y) if (y[i] < lo + 0.012) src.push(+i); } this.goal = {v, p: p.clone(), F: this.s.field(src), t: 0, best: 1e9}; }
+  // want: the way to go, as a direction in the room; off: how high its middle rides; returns how far it went
+  step(dt, want, speed, off) {
+    const s = this.s, rad = Math.max(0.02, 1.5 * off), g = this.goal, u = V(); this.ride(); let drop = false, slide = false;
+    if (g && !want) { let left; // finding its own way
+      if (this.v >= 0) { const look = Math.max(0.05, 2.2 * off); let c = this.v, e = s.at(c, t3).distanceTo(this.p); for (let i = 0; i < 80 && g.F[c] > 0; i++) { let b = c; for (let k = s.off[c]; k < s.off[c + 1]; k++) if (g.F[s.nb[k]] < g.F[b]) b = s.nb[k]; if (b === c) break; c = b; if (s.at(c, t3).distanceTo(this.p) > look + 0.5 * e) break; }
+        u.copy(s.at(c, t3)).sub(this.p); left = g.F[this.v] + (g.v < 0 ? 5 : 0); if (g.v >= 0 && g.F[this.v] < Math.max(0.012, 1.1 * off)) { this.goal = null; u.set(0, 0, 0); } else if (g.v < 0 && g.F[this.v] < 0.05) { drop = true; u.copy(g.p).sub(this.p).setY(-0.1); } }
+      else { const a = g.v < 0 ? g.p : this.foot(g.F); u.copy(a).sub(this.p).setY(0); left = u.length() + (g.v < 0 ? 0 : 5); slide = g.v < 0; if (g.v < 0 && left < 0.02) { this.goal = null; u.set(0, 0, 0); } }
+      if (left < g.best - 0.004) { g.best = left; g.t = 0; } else if ((g.t += dt) > 2) this.goal = null;
+    } else if (want) { this.goal = null; u.copy(want); }
+    u.addScaledVector(this.n, -u.dot(this.n)); const go = u.length() > 1e-4; if (!go) { this.hold(); return 0; } u.normalize(); u.addScaledVector(t3.crossVectors(this.n, u), (this.v < 0 ? 0.6 : 0.3) * Math.sin((this.d ??= 0) / (4.5 * off))).normalize(); // the slither
+    // it turns smoothly; asked to go straight back, it swings round one side
+    if (u.dot(this.h) < -0.6) u.addScaledVector(t3.crossVectors(this.n, this.h), this.side ??= 0.8).normalize(); else this.side = undefined;
+    this.h.lerp(u, Math.min(1, dt * Math.max(2.2, speed / (2.2 * off)))).addScaledVector(this.n, -this.h.dot(this.n)).normalize();
+    const was = t4.copy(this.p); this.p.addScaledVector(this.h, speed * dt);
+    if (this.v >= 0) {
+      this.v = s.near(this.v, sP.copy(this.p).addScaledVector(this.n, -off)); const H = s.height(this.v, this.p, rad, sN); this.p.addScaledVector(sN, Math.max(-1, Math.min(1, (off - H) * Math.min(1, dt * 12)))); this.n.lerp(sN, Math.min(1, dt * 12)).normalize(); this.h.addScaledVector(this.n, -this.h.dot(this.n)).normalize();
+      if (this.p.y < off) this.p.y = off;
+      if ((drop && this.p.y < off + 0.07) || (this.p.y < off * 1.05 + 0.004 && this.h.y < -0.15 && !(g && g.v >= 0))) { this.v = -1; t3.copy(this.n).setY(0); this.h.setY(0).addScaledVector(t3, 1.2).normalize(); this.n.set(0, 1, 0); this.p.addScaledVector(t3, 0.3 * off); this.free = 0.5; }
+    } else {
+      this.p.y += (off - this.p.y) * Math.min(1, dt * 10); this.free = Math.max(0, (this.free ?? 0) - dt);
+      for (let i = 0; i < this.seeds.length; i++) { const v = this.seeds[i] = s.near(this.seeds[i], this.p), H = s.height(v, this.p, rad, sN), d = s.at(v, t3).distanceTo(this.p); if (d > off * 1.6 + 0.03 || H > off) continue;
+        t3.copy(sN).setY(0); if (t3.lengthSq() < 0.01) t3.copy(this.p).sub(s.at(v, sP)).setY(0); t3.normalize();
+        if (slide || this.free > 0 || this.h.dot(t3) > 0.1) { this.p.addScaledVector(t3, Math.min(0.02, off - H)); const k = this.h.dot(t3); if (k < 0) this.h.addScaledVector(t3, -k).addScaledVector(t1.set(-t3.z, 0, t3.x), this.h.x * -t3.z + this.h.z * t3.x < 0 ? -0.3 : 0.3).normalize(); }
+        else { this.v = v; this.n.lerp(sN, 0.5).normalize(); this.h.y += 1; this.h.addScaledVector(this.n, -this.h.dot(this.n)).normalize(); break; } }
+    }
+    this.hold(); const l = was.distanceTo(this.p); this.d += l; return l;
+  }
+  foot(F) { let b = null, bd = 1e9; for (const v of this.seeds) { const p = this.s.at(v, V()); if (p.y > 0.3) continue; const d = F[v] + p.distanceTo(this.p); if (d < bd) { bd = d; b = p; } } return b ?? this.p; }
+}

@@ -1,23 +1,24 @@
-// clothes.js — her two garments, a drop-shoulder top and straight jeans, as real surfaces standing off her body.
-// Each is cut from her own smooth body mesh, loosened the way the cloth hangs (the top falls from the shoulders and the
-// bust, the legs run straight down from the knee), pulled taut over hollows, creased, and carried by her bones. Seams,
+// clothes.js — her two garments, a skin-fit T-shirt and straight jeans, as real surfaces standing off her body.
+// Each is cut from her own smooth body mesh (the shirt hugs her, the legs of the jeans run straight down from the knee),
+// pulled taut over hollows, creased, and carried by her bones. Seams,
 // pockets, ribbing and weave are drawn per pixel. No three.js here: main.js draws them.
 const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 
 // the cut: every length is in metres for a pelvis unit of 1, measured from her joints
-export function cutOf(SK) {
-  const u = SK.pelvis.u ?? 1, nk = SK.neck.t, pv = SK.pelvis.t, arm = {};
+// neck: 'tee' crew, 'vneck' or 'scoop'
+export function cutOf(SK, neck = 'tee', tuck = false) {
+  const u = SK.pelvis.u ?? 1, tilt = neck === 'scoop' ? -1 : -0.62, nk = SK.neck.t, pv = SK.pelvis.t, arm = {};
   for (const sd of ['L', 'R']) {
     const s = SK['upperArm_' + sd].t, e = SK['forearm_' + sd].t, d = [e[0] - s[0], e[1] - s[1], e[2] - s[2]], l = Math.hypot(...d);
     arm[sd] = {s, d: d.map(x => x / l), l};
   }
   const ankle = SK.foot_L.t[1];
-  return {u, nk, pv, arm, sleeve: arm.L.l * 0.84, hem: pv[1] - 0.035 * u, waist: pv[1] + 0.088 * u, cuff: ankle - 0.012 * u,
+  return {u, nk, pv, arm, sleeve: arm.L.l * 0.5, vee: neck === 'vneck' ? 0.064 * u : 0, hem: pv[1] - 0.03 * u, waist: pv[1] + 0.088 * u, tuck, cuff: tuck ? bootTop(SK) - 0.005 * u : ankle - 0.012 * u,
     hip: SK.thigh_L.t, knee: SK.shin_L.t, ankle: SK.foot_L.t,
     // the neckline: a plane tipped forward through the base of her neck (y = a + b * z), and how far out it reaches
-    neck: [nk[1] - 0.008 * u - nk[2] * -0.62, -0.62, nk[2] + 0.008 * u, 0.088 * u]};
+    neck: [nk[1] - 0.008 * u - nk[2] * tilt, tilt, nk[2] + 0.008 * u, (neck === 'scoop' ? 0.1 : 0.088) * u]};
 }
 export const neckDist = (c, x, y, z) => Math.max((c.neck[0] + c.neck[1] * z - y) * 0.85, Math.hypot(x, z - c.neck[2]) - c.neck[3]);
 
@@ -110,19 +111,10 @@ function gather(src, from) {
   return {B, N};
 }
 
-// spreads the bones' pull over the cloth where on(v) is above 0, so it bends in one soft sweep and not at a line
-function evenPull(g, nb, on, times) {
-  const n = on.length, li = [], bones = [], at = new Map(); for (let v = 0; v < n; v++) if (on[v] > 0) li.push(v);
-  for (let i = 0; i < g.si.length; i++) if (g.sw[i] > 0 && !at.has(g.si[i])) { at.set(g.si[i], bones.length); bones.push(g.si[i]); }
-  const K = bones.length, X = new Float32Array(n * K); for (let i = 0; i < g.si.length; i++) if (g.sw[i] > 0) X[(i >> 2) * K + at.get(g.si[i])] += g.sw[i];
-  for (let it = 0; it < times; it++) for (const v of li) { const a = nb.st[v], b = nb.st[v + 1]; if (b === a) continue;
-    for (let j = 0; j < K; j++) { let s = 0; for (let i = a; i < b; i++) s += X[nb.li[i] * K + j]; X[v * K + j] += (s / (b - a) - X[v * K + j]) * 0.9 * on[v]; } }
-  for (const v of li) { const top = bones.map((b, j) => [b, X[v * K + j]]).sort((a, b) => b[1] - a[1]).slice(0, 4), tot = top.reduce((a, b) => a + b[1], 0) || 1; top.forEach(([b, w], k) => { g.si[4 * v + k] = b; g.sw[4 * v + k] = w / tot; }); }
-}
-
+// a skin-fit T-shirt: her own surface a few millimetres out, pulled smooth over the hollows, and moving exactly as she does
 export function buildTop(src, SK, c, remap) {
-  const {u, hem, arm, sleeve} = c, keep = new Uint8Array(src.n), P0 = src.pos, sdOf = x => (x * arm.L.s[0] >= 0 ? 'L' : 'R');
-  const along = (x, y, z) => { const a = arm[sdOf(x)]; return (x - a.s[0]) * a.d[0] + (y - a.s[1]) * a.d[1] + (z - a.s[2]) * a.d[2]; };
+  const {u, hem, arm, sleeve} = c, keep = new Uint8Array(src.n), P0 = src.pos;
+  const along = (x, y, z) => { const a = arm[x * arm.L.s[0] >= 0 ? 'L' : 'R']; return (x - a.s[0]) * a.d[0] + (y - a.s[1]) * a.d[1] + (z - a.s[2]) * a.d[2]; };
   const headW = v => { let w = 0; for (let k = 4 * v; k < 4 * v + 4; k++) if (src.si[k] === src.head) w += src.sw[k]; return w; };
   c.chin = 1e9; for (let v = 0; v < src.n; v++) if (P0[3 * v + 2] > c.neck[2] + 0.03 * u && headW(v) > 0.2) c.chin = Math.min(c.chin, P0[3 * v + 1]);
   for (let v = 0; v < src.n; v++) {
@@ -130,55 +122,40 @@ export function buildTop(src, SK, c, remap) {
     if (y > c.nk[1] + 0.06 * u || headW(v) > 0.2) continue; // not her head, nor the underside of her chin
     keep[v] = aw > 0.4 ? along(x, y, z) < sleeve + 0.05 * u : y > hem - 0.05 * u && neckDist(c, x, y, z) > -0.03 * u;
   }
-  const cut = sub(src, keep), {B, N} = gather(src, cut.from), n = cut.from.length, P = new Float32Array(3 * n), loose = new Float32Array(n);
-  const nb = neighbours(n, cut.idx);
-  const aw = Float32Array.from(cut.from, v => Math.max(0, src.zone[v])), pad = 0.011 * u, y1 = SK.chest.t[1] + 0.18 * u, cz = SK.abdomen.t[2];
-  const G = reach(B, v => aw[v] < 0.2, 0, cz, y1, hem - 0.07 * u, 0.0125 * u, 0.014 * u, 0.1, 12, 4);
-  // the chest and midriff are first drawn tight like a drumskin, so nothing under the bust is folded over itself once it hangs
-  const free = Float32Array.from(aw, (a, v) => { const y = B[3 * v + 1]; return sst(c.waist, c.waist + 0.08 * u, y) * (1 - sst(y1 - 0.1 * u, y1 - 0.02 * u, y)) * (1 - sst(0.05, 0.3, a)); });
-  const D = B.slice(), on = []; for (let v = 0; v < n; v++) if (free[v] > 0.01) on.push(v);
-  for (let it = 0; it < 160; it++) for (const v of on) {
-    const a = nb.st[v], b = nb.st[v + 1], w = 0.95 * Math.min(1, free[v] * 2); if (b === a) continue;
+  const cut = sub(src, keep), {B, N} = gather(src, cut.from), n = cut.from.length, P = new Float32Array(3 * n), loose = new Float32Array(n), nb = neighbours(n, cut.idx);
+  const aw = Float32Array.from(cut.from, v => Math.max(0, src.zone[v])), y1 = SK.chest.t[1] + 0.18 * u, cz = SK.pelvis.t[2];
+  // low: over the hips, where it lies on the jeans. mid: the chest and midriff, where the cloth spans the hollows
+  const low = v => (1 - sst(c.pv[1], c.pv[1] + 0.17 * u, B[3 * v + 1])) * (1 - sst(0.05, 0.3, aw[v]));
+  const mid = Float32Array.from(aw, (a, v) => { const y = B[3 * v + 1]; return sst(c.pv[1] + 0.05 * u, c.pv[1] + 0.13 * u, y) * (1 - sst(y1 - 0.1 * u, y1 - 0.02 * u, y)) * (1 - sst(0.05, 0.3, a)); });
+  const G = reach(B, v => aw[v] < 0.2, 0, cz, c.waist + 0.12 * u, hem - 0.06 * u, 0.0125 * u, 0.0115 * u, -1, 5);
+  // round the chest and midriff the cloth is a smooth tube on an even grid: it bridges the hollows, comes back in under the
+  // bust at a limited slope, and prints no detail (her skin is not drawn there). Drawing it tight like a drumskin first
+  // keeps the part under the bust from being folded over itself.
+  const T = reach(B, v => aw[v] < 0.2, 0, cz, y1, hem - 0.06 * u, 0.0125 * u, 0.005 * u, 0.8, 5, 4), D = B.slice(), on = []; for (let v = 0; v < n; v++) if (mid[v] > 0.01) on.push(v);
+  for (let it = 0; it < 120; it++) for (const v of on) {
+    const a = nb.st[v], b = nb.st[v + 1], w = 0.95 * Math.min(1, mid[v] * 2); if (b === a) continue;
     for (let j = 0; j < 3; j++) { let s = 0; for (let i = a; i < b; i++) s += D[3 * nb.li[i] + j]; D[3 * v + j] += (s / (b - a) - D[3 * v + j]) * w; }
   }
   for (let v = 0; v < n; v++) {
-    const k = 3 * v, pd = pad * (1 - free[v]); let x = D[k] + N[k] * pd, y = D[k + 1] + N[k + 1] * pd, z = D[k + 2] + N[k + 2] * pd;
-    const t = (1 - sst(0.05, 0.6, aw[v])) * (1 - sst(y1 - 0.09 * u, y1, y));
-    if (t > 0) { const r = Math.hypot(x, z - cz) || 1e-6, hip = 1 - sst(c.waist, c.waist + 0.08 * u, B[k + 1]), R = G(x, y, z), g = mix(r, mix(R, Math.max(r, R), hip), t) / r; x *= g; z = cz + (z - cz) * g; }
-    // the sleeve: a wide tube whose top rests on her arm, the slack hanging under it
-    const a = arm[sdOf(B[k])], s = along(B[k], B[k + 1], B[k + 2]), q = sst(0.045 * u, 0.15 * u, s) * sst(0.35, 0.95, aw[v]);
-    if (q > 0) {
-      const ox = a.s[0] + a.d[0] * s, oy = a.s[1] + a.d[1] * s, oz = a.s[2] + a.d[2] * s, dn = [a.d[1] * a.d[0], a.d[1] * a.d[1] - 1, a.d[1] * a.d[2]], dl = Math.hypot(...dn) || 1;
-      let ex = x - ox, ey = y - oy, ez = z - oz; const r = Math.hypot(ex, ey, ez) || 1e-6, R = mix(0.064, 0.078, sst(0, sleeve, s)) * u, drop = Math.max(0, R - 0.05 * u);
-      const nx = ox + ex / r * R + dn[0] / dl * drop, ny = oy + ey / r * R + dn[1] / dl * drop, nz = oz + ez / r * R + dn[2] / dl * drop;
-      x = mix(x, nx, q); y = mix(y, ny, q); z = mix(z, nz, q);
-    }
-    P[k] = x; P[k + 1] = y; P[k + 2] = z;
+    const k = 3 * v, l = low(v), pd = mix(0.0045, 0.0115, l) * (1 - mid[v]) * u; let x = D[k] + N[k] * pd, y = D[k + 1] + N[k + 1] * pd, z = D[k + 2] + N[k + 2] * pd;
+    const t = Math.max(l, mid[v]), r = Math.hypot(x, z - cz) || 1e-6, R = mix(T(x, y, z), Math.max(r, G(x, y, z)), l), g = mix(r, R, t) / r;
+    P[k] = x * g; P[k + 1] = y; P[k + 2] = cz + (z - cz) * g;
   }
-  // over the hips it also has to clear the jeans
-  // and over the chest it hangs free (her skin is not drawn there), so it never prints the details under it
-  const clear = Float32Array.from(aw, (a, v) => ((a < 0.2 ? mix(0.004, 0.017, 1 - sst(c.waist, c.waist + 0.08 * u, B[3 * v + 1])) : 0.004) - 0.16 * free[v] ** 1.5) * u);
-  taut(P, B, N, nb, clear, 16, 0.6);
-  // the slack: how far it hangs off her, evened out, as a jump in it would show as a line in the folds
-  for (let v = 0; v < n; v++) { const k = 3 * v; loose[v] = mix(Math.max(0, (P[k] - B[k]) * N[k] + (P[k + 1] - B[k + 1]) * N[k + 1] + (P[k + 2] - B[k + 2]) * N[k + 2] - pad), 0.022 * u, Math.min(1, free[v] * 1.5)); }
-  for (let it = 0; it < 12; it++) { const Q = loose.slice(); for (let v = 0; v < n; v++) { const a = nb.st[v], b = nb.st[v + 1]; if (a === b) continue; let s = 0; for (let i = a; i < b; i++) s += Q[nb.li[i]]; loose[v] += (s / (b - a) - Q[v]) * 0.6; } }
-  // folds, deeper where there is more slack: down the body from the bust, and along the sleeve
-  const F = normals(P, cut.idx);
+  taut(P, B, N, nb, Float32Array.from(aw, (a, v) => (mix(0.004, 0.0105, low(v)) - 0.12 * mid[v] ** 1.5) * u), 10, 0.6);
+  // and over the hips it stays outside the jeans, which span the same hollows
+  for (let v = 0; v < n; v++) { const l = low(v), k = 3 * v; if (l <= 0) continue; const x = P[k], z = P[k + 2] - cz, r = Math.hypot(x, z) || 1e-6, g = mix(r, Math.max(r, G(x, P[k + 1], P[k + 2])), Math.min(1, l * 1.5)) / r; P[k] = x * g; P[k + 2] = cz + z * g; }
+  // a few shallow pulls: across the waist, and from the armpit
+  const F = normals(P, cut.idx), pit = [Math.abs(arm.L.s[0]), arm.L.s[1] - 0.07 * u];
   for (let v = 0; v < n; v++) {
-    const k = 3 * v, l = loose[v], x = P[k], y = P[k + 1], z = P[k + 2];
-    const arms = sst(0.3, 0.8, aw[v]), th = Math.atan2(z - cz, x), dn = (y1 - y) / u;
-    const body = Math.sin(th * 5 + dn * 2.2 + 0.6) * 0.55 + Math.sin(th * 9 - dn * 3.5 + 2) * 0.35 + Math.sin(th * 15 + dn * 5) * 0.16;
-    const a = arm[sdOf(x)], s = along(x, y, z), sl = Math.sin(z / u * 62 + s / u * 14) * 0.5 + Math.sin(s / u * 48 + z / u * 30 + y / u * 22) * 0.4;
-    const A = Math.min(0.013 * u, l * 0.45 + 0.0015 * u) * mix(sst(0.1, 0.32, dn), 0.75, arms), h = mix(body, sl, arms) * A;
-    P[k] += F[k] * h; P[k + 1] += F[k + 1] * h; P[k + 2] += F[k + 2] * h;
+    const k = 3 * v, x = Math.abs(P[k]), y = P[k + 1], z = P[k + 2], w = Math.exp(-(((y - c.waist - 0.04 * u) / (0.06 * u)) ** 2)) * mid[v], q = Math.exp(-((x - pit[0]) ** 2 + (y - pit[1]) ** 2) / (0.06 * u) ** 2);
+    const h = (Math.sin(y / u * 120 + Math.sin(Math.atan2(z - cz, P[k]) * 3) * 1.8) * 0.0011 * w + Math.sin((y - pit[1]) / u * 130 + (x - pit[0]) / u * 90) * 0.001 * q) * u;
+    for (let j = 0; j < 3; j++) P[k + j] += F[k + j] * h;
   }
-  taut(P, B, N, nb, clear, 1, 0.3);
   const g = pack(src, cut, P, B, loose, remap); g.arm = aw;
-  evenPull(g, nb, Float32Array.from(aw, (a, v) => a > 0.1 ? 0 : Math.max(free[v], 1 - sst(c.waist - 0.02 * u, c.waist + 0.06 * u, B[3 * v + 1]))), 40);
-  // her mesh is crowded where her body creases; the cloth is shaded evenly across those places, so none of them shows
-  const M = g.nor, soft = v => Math.max(free[v], aw[v] < 0.1 ? 0.5 : 0);
-  for (let it = 0; it < 10; it++) { const Q = M.slice(); for (let v = 0; v < n; v++) { const w = soft(v), a = nb.st[v], b = nb.st[v + 1]; if (!w || a === b) continue;
-    for (let j = 0; j < 3; j++) { let s = 0; for (let i = a; i < b; i++) s += Q[3 * nb.li[i] + j]; M[3 * v + j] += (s / (b - a) - Q[3 * v + j]) * 0.7 * w; } } }
+  // her mesh is crowded where her body creases; the cloth is shaded evenly across those places
+  const M = g.nor;
+  for (let it = 0; it < 16; it++) { const Q = M.slice(); for (let v = 0; v < n; v++) { const w = mid[v], a = nb.st[v], b = nb.st[v + 1]; if (!w || a === b) continue;
+    for (let j = 0; j < 3; j++) { let s = 0; for (let i = a; i < b; i++) s += Q[3 * nb.li[i] + j]; M[3 * v + j] += (s / (b - a) - Q[3 * v + j]) * 0.9 * w; } } }
   for (let k = 0; k < M.length; k += 3) { const l = Math.hypot(M[k], M[k + 1], M[k + 2]) || 1; M[k] /= l; M[k + 1] /= l; M[k + 2] /= l; }
   return g;
 }
@@ -202,10 +179,11 @@ export function buildJeans(src, SK, c, remap) {
       const [ax, az] = axis(y), dx = Math.abs(B[k]) - ax, dz = B[k + 2] - az, r = Math.hypot(dx, dz) || 1e-6, kn = 1 - sst(knee[1] - 0.03 * u, knee[1] + 0.16 * u, y);
       const R = Math.max(r + pad, mix(r + 0.011 * u, mix(Rh, Rk, sst(cuff, knee[1], y)), kn));
       const X = Math.max(0.005 * u, ax + dx / r * R) * side, Z = az + dz / r * R; x = mix(x, X, q); z = mix(z, Z, q);
+      if (c.tuck) { const k2 = 1 - sst(knee[1] - 0.06 * u, knee[1] + 0.12 * u, y); x = mix(x, B[k] + N[k] * 0.004 * u, k2); z = mix(z, B[k + 2] + N[k + 2] * 0.004 * u, k2); } // tucked into long boots
     }
     P[k] = x; P[k + 1] = y; P[k + 2] = z;
   }
-  const nb = neighbours(n, cut.idx); taut(P, B, N, nb, pad * 0.9, 16, 0.6);
+  const nb = neighbours(n, cut.idx); taut(P, B, N, nb, pad * (c.tuck ? 0.6 : 0.9), 16, 0.6);
   // creases: stacked over the shoe, behind and across the knee, and fanning out from the crotch
   const F = normals(P, cut.idx);
   for (let v = 0; v < n; v++) {
@@ -240,7 +218,7 @@ export const JEAN_FAB = {denim: {n: 'Denim', k: 5, r: 0.9, s: 0.1, sr: 0.9}, was
 
 export const GLSL_COMMON = `
 varying vec3 vP; varying vec3 vPN; varying float vLoose; varying float vArmG;
-uniform vec4 uGp; uniform vec4 uGn; uniform vec4 uGe; uniform vec3 uGs; uniform vec3 uGd; uniform vec3 uGh; uniform vec3 uGk; uniform vec3 uGa; uniform float uGf; uniform float uGc; uniform float uGo;
+uniform vec4 uGp; uniform vec4 uGn; uniform vec4 uGe; uniform vec3 uGs; uniform vec3 uGd; uniform vec3 uGh; uniform vec3 uGk; uniform vec3 uGa; uniform float uGf; uniform float uGc; uniform float uGo; uniform float uGv;
 float gH = 0.0, gR = 0.0;
 float ch31(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float cvn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -257,7 +235,9 @@ void garment(inout vec3 col){
   vec3 p = vP; float u = uGp.w, px = max(length(fwidth(p)), 1e-5), e = px * 0.8 + 0.0001;
   vec3 ap = vec3(abs(p.x), p.yz) - vec3(abs(uGs.x), uGs.yz); vec3 ad = vec3(abs(uGd.x), uGd.yz); float s = dot(ap, ad), rr = length(ap - ad * s);
   vec3 pe = ap - ad * s; float ra = atan(pe.z, pe.y); bool arm = vArmG > 0.5; float join = smoothstep(0.03, 0.15, abs(vArmG - 0.5));
-  float eN = max((uGn.x + uGn.y * p.z - p.y) * 0.85, length(vec2(p.x, p.z - uGn.z)) - uGn.w), eH = p.y - uGe.x, eS = uGe.y - s;
+  float eN = max((uGn.x + uGn.y * p.z - p.y) * 0.85, length(vec2(p.x, p.z - uGn.z)) - uGn.w);
+  if (uGv > 0.0) eN = min(eN, max(max((uGn.x + uGn.y * p.z - uGv + 0.8 * abs(p.x) - p.y) * 0.78, abs(p.x) - 0.075 * u), uGn.z - p.z));
+  float eH = p.y - uGe.x, eS = uGe.y - s;
   float edge = min(eN, arm ? eS : eH); if (edge < 0.0) discard;
   vec3 n = abs(vPN); float across = arm ? ra * 0.07 : (n.z > n.x ? p.x : p.z), down = arm ? s : p.y;
   float h = 0.0, shade = 1.0;
@@ -270,8 +250,6 @@ void garment(inout vec3 col){
   float cw = 0.021 * u, c = 1.0 - smoothstep(cw - e, cw + e, eN), an = atan(p.x, p.z - uGn.z) * 0.09;
   float rib = 0.5 + 0.5 * cos(an / 0.0032 * 6.283); h = mix(h, 0.0012 + 0.0004 * rib * fine(0.0032, px), c); shade *= mix(1.0, 0.9 + 0.1 * mix(0.6, rib, fine(0.0032, px)), c);
   shade *= 1.0 - 0.28 * ln(eN - cw, 0.0009, e); shade *= 1.0 - 0.12 * stitch(eN - cw - 0.004, an, e);
-  // the dropped shoulder seam, well down the arm, and the shoulder seam along the top
-  float ds = s - 0.06 * u; if (rr < 0.16 * u && vArmG > 0.45) { h += 0.0007 * seamH(ds - 0.0025, 0.0022); shade *= 1.0 - 0.3 * ln(ds, 0.0008, e); shade *= 1.0 - 0.12 * stitch(ds + 0.005, rr * ra, e); }
   // turned and twin-stitched hems
   float he = arm ? eS : eH, hw = (arm ? 0.02 : 0.024) * u, al = arm ? ra * 0.075 : across;
   h += 0.0006 * (1.0 - smoothstep(hw - 0.001, hw + 0.001, he)); shade *= 1.0 - 0.16 * max(stitch(he - hw + 0.002, al, e), stitch(he - hw + 0.0062, al, e));
@@ -287,7 +265,7 @@ void garment(inout vec3 col){
   vec3 p = vP; float u = uGp.w, px = max(length(fwidth(p)), 1e-5), e = px * 0.8 + 0.0001, sx = p.x < 0.0 ? -1.0 : 1.0;
   vec3 r = (p - uGp.xyz) / u; float ax = abs(r.x), eW = uGe.z - p.y, eC = p.y - uGe.w;
   if (min(eW, eC) < 0.0) discard;
-  if (uGo > 0.5 && p.y > uGe.x + 0.06 * u) discard; // under the top
+  if (uGo > 0.5 && p.y > uGe.x + 0.014 * u) discard; // under the top
   // round each leg: its own centre line, hip to knee to ankle
   vec3 a = p.y > uGk.y ? uGh : uGk, b = p.y > uGk.y ? uGk : uGa; float t = clamp((a.y - p.y) / (a.y - b.y), 0.0, 1.15);
   vec2 cc = mix(vec2(abs(a.x), a.z), vec2(abs(b.x), b.z), t), lg = vec2(abs(p.x), p.z) - cc; float th = atan(lg.y, lg.x), rad = length(lg); // 0 at the outer side, pi inside
@@ -340,3 +318,78 @@ void garment(inout vec3 col){
   gH = h; if (!gl_FrontFacing) col = mix(col, vec3(dot(col, vec3(0.33))) * 1.5, 0.5) * 0.55;
 }
 `;
+
+// ---- footwear: 1 sneakers, 2 high heels, 3 long boots. One surface lofted from her toes, round the ankle and up the leg
+// out of sections cut through her own foot, in the foot's own frame (lx across, ly up, lz toward the toes, from the
+// ankle). It is built flat on the ground; the toes are then bent up by the heel's pitch, so once the foot is tilted
+// (main.js does that, and lifts her) the front of the shoe lies flat on the floor.
+export const SHOES = {none: null, sneakers: {n: 'Sneakers', k: 1, heel: 0, sole: 0.017, pad: 0.007, rough: 0.75}, heels: {n: 'High heels', k: 2, heel: 0.085, sole: 0.0025, pad: 0.005, rough: 0.22}, boots: {n: 'Long boots', k: 3, heel: 0.045, sole: 0.008, pad: 0.007, rough: 0.4}};
+export const bootTop = SK => SK.shin_L.t[1] - 0.075 * (SK.pelvis.u ?? 1);
+export const GLSL_SHOE = `
+uniform vec4 uShF; uniform vec4 uShP; uniform vec2 uShQ; // her left foot's frame; kind, sole height, where the front opening ends, scale; top edge, knee height
+float shoeE(vec3 p){ // above 0 inside the shoe's edge
+  vec2 d = vec2(abs(p.x) - uShF.z, p.z - uShF.w); float lz = d.x * uShF.x + d.y * uShF.y, lx = d.x * uShF.y - d.y * uShF.x, u = uShP.w;
+  if (uShP.x < 1.5) return uShQ.x + 0.15 * lz - p.y;
+  if (uShP.x < 2.5) { float a = uShP.y + 0.03 * u + 0.028 * u * smoothstep(0.0, -0.05 * u, lz) - p.y, b = lz - uShP.z + 3.0 * lx * lx / u, k = 0.022 * u, h = max(k - abs(a - b), 0.0) / k; return max(a, b) + h * h * k * 0.25; }
+  return uShQ.x - p.y;
+}
+`;
+export function buildShoe(src, SK, sd, spec, bones) {
+  const u = SK.pelvis.u ?? 1, ank = SK['foot_' + sd].t, top = bootTop(SK), pos = src.pos, use = new Uint8Array(src.n), sgn = ank[0] >= 0 ? 1 : -1;
+  let ys = 1e9, hz = 1e9, tz = -1e9; const ext = [];
+  for (let v = 0; v < src.n; v++) { if (pos[3 * v] * sgn < 0.001 || pos[3 * v + 1] > SK.shin_L.t[1]) continue; let w = 0; for (let k = 4 * v; k < 4 * v + 4; k++) if (src.si[k] === bones.foot || src.si[k] === bones.shin) w += src.sw[k]; if (w < 0.5) continue; use[v] = 1; if (pos[3 * v + 1] < ank[1]) { ys = Math.min(ys, pos[3 * v + 1]); ext.push(v); } }
+  // the way the foot points: from the middle of the heel to the middle of the toes
+  for (const v of ext) { hz = Math.min(hz, pos[3 * v + 2]); tz = Math.max(tz, pos[3 * v + 2]); }
+  const midX = (a, b) => { let lo = 1e9, hi = -1e9; for (const v of ext) if (pos[3 * v + 2] >= a && pos[3 * v + 2] <= b) { lo = Math.min(lo, pos[3 * v]); hi = Math.max(hi, pos[3 * v]); } return (lo + hi) / 2; };
+  const len = tz - hz, dx = midX(hz + 0.68 * len, hz + 0.78 * len) - midX(hz + 0.08 * len, hz + 0.18 * len), fl = Math.hypot(dx, 0.6 * len), f = [dx / fl, 0.6 * len / fl];
+  const L = new Float32Array(3 * src.n); let back = 1e9, toe = -1e9;
+  for (let v = 0; v < src.n; v++) if (use[v]) { const x = pos[3 * v] - ank[0], z = pos[3 * v + 2] - ank[2]; L[3 * v] = x * f[1] - z * f[0]; L[3 * v + 1] = pos[3 * v + 1]; L[3 * v + 2] = x * f[0] + z * f[1]; }
+  for (const v of ext) { back = Math.min(back, L[3 * v + 2]); toe = Math.max(toe, L[3 * v + 2]); }
+  const tri = []; for (let t = 0; t < src.idx.length; t += 3) if (use[src.idx[t]] && use[src.idx[t + 1]] && use[src.idx[t + 2]]) tri.push(src.idx[t], src.idx[t + 1], src.idx[t + 2]);
+  // a flat cut through the leg: the outline as little lines, and how far it reaches from a centre along a direction
+  const slice = (oy, oz, Uy, Uz) => { const ny = Uz, nz = -Uy, out = [], d = v => (L[3 * v + 1] - oy) * ny + (L[3 * v + 2] - oz) * nz;
+    for (let t = 0; t < tri.length; t += 3) { const q = [tri[t], tri[t + 1], tri[t + 2]], e = q.map(d), p = []; for (let i = 0; i < 3; i++) { const j = (i + 1) % 3; if (e[i] < 0 === e[j] < 0) continue; const s = e[i] / (e[i] - e[j]), g = k => mix(L[3 * q[i] + k], L[3 * q[j] + k], s); p.push(g(0), (g(1) - oy) * Uy + (g(2) - oz) * Uz); } if (p.length === 4) out.push(p); } return out; };
+  const cast = (S, cx, ch, th) => { const c = Math.cos(th), s = Math.sin(th); let best = 0; for (const [ax, ay, bx, by] of S) { const x0 = ax - cx, y0 = ay - ch, ex = bx - ax, ey = by - ay, den = c * ey - s * ex; if (Math.abs(den) < 1e-9) continue; const r = (x0 * ey - y0 * ex) / den, m = (x0 * s - y0 * c) / den; if (m >= -1e-4 && m <= 1.0001 && r > best) best = r; } return best; };
+  const A = 44, TH = j => j / A * TAU, rows = [], up = Math.PI / 2, ball = back + 0.70 * (toe - back), pad = spec.pad * u;
+  const measure = (oy, oz, Uy, Uz, ch) => { const S = slice(oy, oz, Uy, Uz), cx = (cast(S, 0, ch, 0) - cast(S, 0, ch, Math.PI)) / 2, r = new Float32Array(A); for (let j = 0; j < A; j++) r[j] = cast(S, cx, ch, TH(j)); for (let it = 0; it < 6; it++) for (let j = 0; j < A; j++) if (!r[j]) r[j] = Math.max(r[(j + 1) % A], r[(j + A - 1) % A]); return {oy, oz, Uy, Uz, ch, cx, r}; };
+  const yv = ank[1] + 0.02 * u, zv = cast(slice(yv, 0, 0, 1), 0, 0, up) + 0.022 * u;
+  if (spec.k === 3) for (let i = 0; i < 20; i++) rows.push(measure(mix(top + 0.004 * u, yv + 0.01 * u, i / 19), 0, 0, 1, 0)); // the shaft, from the top down
+  for (let i = 0; i <= 14; i++) { const al = (1 - i / 14) * up, Uy = Math.cos(al), Uz = Math.sin(al), R = cast(slice(yv, zv, Uy, Uz), 0, 0, -up) || 0.05 * u; rows.push(measure(yv, zv, Uy, Uz, -R / 2)); } // fanned round the ankle
+  for (let i = 1; i <= 10; i++) { const z = mix(zv, ball, i / 10), S = slice(ys, z, 1, 0), h = cast(S, 0, 0.012 * u, up) + 0.012 * u; rows.push(measure(ys, z, 1, 0, h / 2)); }
+  // the toe box: its own shape, pointed or round
+  const B = rows[rows.length - 1], aB = (B.r[0] + B.r[A / 2]) / 2, hB = B.ch * 2, tip = toe + (spec.k === 2 ? 0.022 : 0.006) * u, hT = (spec.k === 2 ? 0.02 : spec.k === 1 ? 0.04 : 0.036) * u;
+  for (let i = 1; i <= 16; i++) { const s = 1 - (1 - i / 16) ** 1.6, a = Math.max(1e-4, aB * (spec.k === 2 ? (1 - s ** 1.7) ** 0.72 : (1 - s ** 2.8) ** 0.5)), h = mix(hB, hT, sst(0, 0.85, s)) * Math.max(0.02, (1 - s ** 8) ** 0.5), r = new Float32Array(A), k = sst(0, 0.35, s), n = 2.5;
+    for (let j = 0; j < A; j++) { const c = Math.abs(Math.cos(TH(j))) / a, e = Math.abs(Math.sin(TH(j))) / (h / 2); r[j] = mix(B.r[j], (c ** n + e ** n) ** (-1 / n), k); }
+    rows.push({oy: ys, oz: mix(ball, tip, s), Uy: 1, Uz: 0, ch: h / 2, cx: mix(B.cx, 0.1 * B.cx - sgn * 0.004 * u, s), r, toe: s}); }
+  const P = [], part = [], I = [], W = []; let phi = 0; if (spec.heel) phi = Math.asin(Math.min(0.75, spec.heel * u / (ball - back - 0.02 * u)));
+  const add = (x, y, z, pt) => { P.push(x, y, z); part.push(pt); W.push(pt ? 0 : sst(ank[1] - 0.005 * u, ank[1] + 0.05 * u, y)); return part.length - 1; };
+  const grid = rows.map(o => { const g = new Float32Array(3 * A); for (let j = 0; j < A; j++) { const th = TH(j), r = o.r[j] + pad * (o.toe ? 1 - 0.6 * o.toe : 1), h = o.ch + Math.sin(th) * r; g[3 * j] = o.cx + Math.cos(th) * r; g[3 * j + 1] = Math.max(ys, o.oy + h * o.Uy); g[3 * j + 2] = o.oz + h * o.Uz; } return g; });
+  for (let it = 0; it < (spec.k === 2 ? 4 : 7); it++) { const Q = grid.map(g => g.slice()); for (let i = 1; i < rows.length - 1; i++) { if (rows[i].toe > 0.5) continue; for (let j = 0; j < A; j++) for (let k = 0; k < 3; k++) { const a = 3 * j + k, m = (Q[i - 1][a] + Q[i + 1][a] + Q[i][3 * ((j + 1) % A) + k] + Q[i][3 * ((j + A - 1) % A) + k]) / 4; grid[i][a] = mix(Q[i][a], m, 0.55); } } }
+  rows.forEach((o, i) => { for (let j = 0; j < A; j++) { add(grid[i][3 * j], grid[i][3 * j + 1], grid[i][3 * j + 2], 0);
+    if (i) { const a = (i - 1) * A + j, b = (i - 1) * A + (j + 1) % A, c = i * A + j, d = i * A + (j + 1) % A; I.push(a, b, c, b, d, c); } } });
+  // the sole: an outline along the foot, given its thickness
+  const N = 40, so = (spec.k === 1 ? 0.005 : spec.k === 3 ? 0.003 : -0.0045) * u, tk = spec.sole * u, yt = ys + (spec.k === 1 ? 0.012 : spec.k === 2 ? 0.0012 : 0.003) * u, line = [], low = []; let b0 = 1e9, b1 = -1e9;
+  for (const g of grid) for (let j = 0; j < A; j++) if (g[3 * j + 1] < ys + 0.013 * u) { low.push([g[3 * j], g[3 * j + 2]]); b0 = Math.min(b0, g[3 * j + 2]); b1 = Math.max(b1, g[3 * j + 2]); }
+  b0 -= so; b1 += so; const rb = 0.024 * u, rt = (spec.k === 2 ? 0.006 : 0.03) * u;
+  for (let i = 0; i <= N; i++) { const z = mix(b0, b1, (1 - Math.cos(i / N * Math.PI)) / 2), q = Math.min(b1 - rt * 0.8, Math.max(b0 + rb * 0.8, z)); let lo = 1e9, hi = -1e9;
+    for (const [x, c] of low) if (Math.abs(c - q) < 0.008 * u) { lo = Math.min(lo, x); hi = Math.max(hi, x); } if (lo > hi) { lo = line.length ? line[line.length - 1][0] : -0.02 * u; hi = line.length ? line[line.length - 1][1] : 0.02 * u; }
+    const c = (lo + hi) / 2, e = z < b0 + rb ? Math.sqrt(Math.max(0, 1 - ((b0 + rb - z) / rb) ** 2)) : z > b1 - rt ? Math.sqrt(Math.max(0, 1 - ((z - b1 + rt) / rt) ** 2)) : 1;
+    line.push([c + (lo - so - c) * e, c + (hi + so - c) * e, z]); }
+  for (let it = 0; it < 3; it++) { const Q = line.map(l => l.slice()); for (let i = 1; i < N; i++) for (const k of [0, 1]) line[i][k] = (Q[i - 1][k] + 2 * Q[i][k] + Q[i + 1][k]) / 4; }
+  const strip = (g, flip, pt = 1) => { let p; line.forEach((l, i) => { const a = add(...g(l, 0), pt), b = add(...g(l, 1), pt); if (i) { const [c, d] = p; if (flip) I.push(c, d, a, a, d, b); else I.push(c, a, d, d, a, b); } p = [a, b]; }); };
+  strip((l, e) => [l[e], ys - tk, l[2]], false); strip((l, e) => [l[e], yt, l[2]], true); strip((l, e) => [l[1], e ? yt : ys - tk, l[2]], false, spec.k === 2 ? 2 : 1); strip((l, e) => [l[0], e ? yt : ys - tk, l[2]], true, spec.k === 2 ? 2 : 1);
+  const bendTo = part.length;
+  // the heel: straight down to the floor from under her own heel, as the tilted foot sees it
+  if (phi) { const c = Math.cos(phi), s = Math.sin(phi), thin = spec.k === 2, z0 = back + (thin ? 0.0165 : 0.027) * u, cx = (line[6][0] + line[6][1]) / 2, H = (ball - z0) * s + 0.004 * u, M = 14, K = 20; let p = -1;
+    for (let i = 0; i <= M; i++) { const t = i / M, R = (thin ? mix(0.0052, 0.0165, (1 - t) ** 2.6) : mix(0.0225, 0.028, (1 - t) ** 2)) * u, d = H * t, z = z0 - (thin ? 0.006 * u * Math.sin(t * Math.PI) * -1 : 0), y = ys + 0.004 * u, st = part.length;
+      for (let j = 0; j < K; j++) { const a = j / K * TAU, x = Math.cos(a) * R * (thin ? 0.92 : 1), q = Math.sin(a) * R, sq = thin ? q : Math.min(q, R * 0.62); add(cx + x, y - d * c + (1 - t) * 0 - sq * s * t, z + d * s + sq * mix(1, c, t), 2); }
+      if (i) for (let j = 0; j < K; j++) { const a = p + j, b = p + (j + 1) % K, e = st + j, g = st + (j + 1) % K; I.push(a, b, e, b, g, e); } p = st; }
+    const m = add(cx, ys + 0.004 * u - H * c, z0 + H * s, 2); for (let j = 0; j < K; j++) I.push(p + j, p + (j + 1) % K, m); }
+  // back to her own space: first the rest shape (for the edge), then with the toes bent up
+  const n = part.length, rest = new Float32Array(3 * n), out = new Float32Array(3 * n), si = new Uint16Array(4 * n), sw = new Float32Array(4 * n);
+  for (let v = 0; v < n; v++) { const x = P[3 * v]; let y = P[3 * v + 1], z = P[3 * v + 2]; const put = (T, y, z) => { T[3 * v] = ank[0] + x * f[1] + z * f[0]; T[3 * v + 1] = y; T[3 * v + 2] = ank[2] - x * f[0] + z * f[1]; }; put(rest, y, z);
+    if (phi && v < bendTo) { const a = phi * sst(ball - 0.03 * u, ball + 0.02 * u, z), dy = y - ys, dz = z - ball; y = ys + dy * Math.cos(a) + dz * Math.sin(a); z = ball - dy * Math.sin(a) + dz * Math.cos(a); }
+    put(out, y, z); si[4 * v] = bones.foot; sw[4 * v] = 1 - W[v]; si[4 * v + 1] = bones.shin; sw[4 * v + 1] = W[v]; }
+  const idx = Uint32Array.from(I), yb = ys - ank[1];
+  return {pos: out, nor: normals(out, idx), rest, part: Float32Array.from(part), idx, si, sw, phi, axis: [f[1], 0, -f[0]], lift: ball * Math.sin(phi) + yb * (1 - Math.cos(phi)) + tk, frame: [f[0] * sgn, f[1], Math.abs(ank[0]), ank[2]], ys, vamp: ball - (spec.k === 2 ? 0.01 : 0.004) * u};
+}

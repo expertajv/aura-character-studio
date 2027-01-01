@@ -397,7 +397,7 @@ export const chestColl = P => [
   {c: [-0.14 * P.shoulders, 0.205, -0.01], r: [0.065, 0.07, 0.07]},
   {c: [0, 0.12, -0.01], r: [0.135 * P.shoulders, 0.165, 0.095]}];
 
-export const HAIRLINE = [[-0.13, 0.015], [-0.1, 0.025], [-0.06, 0.06], [-0.03, 0.095], [0.02, 0.112], [0.05, 0.142], [0.1, 0.166], [0.14, 0.17]];
+export const HAIRLINE = [[-0.13, 0.008], [-0.1, 0.014], [-0.075, 0.03], [-0.05, 0.057], [-0.03, 0.09], [0.02, 0.112], [0.05, 0.142], [0.1, 0.166], [0.14, 0.17]];
 const lerpT = (T, x) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, b] = [T[i - 1], T[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return T[T.length - 1][1]; };
 
 // eyebrow shapes: half length (m), arch height, where the arch peaks (-1 inner to 1 tail), thickness at the inner end
@@ -437,7 +437,7 @@ export function strandRegion(a) {
 // main.js draws the same shape per pixel; keep the two alike.
 export function earBare(p) {
   const ax = Math.abs(p[0]);
-  const a = sstep(0.052, 0.06, ax) * (1 - sstep(0.106, 0.116, p[1])) * sstep(-0.042, -0.03, p[2]) * (1 - sstep(0.022, 0.032, p[2]));
+  const a = sstep(0.052, 0.06, ax) * (1 - sstep(0.106, 0.116, p[1])) * sstep(-0.042, -0.026, p[2] - 0.55 * Math.max(0, p[1] - 0.07)) * (1 - sstep(0.022, 0.032, p[2]));
   const b = sstep(0.068, 0.0725, ax) * (1 - sstep(0.114, 0.122, p[1])) * sstep(-0.04, -0.03, p[2]) * (1 - sstep(0.02, 0.03, p[2]));
   return Math.max(a, b);
 }
@@ -445,7 +445,8 @@ export function earBare(p) {
 // hairline, low round the ears and at the nape, with a soft edge. pad lowers the line (to find what may hold hair).
 export function scalpW(p, pad = 0) {
   const y0 = lerpT(HAIRLINE, p[2]) - pad;
-  return sstep(y0 - 0.003, y0 + 0.009, p[1]) * (pad ? 1 : 1 - earBare(p));
+  const nape = 1 - sstep(-0.07, -0.03, p[2]);
+  return sstep(y0 - 0.003 - 0.004 * nape, y0 + 0.009 + 0.012 * nape, p[1]) * (pad ? 1 : 1 - earBare(p));
 }
 function flowDir(type, p, n) {
   return STRANDS[type].flow === 'brow' ? norm([Math.sign(p[0]) || 1, 0.22, -0.05]) : n;
@@ -498,6 +499,6 @@ export const SOFT = {
 // Clothing. The base layer is always worn, but each half is hidden under a top or bottom put on over it.
 export const WEAR = {
   base: [['micro', 'Micro bikini'], ['bikini', 'Bikini'], ['sport', 'Sports set'], ['swim', 'Swimsuit'], ['nano', 'Nano bikini'], ['none', 'No base layer']],
-  top: [['none', 'None'], ['drop', 'Drop-shoulder top']],
+  top: [['none', 'None'], ['tee', 'Crew neck'], ['vneck', 'V-neck'], ['scoop', 'Scoop neck']],
   bottom: [['none', 'None'], ['jeans', 'Jeans']]};
 export const wearId = (k, v) => Math.max(0, WEAR[k].findIndex(x => x[0] === v));
