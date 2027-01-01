@@ -24,7 +24,15 @@ const G = {float: localStorage.getItem('bc_float') !== '0', grav: 1, wind: 0, ey
 
 // ---------------- renderer & scene ----------------
 const stage = $('stage'), canvas = $('view');
+// a lamp that is out of range, or behind the surface, adds nothing to a pixel: skip its whole sum there (the picture is
+// the same, and rooms with many lamps draw far faster)
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,', `if ( directLight.visible && ( dot( geometryNormal, directLight.direction ) > 0.0
+		#ifdef USE_CLEARCOAT
+			|| dot( geometryClearcoatNormal, directLight.direction ) > 0.0
+		#endif
+		) ) RE_Direct( directLight,`);
 const renderer = new THREE.WebGLRenderer({canvas, antialias: true});
+renderer.debug.checkShaderErrors = location.search.includes('debug'); // the check makes the page wait for every new shader
 // Resolution adapts to keep motion smooth: start at up to 1.5x, step down when frames run slow, back up when there is room.
 // Performance mode (phones and slow tablets): lower resolution, smaller shadows, lighter physics.
 // It starts on by itself on touch devices with a small screen; the switch in Scene overrides that and is remembered.
@@ -41,6 +49,7 @@ const prCap = () => Math.min(devicePixelRatio, PERF.on ? 1 : QUAL.ultra ? 2 : 1.
 let PR_MAX = prCap(); const perf = {pr: PR_MAX, acc: 0, n: 0, t: 0};
 renderer.setPixelRatio(PR_MAX);
 function adaptRes(dtRaw) {
+  if (dtRaw > 0.12) return; // one long pause (a scene loading) says nothing about how fast she draws
   perf.acc += dtRaw; perf.n++;
   if (perf.acc < 1.2) return;
   const avg = perf.acc / perf.n * 1000; perf.acc = 0; perf.n = 0;
@@ -48,7 +57,10 @@ function adaptRes(dtRaw) {
   let pr = perf.pr;
   const prMin = PERF.on ? 0.5 : 0.75;
   if (avg > 24 && pr > prMin) pr = Math.max(prMin, pr - 0.25);
-  else if (avg < 13 && pr < PR_MAX) pr = Math.min(PR_MAX, pr + 0.25);
+  // sharper again once it keeps up (a 60 Hz screen never goes under 16.7 ms); each time that proves too much, it waits
+  // twice as long before the next try, so the sharpness does not keep switching
+  else if (avg < 17.6 && pr < PR_MAX && performance.now() > (perf.next ?? 0)) { pr = Math.min(PR_MAX, pr + 0.25); perf.up = performance.now(); }
+  if (pr < perf.pr && performance.now() - (perf.up ?? -1e9) < 15000) { perf.wait = Math.min(240000, (perf.wait ?? 10000) * 2); perf.next = performance.now() + perf.wait; }
   if (pr !== perf.pr) { perf.pr = pr; renderer.setPixelRatio(pr); renderer.setSize(stage.clientWidth, stage.clientHeight, false); }
   // a slow computer: still under about 36 frames a second at the lowest resolution for a few seconds, so Performance
   // mode turns itself on (unless it was switched off by hand)
@@ -151,7 +163,7 @@ new ResizeObserver(() => {
 // ---------------- skin material: procedural pores, selection glow ----------------
 const U = {uSel: {value: -1}, uBump: {value: 0.00007}, uSss: {value: 1}, uChT: {value: new THREE.Vector4(0, 1, 0, 1)}, uPvT: {value: new THREE.Vector4(0, 1, 0, 1)},
   uBr: {value: new THREE.Vector3(0.056, 0.128, 0.074)}, uBs: {value: 1}, uCloth: {value: new THREE.Color('#1d1d22')}, uTopOv: {value: new THREE.Vector4()}, uOut: {value: new THREE.Vector4()}, uC3: {value: new THREE.Color('#c9b79c')},
-  uC1: {value: new THREE.Color('#ece7df')}, uC2: {value: new THREE.Color('#3b5a86')}, uWear: {value: new THREE.Vector3()}, uStrap: {value: new THREE.Vector3(0.08, 0.25, 0.0)}, uKeep: {value: 0}, uSim: {value: new THREE.Vector2()},
+  uC1: {value: new THREE.Color('#ece7df')}, uC2: {value: new THREE.Color('#3b5a86')}, uWear: {value: new THREE.Vector3()}, uStrap: {value: new THREE.Vector3(0.08, 0.25, 0.0)}, uKeep: {value: 0}, uSim: {value: new THREE.Vector2()}, uTuck: {value: new THREE.Vector3()},
   uSh: {value: new THREE.Vector4(0.15, 1.3, 0, 0.5)}, uAd: {value: new THREE.Vector3(0.27, -0.96, 0)}, uLegY: {value: new THREE.Vector2(-0.42, -0.82)},
   uJigL: {value: new THREE.Vector3()}, uJigR: {value: new THREE.Vector3()}, uLaugh: {value: 0}, uPout: {value: 0}, uYawn: {value: 0}, uPT: {value: new THREE.Vector2()},
   uWrap: {value: new THREE.Vector4()}, uCos: {value: 0}, uCosK: {value: 0}, uCosA: {value: new THREE.Color()}, uCosB: {value: new THREE.Color()}, uCosC: {value: new THREE.Color()},
@@ -417,6 +429,7 @@ float gLH = 0.0, gAO = 0.0, gRed = 0.0;
 float g2(float d, float w){ return exp(-(d*d)/(w*w)); }
 void landmarks(vec3 p){
   vec3 a = vec3(abs(p.x), p.y, p.z); float u = uLm1.w, lean = uLm0.w, h = 0.0;
+  // each of these fades in from its edge: a height that starts at full strength draws a dotted line there
   if (a.z > uLm0.z) {
     vec2 n = vec2(0.012*u, uLm0.y), s = uLm1.xy, sn = s - n;
     float t = clamp(dot(a.xy - n, sn) / dot(sn, sn), 0.0, 1.0), d = length(a.xy - n - sn*t), up = a.y - (n.y + sn.y*t);
@@ -424,23 +437,25 @@ void landmarks(vec3 p){
     h += (0.0012 + 0.001*lean)*u * g2(d, 0.0095*u) * (1.0 - smoothstep(0.9, 1.0, t));
     h -= (0.0008 + 0.0012*lean)*u * g2(up - 0.016*u, 0.008*u) * mid;
     h -= 0.001*u * g2(a.x, 0.009*u) * smoothstep(uLm0.y - 0.15*u, uLm0.y - 0.1*u, a.y) * (1.0 - smoothstep(uLm0.y - 0.035*u, uLm0.y - 0.01*u, a.y));
+    h *= smoothstep(uLm0.z, uLm0.z + 0.03*u, a.z);
   }
   if (a.z > uLm2.w) {
+    float zf = smoothstep(uLm2.w, uLm2.w + 0.015*u, a.z);
     vec2 dd = (a.xy - uLm2.xy) / (0.022*u);
-    h += (0.0008 + 0.0024*lean)*u * exp(-dot(dd, dd));
+    h += zf * (0.0008 + 0.0024*lean)*u * exp(-dot(dd, dd));
     // the crease where the thigh meets the front of the hip, fading out before it reaches the middle
     vec2 c0 = uLm2.xy - vec2(0.0, 0.035*u), c1 = vec2(uLm5.x - 0.035*u, uLm5.y + 0.045*u), cc = c1 - c0;
-    float t = clamp(dot(a.xy - c0, cc) / dot(cc, cc), 0.0, 1.0), d = length(a.xy - c0 - cc*t), k = g2(d, 0.006*u) * (1.0 - smoothstep(0.75, 1.0, t)) * smoothstep(0.0, 0.15, t);
+    float t = clamp(dot(a.xy - c0, cc) / dot(cc, cc), 0.0, 1.0), d = length(a.xy - c0 - cc*t), k = g2(d, 0.006*u) * (1.0 - smoothstep(0.75, 1.0, t)) * smoothstep(0.0, 0.15, t) * zf;
     h -= 0.0009*u * k; gAO += 0.1 * k;
   }
   if (a.z < uLm5.z) {
     // the fold under each buttock: a gentle curve, deepest under the middle of the buttock
     float x = (a.x - uLm5.x + 0.012*u) / (0.06*u), yf = uLm5.y + 0.03*u*max(x, 0.0)*max(x, 0.0) + 0.006*u*x*x;
-    float k = g2(a.y - yf, 0.009*u) * (1.0 - smoothstep(0.4, 1.0, abs(x)));
+    float k = g2(a.y - yf, 0.009*u) * (1.0 - smoothstep(0.4, 1.0, abs(x))) * (1.0 - smoothstep(uLm5.z - 0.015*u, uLm5.z, a.z));
     h -= 0.0016*u * k; gAO += 0.1 * k;
   }
   vec3 kn = (a - uLm3.xyz) / vec3(0.045*u, 0.05*u, 0.05*u), el = (a - uLm4.xyz) / vec3(0.035*u, 0.04*u, 0.035*u);
-  gRed = exp(-dot(kn, kn)) * step(uLm3.z, a.z) + 0.8 * exp(-dot(el, el)) * step(a.z, uLm4.z);
+  gRed = exp(-dot(kn, kn)) * smoothstep(uLm3.z - 0.015*u, uLm3.z + 0.015*u, a.z) + 0.8 * exp(-dot(el, el)) * (1.0 - smoothstep(uLm4.z - 0.015*u, uLm4.z + 0.015*u, a.z));
   gLH = h;
 }
 `;
@@ -464,7 +479,7 @@ uniform mat4 uBrowM; uniform vec4 uBrowP; uniform vec4 uBrowQ; uniform vec3 uBro
 void browFill(inout vec3 col) {
   if (uBrowQ.z < 0.5) return;
   vec3 q = (uBrowM * vec4(uBrowS * abs(vOP.x), vOP.y, vOP.z, 1.0)).xyz;
-  if (abs(q.z) > 0.012) return;
+  if (abs(q.z) > 0.035) return; // the brow curves round the forehead: a tighter limit cut its fill off half way along
   float w = uBrowP.x, ax = q.x / w; if (abs(ax) > 1.1) return;
   float d = ax - uBrowP.z, shape = uBrowP.w > 0.5 ? 1.0 - abs(d) / (d > 0.0 ? 1.15 - uBrowP.z : 1.3 + uBrowP.z) : 1.0 - d * d / 1.6;
   float tail = ax > 0.55 ? 1.0 - 0.75 * pow((ax - 0.55) / 0.45, 1.5) : 1.0, head = ax < -0.8 ? 0.7 + 0.3 * (1.0 - (-0.8 - ax) / 0.2) : 1.0;
@@ -722,8 +737,10 @@ function skinMat(clothOn, Uo = U) {
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 0.3, uLotion * (1.0 - gCw)); material.clearcoat += 0.35 * uLotion * (1.0 - gCw);')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 1.0, vHw); material.clearcoat *= 1.0 - vHw; material.specularColor *= 1.0 - 0.85 * vHw; material.specularF90 *= 1.0 - 0.85 * vHw; material.sheenColor *= (1.0 - vHw);\n' +
           'material.roughness = mix(material.roughness, gRough, gCw); material.roughness = clamp(material.roughness + (skinH(vOP) - 0.5) * 0.14 * (1.0 - gCw), 0.05, 1.0); material.roughness = mix(material.roughness, 0.06, gDrop * (1.0 - gCw)); material.clearcoat = mix(material.clearcoat, 1.0, gDrop * (1.0 - gCw)); material.clearcoat *= 1.0 - gCw; material.specularColor *= 1.0 - 0.45 * gCw; material.sheenColor = mix(material.sheenColor, vec3(0.25), gCw);');
-    sh.vertexShader = dqs('varying float vLip;\nuniform vec4 uTopOv; uniform vec4 uPSh; uniform vec3 uPAd; uniform vec4 uPCh;\n' + sh.vertexShader.replace('vOP = position;', 'vOP = position; vLip = max(-zone, 0.0); vArm = max(zone, 0.0);')
+    sh.vertexShader = dqs('varying float vLip;\nuniform vec4 uTopOv; uniform vec4 uPSh; uniform vec3 uPAd; uniform vec4 uPCh; uniform vec3 uTuck; uniform float uClothOn;\n' + sh.vertexShader.replace('vOP = position;', 'vOP = position; vLip = max(-zone, 0.0); vArm = max(zone, 0.0);')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+// under a loose top the skin is drawn a little further in, so it never pokes through the fabric (uTuck: hem, top, depth)
+if (uTuck.z > 0.0 && uClothOn > 0.5) transformed -= normal * uTuck.z * smoothstep(uTuck.x - 0.045, uTuck.x - 0.01, position.y) * (1.0 - smoothstep(uTuck.y - 0.06, uTuck.y - 0.02, position.y)) * (1.0 - min(1.0, max(zone, 0.0) * 2.0));
 if (uTopOv.w > 0.5 && abs(uTopOv.y - 4.0) < 0.5 && zone > 0.0) { vec3 pa = vec3(abs(position.x), position.yz); float sl = dot(pa - uPSh.xyz, uPAd) / uPCh.w;
   float b = smoothstep(-0.04, 0.015, sl) * (1.0 - smoothstep(0.05, 0.1, sl)) * min(1.0, zone * 1.6); transformed += normal * b * 0.012 * uPCh.w; }`));
     sh.fragmentShader = 'varying float vLip;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 0.34, 0.75 * gMkLip); material.clearcoat = max(material.clearcoat, 0.18 * gMkLip); material.roughness = clamp(material.roughness + uSkR * (1.0 - gCw) * (1.0 - gMkLip), 0.06, 1.0); material.clearcoat = clamp(material.clearcoat + uSkCC * (1.0 - gCw), 0.0, 1.0);\n#ifdef USE_SHEEN\nmaterial.sheenColor *= 1.0 + uVel * 2.5 * (1.0 - gCw);\n#endif\n material.roughness = mix(material.roughness, 0.3, 0.5 * gMkHi);');
@@ -819,7 +836,7 @@ function updateHorns() {
 }
 function hairMaterial(w, shade) {
   return new THREE.ShaderMaterial({
-    uniforms: {...hairU, uColor: {value: new THREE.Color()}, uW: {value: w}, uShade: {value: shade}, uMinA: {value: w < 0.0005 ? 0.22 : 1}},
+    uniforms: {...hairU, uColor: {value: new THREE.Color()}, uW: {value: w}, uShade: {value: shade}, uMinA: {value: w < 0.0005 ? 0.22 : 1}, uSpec: {value: 1}},
     alphaToCoverage: true, side: THREE.DoubleSide,
     vertexShader: `attribute vec3 aTan; attribute float aSide; attribute float aT; attribute float aVar;
       uniform float uW; uniform float uPix; uniform float uMinA; uniform float uThick; varying vec3 vT; varying vec3 vV; varying float vt; varying float vVar; varying float vA; varying float vS;
@@ -827,14 +844,14 @@ function hairMaterial(w, shade) {
         vec3 S = normalize(cross(T, V) + vec3(1e-7)); float w = uW * (uMinA > 0.9 ? uThick : 1.0) * (1.0 - 0.6 * aT * aT), wp = max(w, (uMinA > 0.9 ? 1.15 : 0.75) * dist * uPix);
         p += S * aSide * wp; vT = T; vV = V; vt = aT; vVar = aVar; vA = max(w / wp, uMinA); vS = aSide;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-    fragmentShader: `uniform vec3 uColor; uniform vec3 uL; uniform vec3 uL2; uniform vec3 uKc; uniform vec3 uRc; uniform float uAmb; uniform float uShade; uniform float uMinA; uniform float uOp; varying vec3 vT; varying vec3 vV; varying float vt; varying float vVar; varying float vA; varying float vS;
+    fragmentShader: `uniform vec3 uColor; uniform vec3 uL; uniform vec3 uL2; uniform vec3 uKc; uniform vec3 uRc; uniform float uAmb; uniform float uShade; uniform float uSpec; uniform float uMinA; uniform float uOp; varying vec3 vT; varying vec3 vV; varying float vt; varying float vVar; varying float vA; varying float vS;
       float ks(vec3 T, vec3 H, float e){ float d = dot(T, H); return pow(sqrt(max(0.0, 1.0 - d * d)), e); }
       void main(){ vec3 T = normalize(vT), V = normalize(vV);
         float TL = dot(T, uL), diff = sqrt(max(0.0, 1.0 - TL * TL)), TL2 = dot(T, uL2), diff2 = sqrt(max(0.0, 1.0 - TL2 * TL2));
         float occ = 0.35 + 0.65 * smoothstep(0.0, 0.6, vt);
         vec3 H = normalize(uL + V), Hs = normalize(H + T * 0.12), Hs2 = normalize(H - T * 0.18);
         vec3 c = uColor * vVar * uShade * (0.18 * uAmb + 0.85 * diff * uKc + 0.25 * diff2 * uRc) * occ;
-        c += (vec3(0.22) * ks(T, Hs, 60.0) + uColor * 0.8 * ks(T, Hs2, 22.0)) * uKc * occ;
+        c += (vec3(0.22) * ks(T, Hs, 60.0) + uColor * 0.8 * ks(T, Hs2, 22.0)) * uKc * occ * uSpec;
         float edge = 1.0 - smoothstep(0.55, 1.0, abs(vS));
         gl_FragColor = vec4(c, uMinA > 0.9 ? uOp * (1.0 - smoothstep(0.93, 1.0, vt) * 0.5) : clamp(vA * (0.55 + 0.45 * edge) * (1.0 - smoothstep(0.88, 1.0, vt) * 0.6), 0.0, 1.0));
         #include <tonemapping_fragment>
@@ -1458,7 +1475,7 @@ function buildStrands() {
     const data = A.growStrands(a.type, roots, b.u * (L.face ? 1 : F.s / b.u), a.len ?? 1, a.id * 977 + 5);
     if (b === HV) for (let i = 0; i < data.rest.length; i += 3) { data.rest[i] += HOFF[0]; data.rest[i + 1] += HOFF[1]; data.rest[i + 2] += HOFF[2]; }
     const st = new Strands(a, data);
-    if (a.type === 'brow') st.mat.uniforms.uShade.value = (spec.shade ?? 1) * S.p.browDark;
+    if (a.type === 'brow') { st.mat.uniforms.uShade.value = (spec.shade ?? 1) * S.p.browDark; st.mat.uniforms.uSpec.value = 0.12; } // short, matte hairs: a full shine turned them pale
     strands.push(st);
   }
 }
@@ -1489,7 +1506,7 @@ function braidTex() {
 // (worked out per pixel, so the pattern has no seam). The scalp mesh is coarse, so the hairline is drawn per pixel
 // too, from the same shape as anatomy.js, its edge broken up strand by strand and softened (alpha to coverage)
 function capMaterial() {
-  const m = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4});
+  const m = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide}); // both sides: near the ears you look in under its edge
   m.alphaToCoverage = true;
   const HL = A.HAIRLINE.map(([z, y]) => `vec2(${z.toFixed(4)}, ${y.toFixed(4)})`).join(', ');
   BRAID.uBangs = {value: S.p.bangs ? 1 : 0};
@@ -1627,7 +1644,9 @@ class Braid {
         const fx = P[j0] + ex * f, fy = P[j0 + 1] + ey * f, fz = P[j0 + 2] + ez * f;
         if (i > 1) { Q[j0] += (fx - px) * 0.9; Q[j0 + 1] += (fy - py) * 0.9; Q[j0 + 2] += (fz - pz) * 0.9; }
         // her body, then the floor or whatever she lies on; a push adds no speed, and it slides with some friction
-        braidPush(fx, fy, fz, cols, r); px = _bp[0]; py = Math.max(fl, _bp[1]); pz = _bp[2];
+        braidPush(fx, fy, fz, cols, r);
+        if (this === BRAID.main) for (const g of [GARM.top, GARM.outer]) if (g?.sim.layE) tubePush(g.sim, _bp, 0, r + 0.004, 0.06); // and over what she wears
+        px = _bp[0]; py = Math.max(fl, _bp[1]); pz = _bp[2];
         if (px !== fx || py !== fy || pz !== fz) { const kx = px - fx, ky = py - fy, kz = pz - fz; Q[j] += kx + (px - kx - Q[j]) * 0.3; Q[j + 1] += ky + (py - ky - Q[j + 1]) * 0.3; Q[j + 2] += kz + (pz - kz - Q[j + 2]) * 0.3; }
         P[j] = px; P[j + 1] = py; P[j + 2] = pz;
       }
@@ -1805,7 +1824,7 @@ function hairExtras() {
       } else if (kind === 'wrap') {
         const hm = new THREE.MeshStandardMaterial({color: S.p.hair, map: braidTex(), roughness: 0.55});
         const geo = new THREE.CylinderGeometry(1.12, 1.05, 4, 24, 24, true), pp = geo.attributes.position, v = new THREE.Vector3();
-        for (let i = 0; i < pp.count; i++) { v.fromBufferAttribute(pp, i); const a = Math.atan2(v.z, v.x), f = 1 + 0.07 * Math.sin(a * 2 + v.y * 5.5); pp.setXYZ(i, v.x * f, v.y + 1.6, v.z * f); }
+        for (let i = 0; i < pp.count; i++) { v.fromBufferAttribute(pp, i); const a = Math.atan2(v.z, v.x), f = (1 + 0.07 * Math.sin(a * 2 + v.y * 5.5)) * (1 - 0.35 * Math.abs(v.y / 2) ** 6); pp.setXYZ(i, v.x * f, v.y + 1.6, v.z * f); }
         geo.computeVertexNormals(); add(geo, hm).userData.hair = true;
       }
       HX.g = g; hairRoot.add(g);
@@ -1817,7 +1836,7 @@ const _hxA = new THREE.Vector3(), _hxB = new THREE.Vector3(), _hxX = new THREE.V
 function hairExtrasSync() {
   const g = HX.g, t = BRAID.main?.tie; if (!g) return;
   g.visible = !!t?.visible && !BRAID.hide; if (!g.visible) return;
-  g.position.copy(t.position); const r = t.scale.x * (BRAID.main.pony ? 2.1 : 1.5); g.scale.setScalar(r); // as wide as the gathered hair, not the thin band inside it
+  g.position.copy(t.position); const r = t.scale.x * (BRAID.main.pony ? 2.1 : 1.5); g.scale.setScalar(r); if (HX.kind === 'wrap' && !BRAID.main.pony) g.scale.set(r * 0.8, r * 0.42, r * 0.8); // as wide as the gathered hair, not the thin band inside it
   // the tie's axis runs along the hair; the bow faces away from her head
   _hxA.set(0, 1, 0).applyQuaternion(t.quaternion);
   hairRoot.worldToLocal(bonesObj.head.getWorldPosition(_hxB)); _hxB.subVectors(t.position, _hxB); _hxB.addScaledVector(_hxA, -_hxB.dot(_hxA));
@@ -1831,7 +1850,6 @@ const bangsW = q => {
   const ax = Math.abs(q[0]), ye = 0.166 - 0.6 * ax - 14.0 * ax * ax, sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   return sm(ye - 0.008, ye + 0.01, q[1]) * (1 - sm(0.064, 0.074, ax)) * sm(0.0, 0.02, q[2]) * sm(0.055, 0.065, q[1]);
 };
-const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 // ---------------- body colliders (for the braid) ----------------
 // Limb, neck, shoulder and torso sizes measured from her mesh, rebuilt whenever her shape changes.
 const LIMB_R = {}; // per limb bone: [radius near its start, radius near its end], measured from the mesh
@@ -1975,7 +1993,7 @@ function dropGarment(k) {
 }
 function buildGarments() {
   if (!MH || !SK || !cache.body) return;
-  if (S.p.clothSim === false) { for (const k of GKEYS) dropGarment(k); U.uSim.value.set(0, 0); return; }
+  if (S.p.clothSim === false) { for (const k of GKEYS) dropGarment(k); U.uSim.value.set(0, 0); U.uTuck.value.set(0, 0, 0); return; }
   const shapeKey = [hairKey, S.p.mWeight, S.p.hips, S.p.glutes, S.p.thighs, S.p.hipWidth, S.p.thighGap, S.p.cup, S.p.bust, S.p.waist, S.p.belly, S.p.fabric, S.p.fit].join('|');
   const u = SK.pelvis.u ?? 1, dom = cache.body.info.dom, brW = cache.body.info.brW, pos = cache.body.m.pos, nb = MH.nBody;
   const skirtTop = SK.pelvis.t[1] + 0.085 * u;
@@ -2016,7 +2034,7 @@ function buildGarments() {
       let apex = -1e9, ay = 0;
       for (let v = 0; v < nb; v++) if (brW[v] > 0.4 && pos[3 * v + 2] > apex) { apex = pos[3 * v + 2]; ay = pos[3 * v + 1]; }
       const kind = TOP_SIM[S.p.top], top = ay + (kind === 'band' ? 0.065 : 0.06) * u;
-      let hem = kind === 'band' ? ay - 0.065 * u : kind === 'short' ? top - 0.1 * u : SK.pelvis.t[1] + 0.03 * u;
+      let hem = kind === 'band' ? ay - 0.065 * u : kind === 'short' ? top - 0.1 * u : SK.pelvis.t[1] + 0.008 * u; // just past the painted hem, so that never shows below it
       const dress = DRESS[S.p.top];
       const kneeY = (SK.shin_L.t[1] + SK.shin_R.t[1]) / 2, ankY = (SK.foot_L.t[1] + SK.foot_R.t[1]) / 2;
       if (dress) hem = dress === 'knee' ? kneeY + 0.04 * u : dress === 'midi' ? kneeY * 0.45 + ankY * 0.55 + 0.04 * u : dress === 'floor' ? ankY - 0.02 * u : ankY + 0.07 * u;
@@ -2024,13 +2042,14 @@ function buildGarments() {
       const hipY = SK.pelvis.t[1] + 0.04 * u, flare = dress ? y => (y > hipY ? -0.25 : dress === 'knee' ? 0.12 : dress === 'midi' ? 0.17 : dress === 'floor' ? 0.34 : 0.1) : () => -0.25;
       if (SKIRT_LEN[S.p.bottom]) hem = Math.max(hem, skirtTop + 0.006); // ends just above the waistband; the painted top fills the rest
       const ab = A.BONES.indexOf('abdomen'), pb = A.BONES.indexOf('pelvis');
-      GARM.top = {key: tk, bone: 'chest', col: 'topCol', sim: makeTube('chest', top, hem, 0.0035, fitPad(dress === 'floor' ? 0.02 : dress ? 0.015 : 0.012), y => flare(y) + fitFl()),
+      GARM.top = {key: tk, tuck: [Math.max(hem, SK.pelvis.t[1] - 0.05 * u), top, 0.011 * u], bone: 'chest', col: 'topCol', sim: makeTube('chest', top, hem, 0.0035, fitPad(dress === 'floor' ? 0.02 : dress ? 0.015 : 0.012), y => flare(y) + fitFl()),
         ells: [...ellSlabs('abdomen', v => dom[v] === ab, 1.04), ...ellSlabs('pelvis', v => dom[v] === pb, 1.03),
           ellAround('breast_L', v => brW[v] > 0.5 && pos[3 * v] > 0, 1.16), ellAround('breast_R', v => brW[v] > 0.5 && pos[3 * v] < 0, 1.16)].filter(Boolean),
         // forearms and hands push the fabric inward (see 'in' in cloth.js), so it stays between hand and hip
         caps: [['forearm_L', 'hand_L', 1], ['forearm_R', 'hand_R', 1], ...(dress ? [['thigh_L', 'shin_L'], ['shin_L', 'foot_L'], ['thigh_R', 'shin_R'], ['shin_R', 'foot_R']] : [])]};
     }
   }
+  if (GARM.top) GARM.top.sim.shellRows = 7; // the ribs under the bust have no collider: the fabric keeps outside its own rest shape there
   // the outer layer: from just under the bust to its hem, open down the front, over whatever she wears
   const ok = OUTERS[S.p.outer] ? [S.p.outer, shapeKey, S.p.top, S.p.bottom].join('|') : '';
   if ((GARM.outer?.key ?? '') !== ok) {
@@ -2080,7 +2099,38 @@ function buildGarments() {
     g.mesh.userData.group = 'cloth';
     scene.add(g.mesh);
   }
-  U.uSim.value.set(GARM.top ? 1 : 0, GARM.bottom ? 1 : 0);
+  U.uSim.value.set(GARM.top ? 1 : 0, GARM.bottom ? 1 : 0); U.uTuck.value.fromArray(GARM.top?.tuck ?? [0, 0, 0]);
+}
+// Fabric as something to stay outside of: the tube t, read once a frame in the chest's frame (e), then asked how far out
+// it reaches at a point's own height and angle. A jacket stays outside the top under it, and the braid outside both.
+function tubeRead(t, e) {
+  const n = t.W * t.H, L = t.layL ??= new Float32Array(n * 3), P = t.P, s2 = e[0] * e[0] + e[1] * e[1] + e[2] * e[2] || 1;
+  for (let k = 0; k < 3 * n; k += 3) { const x = P[k] - e[12], y = P[k + 1] - e[13], z = P[k + 2] - e[14];
+    L[k] = (e[0] * x + e[1] * y + e[2] * z) / s2; L[k + 1] = (e[4] * x + e[5] * y + e[6] * z) / s2; L[k + 2] = (e[8] * x + e[9] * y + e[10] * z) / s2; }
+  if (t.layC === undefined) { let cx = 0, cz = 0; for (let j = 0; j < t.W; j++) { cx += t.local[3 * j] / t.W; cz += t.local[3 * j + 2] / t.W; } t.layC = [cx, cz]; }
+  t.layE = e; t.layS = s2;
+}
+// moves the point P[k..k+2] out to gap past the tube (at most lim at a time); true if it moved, the shift left in _td
+const _td = [0, 0, 0];
+function tubePush(t, P, k, gap, lim) {
+  const e = t.layE, L = t.layL, W = t.W, H = t.H, [cx, cz] = t.layC, x = P[k] - e[12], y = P[k + 1] - e[13], z = P[k + 2] - e[14];
+  const qx = (e[0] * x + e[1] * y + e[2] * z) / t.layS, qy = (e[4] * x + e[5] * y + e[6] * z) / t.layS, qz = (e[8] * x + e[9] * y + e[10] * z) / t.layS;
+  const dx = qx - cx, dz = qz - cz, r = Math.hypot(dx, dz); if (r < 1e-4) return false;
+  // which columns lie at this angle; an open front runs from one edge of its gap round the back to the other
+  let f = Math.atan2(dz, dx) / TAU; f -= Math.floor(f);
+  if (t.open) { f = ((f - 0.25 - t.open / 2 / TAU) % 1 + 1) % 1 * TAU / (TAU - t.open) * (W - 1); if (f > W - 1) return false; } else f *= W;
+  const j0 = Math.floor(f) % W; let need = 0;
+  for (const j of [j0, t.open ? Math.min(W - 1, j0 + 1) : (j0 + 1) % W]) for (let i = 0; i + 1 < H; i++) {
+    const a = 3 * (i * W + j), b = a + 3 * W, ya = L[a + 1], yb = L[b + 1]; if (qy > ya || qy < yb) continue;
+    const u = (ya - qy) / (ya - yb || 1); need = Math.max(need, Math.hypot(L[a] + (L[b] - L[a]) * u - cx, L[a + 2] + (L[b + 2] - L[a + 2]) * u - cz)); break;
+  }
+  if (!need || r >= need + gap) return false;
+  const m = Math.min(lim, need + gap - r) / r, mx = dx * m, mz = dz * m;
+  for (let c = 0; c < 3; c++) { _td[c] = e[c] * mx + e[8 + c] * mz; P[k + c] += _td[c]; }
+  return true;
+}
+function layerOver(o, t, gap) {
+  for (let v = o.W; v < o.W * o.H; v++) if (tubePush(t, o.P, 3 * v, gap, 0.05)) for (let c = 0; c < 3; c++) o.Q[3 * v + c] += _td[c]; // moved, not thrown
 }
 const _cgp = new THREE.Vector3(), _cgq = new THREE.Vector3(), _cgmi = new THREE.Matrix4();
 function stepGarments(dt) {
@@ -2114,6 +2164,8 @@ function stepGarments(dt) {
     if (g.sim.init && Math.hypot(e[12] - P[0], e[13] - P[1], e[14] - P[2]) > 0.8) g.sim.init = false;
     g.sim.sub = PERF.on ? 2 : 3;
     g.sim.step(Math.min(dt, 1 / 30), e, cols, G.grav, wind);
+    if (k === 'outer' && GARM.top?.sim.layE) layerOver(g.sim, GARM.top.sim, 0.012);
+    if (k === 'top' || k === 'outer') tubeRead(g.sim, e);
     { const W = g.sim.W, W1 = W + 1, Hh = g.sim.H, R2 = g.posR;
       for (let i = 0; i < Hh; i++) { R2.set(P.subarray(3 * i * W, 3 * (i + 1) * W), 3 * i * W1); R2[3 * (i * W1 + W)] = P[3 * i * W]; R2[3 * (i * W1 + W) + 1] = P[3 * i * W + 1]; R2[3 * (i * W1 + W) + 2] = P[3 * i * W + 2]; } }
     g.mesh.geometry.attributes.position.needsUpdate = true;
@@ -5546,6 +5598,7 @@ const SFX = (() => {
   return {get ac() { return ctx(); }, get out() { return out; }, motion, whisper, kiss, giggle, laugh, sigh, puff, hum: humTune, clink, shutter, heartbeat, get vol() { return vol; }, hit, swing, down, revive, stopHum, splash, beep,
     setOn(v) { on = v; if (!v) stopHum(0.2); if (v) ctx(); }, setVol(v) { vol = v; if (out) out.gain.value = v; }, get on() { return on; }};
 })();
+for (const ev of ['pointerup', 'keyup']) addEventListener(ev, () => setTimeout(() => SFX.ac, 0), {once: true}); // ready before the first sound, so that one does not stall a frame
 function stepLife(dt) {
   if (!SK || !bonesObj.head) return;
   const wk = Math.max(WET.k, S.p.skWet ?? 0); U.uWet.value = wk; // the Wet look slider
@@ -7230,11 +7283,11 @@ const GYM_BLK = (() => { const b = [], B = (x, z, hx, hz) => b.push([x - hx, x +
 // More equipment round the rubber floor (treadmill, exercise bike, battle ropes, monkey bars, bench press, squat
 // rack, kettlebells, balance beam, plyo box, resistance bands, cable machine); workouts that count: reps and sets
 // she counts aloud, tiring as she goes, resting between sets, whole plans and a fitness watch; games on the open
-// lawn: sprint races against two look-alike friends, warm-up drills, a ball and a frisbee, tug of war; and the
+// lawn: warm-up drills, a ball and a frisbee; and the
 // park itself: time of day with lamps at night, drizzle and falling leaves, people working out and a coach, a gym
 // outfit with a headband and trainers, and a workout track the jumping keeps time with.
 const GX2 = {speed: +(localStorage.getItem('bc_gspd') ?? 1), wt: localStorage.getItem('bc_gwt') || 'mid', tod: localStorage.getItem('bc_gtod') || 'midday', wx: localStorage.getItem('bc_gwx') || 'clear',
-  people: localStorage.getItem('bc_gppl') !== '0', count: localStorage.getItem('bc_gcnt') !== '0', built: false, fit: null, ph: 0, boxH: 0.45, tread: null, belt: null, bike: null, pedal: null, seat: null,
+  count: localStorage.getItem('bc_gcnt') !== '0', built: false, fit: null, ph: 0, boxH: 0.45, tread: null, belt: null, bike: null, pedal: null, seat: null,
   ropes: [], anchor: null, mbY: 2.3, mbars: null, benchTop: null, bar1: null, bar2: null, kb: null, kbRest: null, band: null, band2: null, cables: [], lamps: [], lampL: [], rain: null, leaves: null, skies: {}};
 const GBEAT = 60 / 128;
 const gB = d => MUS.on && MUS.tr === 'workout' ? GBEAT * Math.max(1, Math.round(d / GBEAT)) : d; // a rep stretched to whole beats of the workout track
@@ -7346,8 +7399,6 @@ function buildGymX() {
     GBALL.m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 16), new THREE.MeshStandardMaterial({map: bt, roughness: 0.55})); GBALL.m.castShadow = true; GBALL.m.visible = false; g.add(GBALL.m);
     GDISC.m = new THREE.Mesh(wLathe([[0, 0.012], [0.1, 0.01], [0.13, 0.0], [0.135, -0.012], [0.125, -0.02]], 32), new THREE.MeshStandardMaterial({color: '#ff6a3d', roughness: 0.4, side: THREE.DoubleSide})); GDISC.m.castShadow = true; GDISC.m.visible = false; g.add(GDISC.m); }
   // the tug-of-war rope
-  { GTUG.rope = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({color: '#c9a870', roughness: 0.95})); GTUG.rope.castShadow = true; GTUG.rope.frustumCulled = false; GTUG.rope.visible = false; g.add(GTUG.rope);
-    GTUG.flag = M(new THREE.PlaneGeometry(0.12, 0.2), new THREE.MeshStandardMaterial({color: '#e33', side: THREE.DoubleSide}), 0, 0, 0, false); GTUG.flag.visible = false; }
   // weather: drizzle round the camera, leaves drifting down round her
   { const N = 900, pos = new Float32Array(N * 6), geo = new THREE.BufferGeometry(); GX2.rainP = [];
     for (let i = 0; i < N; i++) GX2.rainP.push([(Math.random() - 0.5) * 16, Math.random() * 7, (Math.random() - 0.5) * 16]);
@@ -7420,11 +7471,11 @@ function gwTick(dt) {
     if (r > it.rest) gwNext();
   }
 }
-// the coach's words: a caption at the bottom (and the look-alike coach claps)
-function coachSay(t) { if (!GX2.people || !GYM.on) return; const e = $('coachcap'); if (!e) return; e.textContent = 'Coach: ' + t; e.hidden = false; clearTimeout(coachSay.h); coachSay.h = setTimeout(() => e.hidden = true, 2600); GCREW.clap = time; }
+// a word of encouragement: a caption at the bottom
+function coachSay(t) { if (!GYM.on) return; const e = $('coachcap'); if (!e) return; e.textContent = t; e.hidden = false; clearTimeout(coachSay.h); coachSay.h = setTimeout(() => e.hidden = true, 2600); }
 const GINT = {treadrun: 0.75, bikeride: 0.65, ropes: 1, monkey: 0.8, bench: 0.7, bsquat: 0.8, kbswing: 0.9, goblet: 0.7, beam: 0.3, boxjump: 0.95, stepup: 0.7, bandwalk: 0.5, bandpull: 0.4, cablerow: 0.55, cablepress: 0.55,
   highknees: 0.9, buttkicks: 0.85, gshuffle: 0.8, cartwheel: 0.7, squat: 0.7, lunge: 0.65, pushup: 0.75, crunch: 0.5, jjack: 0.8, pullup: 0.9, dips: 0.8, boxing: 0.85, curls: 0.45, skip: 0.85, yplank: 0.5, yflow: 0.2,
-  run: 0.85, walk: 0.2, kick: 0.5, catchj: 0.6, throwd: 0.3, tugwar: 0.9, jump: 0.5, cheer: 0.3, restknees: 0.1, shakeout: 0.1, gymdrink: 0, wipebrow: 0};
+  run: 0.85, walk: 0.2, kick: 0.5, catchj: 0.6, throwd: 0.3, jump: 0.5, cheer: 0.3, restknees: 0.1, shakeout: 0.1, gymdrink: 0, wipebrow: 0};
 function gwBody(dt) {
   const m = G.motion, I = GYM.on ? (GINT[m] ?? 0) * (m === 'treadrun' || m === 'bikeride' ? 0.6 + 0.4 * GX2.speed : 1) : 0;
   // fatigue climbs while she works and eases when she rests: it slows her reps, brings up a sweat, speeds her breath
@@ -7448,79 +7499,10 @@ function gwHud() {
   const w = `<span class="watch">♥ ${Math.round(GW.hr)} bpm · ${Math.round(GW.cal)} kcal · ${Math.round(GW.steps).toLocaleString()} steps${GW.GF > 0.15 ? ' · tired ' + Math.round(GW.GF * 100) + '%' : ''}</span>`;
   const h = (a ? a + '<br>' : '') + w; if (e.innerHTML !== h) e.innerHTML = h;
 }
-// ---- her look-alike friends in the park: working out at their own spots, racing her, a tug of war, and a coach
-const GCREW = {list: [], busy: false, tried: false, clap: -9};
-const GCREW_SPOT = [{k: 'A', at: [-1.3, 3.4], yaw: 0.3, m: 'jjack'}, {k: 'B', at: [1.2, 2.9], yaw: -0.3, m: 'kbswing'}, {k: 'C', at: [7.4, 2.6], yaw: -0.6, m: 'lunge'}, {k: 'coach', at: [2.5, 4.1], yaw: -0.5, m: 'coach'}];
-async function buildGymCrew() {
-  if (CREW.busy || GCREW.busy || !bodyMesh || !GYM.built) return;
-  GCREW.busy = true; GCREW.tried = true;
-  for (const C of GCREW.list) { C.g.parent?.remove(C.g); for (const m of C.mats) m.dispose(); for (const g of C.geos) g.dispose(); } GCREW.list = [];
-  const n = GCREW_SPOT.length;
-  const looks = await crewLooks(n, ['Ideal', 'Curvy', 'Ideal', 'Curvy'], () => { S.p.base = 'none'; S.p.top = 'sportsbra'; S.p.bottom = choose(['leggings', 'bike']); }, 'Her look-alikes are coming to the park…', dupLooks(n));
-  looks.forEach((C, i) => { const R = GCREW_SPOT[i]; C.role = R; C.m = R.m; C.t0 = time - Math.random() * 10; C.prev = null; C.x = R.at[0]; C.z = R.at[1]; C.yaw = R.yaw; C.b = 0; C.goal = null; C.ph = 0; GYM.grp.add(C.g); GCREW.list.push(C); });
-  GCREW.busy = false;
-}
-function crewSet(C, m) { if (C.m !== m) { C.prev = {m: C.m, t0: C.t0}; C.m = m; C.t0 = time; } }
-function stepGymCrew(dt) {
-  if (GYM.on && GX2.people && !GCREW.list.length && !GCREW.busy && !CREW.busy && !GCREW.tried && bodyMesh && !first && strands.length && performance.now() > (GCREW.at ??= performance.now() + 2500) && !ACT.cur && !ACT.q.length && !ACT.at) buildGymCrew();
-  for (const C of GCREW.list) C.g.visible = GYM.on && (GX2.people || C === GRACE.A || C === GRACE.B || C === GTUG.C);
-  if (!GYM.on) return;
-  for (const C of GCREW.list) {
-    if (!C.g.visible) continue;
-    const u = C.u;
-    if (C.goal) { // walking (or running) somewhere: turn toward it and go
-      const dx = C.goal[0] - C.x, dz = C.goal[1] - C.z, d = Math.hypot(dx, dz), v = (C.goal[2] ?? 1) * u;
-      if (d < 0.05) { C.goal[3]?.(); C.goal = null; }
-      else { const a = Math.atan2(dx, dz); C.yaw += wrapA(a - C.yaw) * Math.min(1, dt * 6); const s = Math.min(d, v * dt); C.x += dx / d * s; C.z += dz / d * s; C.ph += dt * (v > 1.6 * u ? 1.45 : 0.95) * (v > 1.6 * u ? v / (2.6 * u) : 1); crewSet(C, v > 1.6 * u ? 'crun' : 'cwalk'); }
-    } else if (C.face !== undefined) { C.yaw += wrapA(C.face - C.yaw) * Math.min(1, dt * 4); }
-    if (C.role.k === 'coach' && !C.goal) crewSet(C, time - GCREW.clap < 1.6 ? 'cheer' : 'coach');
-    GX2.ph = C.ph;
-    const p = crewSample(C.m, C.t0, C); if (!p) continue;
-    const bl = C.prev ? s3(Math.min(1, (time - C.t0) / 0.6)) : 1, q = bl < 1 ? crewSample(C.prev.m, C.prev.t0, C) : null; if (bl >= 1) C.prev = null;
-    crewFK(C, p, q, bl);
-    const P = C.P; let low = Infinity; for (const n of A.MAIN_BONES) low = Math.min(low, P[n].y - (n.startsWith('foot') ? 0.065 : n === 'head' ? 0.1 : 0.05) * u); for (const n of A.BONES) P[n].y -= low;
-    if (p.air) for (const n of A.BONES) P[n].y += p.air * u;
-    C.g.position.set(C.x, C.b, C.z); C.g.rotation.set(0, C.yaw, 0);
-    for (const n of A.BONES) { const b = C.bones[n]; b.position.copy(P[n]); b.quaternion.copy(C.D[n]).multiply(C.RQ[n]); }
-    crewHair(C);
-  }
-}
-function crewHome(C) { const R = C.role; C.goal = [R.at[0], R.at[1], 1, () => { C.face = R.yaw; crewSet(C, R.m); }]; C.face = undefined; }
-// ---- a sprint race down the back straight: her in lane one, two friends beside her
-const GRACE = {st: null, A: null, B: null, t: 0, res: []};
-const GLANE = [-11.88, -12.83, -13.78], GX0 = -8, GX1 = 8;
-function raceGo() {
-  if (!GYM.on || GRACE.st) return;
-  if (GCREW.list.length < 2) { showHint(GX2.people ? 'Her friends are still on their way; try again in a moment' : 'Turn on "People in the park" to race her friends', 2600); if (!GCREW.list.length && !GCREW.busy) { GCREW.tried = false; GX2.people = true; syncGymX(); } return; }
-  actCancel(); gwStop();
-  const [A, B] = GCREW.list; GRACE.A = A; GRACE.B = B; GRACE.st = 'walk'; GRACE.res = [];
-  ACT.q = [{walk: [GX0, GLANE[0]]}, {face: Math.PI / 2}, {fn: () => { ACT.at = 'gym'; }}, {play: 'idle', t: 0.1}]; ACT.cur = null;
-  [A, B].forEach((C, i) => { C.face = undefined; C.goal = [GX0, GLANE[i + 1], 1.4, () => { C.face = Math.PI / 2; crewSet(C, 'idle'); C.ready = true; }]; C.ready = false; });
-  showHint('A race! Walking to the start line…', 2500); if (VOICE.on) cue('say:Race you!');
-}
-function stepGRace(dt) {
-  const R = GRACE; if (!R.st) return;
-  const her = () => Math.abs(ROOT.x - GX0) < 0.1 && Math.abs(ROOT.z - GLANE[0]) < 0.1 && !ACT.cur && !ACT.q.length;
-  if (R.st === 'walk' && R.A.ready && R.B.ready && her()) { R.st = 'marks'; R.t = time; showHint('On your marks…', 1200); }
-  if (R.st === 'marks' && time - R.t > 1.3) { R.st = 'set'; showHint('Set…', 900); }
-  if (R.st === 'set' && time - R.t > 2.3 + Math.random() * 0.02) { R.st = 'go'; R.t = time; showHint('GO!', 900); coachSay('Go go go!');
-    ACT.q = [{walk: [GX1 + 1.5, GLANE[0]], run: true}, {play: 'idle', t: 0.1}]; ACT.cur = null;
-    [R.A, R.B].forEach((C, i) => { C.v = 2.45 + Math.random() * 0.55; C.goal = [GX1 + 1.5, GLANE[i + 1], C.v]; }); }
-  if (R.st === 'go') {
-    const fin = (who, x) => { if (x >= GX1 && !R.res.includes(who)) R.res.push(who); };
-    fin('her', ROOT.x); fin('A', R.A.x); fin('B', R.B.x);
-    if (R.res.length === 3 || time - R.t > 20) { R.st = 'done'; R.t = time; const pl = R.res.indexOf('her') + 1;
-      showHint(pl === 1 ? 'She won the race!' : pl === 2 ? 'Second, by a nose!' : 'Third this time!', 3000);
-      if (VOICE.on) cue(pl === 1 ? choose(['say:I won!', 'say:Yes! First!']) : choose(['say:You\'re fast!', 'say:No fair!', 'laugh']));
-      ACT.q = [{walk: [GX1 + 2.2, GLANE[0]]}, {play: pl === 1 ? 'cheer' : 'restknees', t: 3}, {play: 'idle', t: 0.1}]; ACT.cur = null;
-      [R.A, R.B].forEach((C, i) => { C.goal = [GX1 + 2.2, GLANE[i + 1], 0.9, () => { C.face = -Math.PI / 2; crewSet(C, R.res[0] === (i ? 'B' : 'A') ? 'cheer' : 'idle'); }]; }); } }
-  if (R.st === 'done' && time - R.t > 6) { crewHome(R.A); crewHome(R.B); R.st = null; R.A = R.B = null; }
-}
 // ---- a ball and a frisbee: thrown from where you stand, she runs after it; the ball she kicks back, the frisbee
 // she jumps to catch and throws back
 const GBALL = {m: null, p: new THREE.Vector3(), v: new THREE.Vector3(), on: false, st: null, t: 0};
 const GDISC = {m: null, p: new THREE.Vector3(), v: new THREE.Vector3(), on: false, st: null, t: 0, spin: 0};
-const _gbv = new THREE.Vector3(), _gbw = new THREE.Vector3();
 function fromCam(o, speed, lift) { // launched from in front of the camera toward a spot 4-7 m from her
   const c = camera.position, a = Math.random() * TAU, r = 3 + Math.random() * 3, tx = ROOT.x + Math.cos(a) * r, tz = ROOT.z + Math.sin(a) * r;
   o.p.set(c.x, Math.max(1.2, c.y - 0.3), c.z); const dx = tx - o.p.x, dz = tz - o.p.z, d = Math.hypot(dx, dz), T = d / speed;
@@ -7575,37 +7557,6 @@ function stepBall(dt) {
     if (D.st === 'back' && (D.p.y < 0.02 || Math.hypot(D.p.x - camera.position.x, D.p.z - camera.position.z) < 0.6)) { D.on = false; D.m.visible = false; D.st = null; }
     if (D.st === 'ground') { D.v.set(0, 0, 0); D.p.y = 0.02; if (!ACT.cur && !ACT.q.length) { ACT.q = [{walk: [D.p.x, D.p.z + 0.25]}, {play: 'pickup', t: 1.2}, {fn: () => { D.st = 'held'; D.t = time - 1; }}]; ACT.cur = null; D.st = 'fetch'; } }
   }
-}
-// ---- tug of war with a friend on the lawn
-const GTUG = {st: null, C: null, m: 0, v: 0, t: 0, rope: null, flag: null, cx: 0};
-function tugGo() {
-  if (!GYM.on || GTUG.st) return;
-  const C = GCREW.list[2] ?? GCREW.list[0]; if (!C) { showHint(GX2.people ? 'Her friends are still on their way; try again in a moment' : 'Turn on "People in the park" first', 2600); return; }
-  actCancel(); gwStop(); GTUG.C = C; GTUG.st = 'walk'; GTUG.m = 0; GTUG.v = 0; GTUG.cx = 0;
-  ACT.q = [{walk: [-1.25, 7.2]}, {face: Math.PI / 2}, {fn: () => { ACT.at = 'gym'; }}, {play: 'tugwar'}]; ACT.cur = null;
-  C.goal = [1.25, 7.2, 1.3, () => { C.face = -Math.PI / 2; crewSet(C, 'tugwar'); C.ready = true; }]; C.ready = false; C.face = undefined;
-  if (VOICE.on) cue('say:You\'re going down!');
-}
-function stepTug(dt) {
-  const T = GTUG; if (!T.st) { if (T.rope?.visible) { T.rope.visible = false; T.flag.visible = false; } return; }
-  const C = T.C, u = SK.pelvis.u;
-  if (T.st === 'walk' && C.ready && G.motion === 'tugwar' && (W.tugwar ?? 0) > 0.6) { T.st = 'pull'; T.t = time; coachSay('Pull!'); }
-  if (T.st === 'pull') {
-    T.v += ((Math.random() - 0.5) * 2.2 - T.m * 0.05) * dt; T.v *= 1 - dt * 0.6; T.m += T.v * dt;
-    const dx = T.v * dt * 0.5; ROOT.x += dx; C.x += dx; T.cx += dx;
-    if (Math.abs(T.m) > 0.6 || time - T.t > 14) { T.st = 'end'; T.t = time; const won = T.m < 0 || (Math.abs(T.m) <= 0.6 && T.cx < 0);
-      showHint(won ? 'She won the tug of war!' : 'Her friend won this one!', 2800); if (VOICE.on) cue(won ? choose(['say:I won!', 'laugh']) : choose(['say:No fair!', 'giggle']));
-      ACT.q = [{play: won ? 'cheer' : 'laugh', t: 2.6}, {play: 'idle', t: 0.1}]; ACT.cur = null; crewSet(C, won ? 'laugh' : 'cheer'); }
-  }
-  if (T.st === 'end' && time - T.t > 3) { T.st = null; crewHome(C); T.C = null; return; }
-  // the rope from her hands to her friend's, sagging a little in the middle, a red flag tied at the centre
-  if (T.st === 'pull' || T.st === 'walk') {
-    const a = bonesObj.hand_L.getWorldPosition(_gbv), b = _gbw.set(0, 0, 0); if (C.bones?.hand_L) C.bones.hand_L.getWorldPosition(b); else b.set(C.x, 0.9, C.z);
-    if (T.st === 'walk' && !C.ready) return;
-    const pts = []; for (let i = 0; i <= 16; i++) { const f = i / 16; pts.push(new THREE.Vector3(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f - 0.05 * Math.sin(f * Math.PI), a.z + (b.z - a.z) * f)); }
-    T.rope.geometry.dispose(); T.rope.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.016 * u, 6); T.rope.visible = true;
-    const mid = pts[8]; T.flag.position.set(mid.x, mid.y - 0.1, mid.z); T.flag.visible = true;
-  } else { T.rope.visible = false; T.flag.visible = false; }
 }
 // ---- time of day and weather in the park
 const GTOD = {
@@ -7716,7 +7667,6 @@ function musWorkout(t, s, ch, sp) {
 }
 // ---- every frame
 const _gx1 = new THREE.Vector3(), _gx2 = new THREE.Vector3(), _gx3 = new THREE.Vector3(), _gxq = new THREE.Quaternion();
-function handsMid(out) { bonesObj.hand_L.getWorldPosition(_gx1); bonesObj.hand_R.getWorldPosition(_gx2); return out.copy(_gx1).add(_gx2).multiplyScalar(0.5); }
 function palm(sd, out) { const h = bonesObj['hand_' + sd]; h.updateWorldMatrix(true, false); h.matrixWorld.decompose(out, _gxq, _gx3); return out.add(_gx3.set(0, 0.07 * SK.pelvis.u, 0.02 * SK.pelvis.u).applyQuaternion(_gxq)); }
 function stepGymX(dt) {
   if (!GYM.on || !GYM.built || !SK) { if (GX2.rsOn) { GX2.rsOn = false; rainSound(false); } if (GX2.rain?.visible) { GX2.rain.visible = false; GX2.leaves.visible = false; } const e = $('gymhud'); if (e && !e.hidden) e.hidden = true; return; }
@@ -7752,7 +7702,7 @@ function stepGymX(dt) {
   // the box under her as she jumps up onto it and steps down
   if (on('boxjump') || on('stepup')) { const k = m === 'boxjump' ? 'boxjump' : 'stepup', c = ((time - (MSTART[k] ?? 0)) % (k === 'boxjump' ? 3.2 : 4)) / (k === 'boxjump' ? 3.2 : 4);
     const up = k === 'boxjump' ? kf(c, [[0.24, 0], [0.32, 1], [0.66, 1], [0.78, 0]]) : kf(c, [[0.18, 0], [0.42, 1], [0.58, 1], [0.8, 0]]); ACT.fy = GX2.boxH * up; }
-  stepGRace(dt); stepTug(dt); stepBall(dt); stepGymCrew(dt); stepWx(dt); gwTick(dt); gwBody(dt);
+  stepBall(dt); stepWx(dt); gwTick(dt); gwBody(dt);
   if ((GX2.hud = (GX2.hud || 0) + dt) > 0.25) { GX2.hud = 0; gwHud(); }
 }
 // ---- the moves
@@ -7886,11 +7836,6 @@ Object.assign(MOTIONS, {
     const lt = pT('pickup', t), k = kf(lt, [[0, 0], [0.45, 1], [0.75, 1], [1.2, 0]]);
     return {br: 0.3, gnd: 1, off: [0, 0, 0], r: {pelvis: [1.1 * k, 0, 0], thigh_L: [-0.7 * k, 0, 0.05], thigh_R: [-0.5 * k, 0, -0.05], shin_L: [0.9 * k, 0, 0], shin_R: [0.6 * k, 0, 0], head: [-0.6 * k, 0, 0], upperArm_R: [-0.4 * k, 0, -0.1], upperArm_L: [-0.2 * k, 0, 0.3]}};
   },
-  tugwar(t) { // leaning back on the rope, heels dug in, hauling it in hand over hand
-    const lt = pT('tugwar', t), j = Math.sin(lt * 3.2), h = Math.max(0, Math.sin(lt * 1.6));
-    return {br: 0.8, gnd: 1, off: [0, 0, 0], pout: 0.4 + 0.2 * h, laugh: 0.3 * (1 - h), r: {pelvis: [-0.45 - 0.08 * j, 0, 0], abdomen: [-0.1, 0, 0], head: [0.35, 0, 0], thigh_L: [-0.9, 0, 0.12], shin_L: [1.0, 0, 0], foot_L: [0.35, 0, 0], thigh_R: [-0.2, 0, -0.12], shin_R: [0.7, 0, 0], foot_R: [0.3, 0, 0],
-      upperArm_L: [-0.75 + 0.15 * j, 0, 0.12], upperArm_R: [-0.75 - 0.15 * j, 0, -0.12], forearm_L: [-0.35 - 0.2 * j, 0, 0], forearm_R: [-0.35 + 0.2 * j, 0, 0]}};
-  },
   shakeout(t) { // shaking out her arms and legs between sets
     const lt = pT('shakeout', t), f = Math.sin(lt * 26), g = Math.sin(lt * 21 + 1);
     return {br: 0.9, air: 0.008 * Math.abs(Math.sin(lt * 9)), off: [0, 0, 0], laugh: 0.2, r: {upperArm_L: [0.05 * f, 0, 0.22 + 0.05 * g], upperArm_R: [-0.05 * f, 0, -0.22 - 0.05 * g], forearm_L: [-0.2 + 0.15 * f, 0, 0], forearm_R: [-0.2 - 0.15 * g, 0, 0], hand_L: [0.4 * f, 0, 0], hand_R: [0.4 * g, 0, 0], head: [0.05 * g, 0.1 * Math.sin(lt * 2), 0]}};
@@ -7908,22 +7853,16 @@ Object.assign(MOTIONS, {
     return {br: 1, gnd: 1, off: [0, 0, 0], pout: 0.3, r: {pelvis: [0.75 + 0.03 * b, 0, 0], chest: [0.04 * b, 0, 0], head: [-0.75, 0, 0], thigh_L: [-0.85, 0, 0.14], thigh_R: [-0.85, 0, -0.14], shin_L: [0.45, 0, 0], shin_R: [0.45, 0, 0],
       upperArm_L: [-0.7, 0, 0.2], upperArm_R: [-0.7, 0, -0.2], forearm_L: [-0.1, 0, 0], forearm_R: [-0.1, 0, 0]}};
   },
-  coach(t) { // the coach: hands on hips, nodding along, weight shifting
-    const lt = pT('coach', t), b = Math.sin(lt * 0.9);
-    return {br: Math.sin(lt * 1.4), off: [0, 0, 0], laugh: 0.2, r: {...GHIPS, pelvis: [0, 0, 0.04 * b], thigh_L: [0, 0, 0.06 + 0.03 * b], thigh_R: [0, 0, -0.06 + 0.03 * b], head: [0.08 * Math.sin(lt * 2.1), 0.2 * Math.sin(lt * 0.4), 0]}};
-  },
-  crun(t) { const kR = LOCO.Ar; LOCO.Ar = 0.45; const p = MOTIONS.run(GX2.ph); LOCO.Ar = kR; return {...p, off: [0, 0, 0]}; }, // a friend running, at her own stride
-  cwalk(t) { const kA = LOCO.A; LOCO.A = 0.36; const p = MOTIONS.walk(GX2.ph); LOCO.A = kA; return {...p, off: [0, 0, 0]}; }
 });
 const GXM = ['treadrun', 'bikeride', 'ropes', 'monkey', 'bench', 'bsquat', 'kbswing', 'goblet', 'beam', 'boxjump', 'stepup', 'bandwalk', 'bandpull', 'cablerow', 'cablepress', 'highknees', 'buttkicks', 'gshuffle', 'cartwheel',
-  'kick', 'throwd', 'catchj', 'pickup', 'tugwar', 'shakeout', 'gymdrink', 'wipebrow', 'restknees', 'coach', 'crun', 'cwalk'];
+  'kick', 'throwd', 'catchj', 'pickup', 'shakeout', 'gymdrink', 'wipebrow', 'restknees'];
 for (const k of GXM) W[k] = 0;
-for (const k of GXM) if (!['beam', 'treadrun', 'crun', 'cwalk', 'coach'].includes(k)) NOFLOAT.add(k);
+for (const k of GXM) if (!['beam', 'treadrun'].includes(k)) NOFLOAT.add(k);
 Object.assign(HANDS, {treadrun: 'loose', bikeride: 'fist', ropes: 'fist', monkey: 'fist', bench: 'fist', bsquat: 'fist', kbswing: 'fist', goblet: 'fist', beam: 'open', boxjump: 'loose', stepup: 'relaxed', bandwalk: 'relaxed', bandpull: 'fist',
-  cablerow: 'fist', cablepress: 'fist', highknees: 'loose', buttkicks: 'loose', gshuffle: 'loose', cartwheel: 'flat', kick: 'loose', throwd: 'fist', catchj: 'open', pickup: 'relaxed', tugwar: 'fist', shakeout: 'loose', gymdrink: 'fist', wipebrow: 'loose', restknees: 'flat', coach: 'relaxed'});
+  cablerow: 'fist', cablepress: 'fist', highknees: 'loose', buttkicks: 'loose', gshuffle: 'loose', cartwheel: 'flat', kick: 'loose', throwd: 'fist', catchj: 'open', pickup: 'relaxed', shakeout: 'loose', gymdrink: 'fist', wipebrow: 'loose', restknees: 'flat'});
 function syncGymX() {
   const s = $('gspeed'); if (s) { s.value = GX2.speed; }
-  $('gppl') && ($('gppl').checked = GX2.people); $('gcnt') && ($('gcnt').checked = GX2.count);
+  $('gcnt') && ($('gcnt').checked = GX2.count);
   gymWeight(GX2.wt); document.querySelectorAll('[data-gtod]').forEach(b => b.classList.toggle('on', b.dataset.gtod === GX2.tod)); document.querySelectorAll('[data-gwx]').forEach(b => b.classList.toggle('on', b.dataset.gwx === GX2.wx));
 }
 function initGymX() {
@@ -7938,15 +7877,14 @@ function initGymX() {
     if (d.gwt) gymWeight(d.gwt);
     if (d.gtod) gymTod(d.gtod);
     if (d.gwx) gymWx(d.gwx);
-    if (d.gopen === 'race') raceGo(); if (d.gopen === 'ball') ballGo(); if (d.gopen === 'disc') discGo(); if (d.gopen === 'tug') tugGo();
+    if (d.gopen === 'ball') ballGo(); if (d.gopen === 'disc') discGo();
     if (d.gfit !== undefined) gymOutfit(!GFIT.on);
     if (d.gmus !== undefined) musSet(!(MUS.on && MUS.tr === 'workout'), 'workout');
   });
   $('gspeed')?.addEventListener('input', e => { GX2.speed = +e.target.value; localStorage.setItem('bc_gspd', GX2.speed); });
-  $('gppl')?.addEventListener('change', e => { GX2.people = e.target.checked; localStorage.setItem('bc_gppl', GX2.people ? '1' : '0'); if (GX2.people && !GCREW.list.length) GCREW.tried = false; });
   $('gcnt')?.addEventListener('change', e => { GX2.count = e.target.checked; localStorage.setItem('bc_gcnt', GX2.count ? '1' : '0'); });
   // when the park is turned off: the weather, music and gear are put away
-  $('gymtog')?.addEventListener('change', e => { if (!e.target.checked) { gwStop(); gymWx(GX2.wx); GRACE.st = null; GTUG.st = null; } else setTimeout(() => { if (GX2.built) { gymTod(GX2.tod); gymWx(GX2.wx); } }, 50); });
+  $('gymtog')?.addEventListener('change', e => { if (!e.target.checked) { gwStop(); gymWx(GX2.wx); } else setTimeout(() => { if (GX2.built) { gymTod(GX2.tod); gymWx(GX2.wx); } }, 50); });
   syncGymX();
 }
 
@@ -9849,7 +9787,6 @@ function petBuild() {
   PET.pos.copy(petHer()).add(_pv.set(0.7, 0, 0.5)); PET.pos.y = 0; PET.st = 'follow';
 }
 function petHer() { return bonesObj.pelvis ? bonesObj.pelvis.getWorldPosition(_pv2).setY(0) : _pv2.set(0, 0, 0); }
-function petFloor(x, z) { return 0; }
 // keeps the pet on dry land at the pool
 function petDry(v) {
   if (!POOL.on) return v;
@@ -10035,8 +9972,6 @@ function applyMakeup() {
   for (const [u, k] of [['uMkS', 'mkShadowC'], ['uMkL', 'mkLinerC'], ['uMkBl', 'mkBlushC'], ['uMkH', 'mkHiC'], ['uMkC', 'mkContC'], ['uMkP', 'mkLipC']]) U[u].value.set(p[k] || '#000000');
 }
 
-const _hc = new THREE.Color();
-const sm3 = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 const SKD = {skTex: 'natural', skPore: 0.5, skFrk: 0, skFrkZ: 'face', skTan: 0, skTanS: 'micro', skWet: 0};
 const FRKZ = [['face', 'Face'], ['upper', 'Face and shoulders'], ['all', 'All over']], TANS = [['micro', 'Micro bikini'], ['classic', 'Classic bikini'], ['sport', 'Sporty']];
 // skin textures: how fine or open the pores are, how matte or glowing, how even the tone, how velvety
@@ -12128,12 +12063,13 @@ function cloneU() {
   const o = {};
   for (const k in U) { const v = U[k].value; o[k] = {value: v && typeof v.clone === 'function' && !v.isTexture ? v.clone() : v}; }
   if (o.uSel) o.uSel.value = -1; if (o.uHitK) o.uHitK.value = 0; o.uJigL?.value.set(0, 0, 0); o.uJigR?.value.set(0, 0, 0); if (o.uPaint) o.uPaint.value = null; for (const k of ['uT0', 'uT1', 'uT2', 'uT3', 'uTC', 'uTU', 'uTV', 'uTN']) o[k] = U[k]; o.uTatN = {value: 0}; o.uMole = U.uMole; o.uMoleN = {value: 0};
+  o.uTuck?.value.set(0, 0, 0); // look-alikes wear no loose fabric
   o.uTime = U.uTime; if (U.uWet) o.uWet = {value: 0}; if (o.uLaugh) o.uLaugh.value = 0; if (o.uPout) o.uPout.value = 0; if (o.uYawn) o.uYawn.value = 0;
   return o;
 }
 function crewHairMat(src) {
   const u = src.uniforms, m = new THREE.ShaderMaterial({
-    uniforms: {...hairU, uColor: {value: u.uColor.value.clone()}, uW: {value: u.uW.value}, uShade: {value: u.uShade.value}, uMinA: {value: u.uMinA.value}},
+    uniforms: {...hairU, uColor: {value: u.uColor.value.clone()}, uW: {value: u.uW.value}, uShade: {value: u.uShade.value}, uMinA: {value: u.uMinA.value}, uSpec: {value: u.uSpec?.value ?? 1}},
     vertexShader: src.vertexShader.replace('vec3 p = position;', 'vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;').replace('normalize(aTan + vec3(1e-7))', 'normalize(mat3(modelMatrix) * aTan + vec3(1e-7))'),
     fragmentShader: src.fragmentShader});
   for (const k of ['alphaToCoverage', 'side', 'transparent', 'depthWrite', 'depthTest', 'blending']) m[k] = src[k];
