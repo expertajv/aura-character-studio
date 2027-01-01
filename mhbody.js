@@ -431,13 +431,13 @@ export function skinWeights(M, r) {
   // creased into a pinch. The weights round each of these joints are blurred over the mesh, spreading the bend
   // over a longer stretch of skin (the shader's dual-quaternion skinning then keeps its volume).
   const nbr = neighbours(M), J = [];
-  for (const sd of ['L', 'R']) { J.push([SK['forearm_' + sd].t, 0.075 * s]); J.push([SK['shin_' + sd].t, 0.095 * s]); }
+  for (const sd of ['L', 'R']) { J.push([SK['forearm_' + sd].t, 0.075 * s]); J.push([SK['shin_' + sd].t, 0.095 * s]); J.push([SK['upperArm_' + sd].t, 0.15 * s]); J.push([SK['thigh_' + sd].t, 0.14 * s]); }
   const zone = [], fall = [];
   for (let v = 0; v < nb; v++) {
     let f = 0; for (const [c, R0] of J) { const d = Math.hypot(pos[3 * v] - c[0], pos[3 * v + 1] - c[1], pos[3 * v + 2] - c[2]); if (d < R0) { const q = 1 - d / R0; f = Math.max(f, q * q * (3 - 2 * q)); } }
     if (f > 0) { zone.push(v); fall.push(f); }
   }
-  for (let it = 0; it < 8; it++) {
+  for (let it = 0; it < 14; it++) {
     const next = zone.map((v, i) => {
       const acc = new Map(), n = nbr[v];
       for (const j of n) for (const [b, w] of all[j]) acc.set(b, (acc.get(b) ?? 0) + w / n.length);
@@ -447,6 +447,15 @@ export function skinWeights(M, r) {
       return [...out];
     });
     zone.forEach((v, i) => { all[v] = next[i]; });
+  }
+  // Skin the upper arm carries takes its torso share from the chest alone. With an arm overhead and the neck tipped
+  // back the two are more than half a turn apart, and blending them took the long way round: a crease over the shoulder.
+  const bC = BONES.indexOf('chest'), bArm = ['L', 'R'].map(sd => BONES.indexOf('upperArm_' + sd)), bFar = ['neck', 'head', 'abdomen', 'belly', 'pelvis'].map(n => BONES.indexOf(n));
+  for (let v = 0; v < nb; v++) {
+    const ws = all[v], a = ws.reduce((t, [b, w]) => t + (bArm.includes(b) ? w : 0), 0); if (a < 1e-4) continue;
+    const q = Math.min(1, a / 0.06), k = q * q * (3 - 2 * q); let got = 0;
+    for (const e of ws) if (bFar.includes(e[0])) { got += e[1] * k; e[1] *= 1 - k; }
+    if (got) { const c = ws.find(e => e[0] === bC); if (c) c[1] += got; else ws.push([bC, got]); }
   }
   for (let v = 0; v < nb; v++) {
     const ws = all[v]; ws.sort((a, b) => b[1] - a[1]); const top = ws.slice(0, 4), tot = top.reduce((a, e) => a + e[1], 0) || 1;
@@ -524,22 +533,22 @@ function smoothCrotch(M, pos) {
   }
 }
 function smoothApex(M, pos) {
-  const nbr = neighbours(M), nb = M.nBody, bi = [M.boneNames.indexOf('breast_L'), M.boneNames.indexOf('breast_R')];
-  for (const b of bi) {
-    let apex = -1;
-    for (let v = 0; v < nb; v++) {
-      let w = 0; for (let k = 0; k < 4; k++) if (M.si[4 * v + k] === b) w += M.sw[4 * v + k];
-      if (w > 0.4 && (apex < 0 || pos[3 * v + 2] > pos[3 * apex + 2])) apex = v;
-    }
-    if (apex < 0) continue;
-    const c = [pos[3 * apex], pos[3 * apex + 1], pos[3 * apex + 2]], R0 = 0.05, list = [], wt = [];
-    for (let v = 0; v < nb; v++) {
-      const d = Math.hypot(pos[3 * v] - c[0], pos[3 * v + 1] - c[1], pos[3 * v + 2] - c[2]);
-      if (d < R0) { list.push(v); const f = 1 - d / R0; wt.push(f * f * (3 - 2 * f)); }
-    }
-    for (let it = 0; it < 18; it++) {
-      const nw = list.map(v => { const n = nbr[v]; let x = 0, y = 0, z = 0; for (const j of n) { x += pos[3 * j]; y += pos[3 * j + 1]; z += pos[3 * j + 2]; } return [x / n.length, y / n.length, z / n.length]; });
-      list.forEach((v, i) => { const w = 0.6 * wt[i]; for (let k = 0; k < 3; k++) pos[3 * v + k] += (nw[i][k] - pos[3 * v + k]) * w; });
-    }
+  // smoothed over the whole bust, each shrinking step followed by a swelling one (Taubin), so fine relief goes and the
+  // size and shape stay, whatever the body: nothing depends on finding the apex
+  const nbr = neighbours(M), nb = M.nBody;
+  if (!M.bustV) {
+    const bi = [M.boneNames.indexOf('breast_L'), M.boneNames.indexOf('breast_R')], list = [], wt = [];
+    for (let v = 0; v < nb; v++) { let w = 0; for (let k = 0; k < 4; k++) if (bi.includes(M.si[4 * v + k])) w += M.sw[4 * v + k]; const q = Math.max(0, Math.min(1, (w - 0.3) / 0.4)); if (q > 0) { list.push(v); wt.push(q * q * (3 - 2 * q)); } }
+    // the finest part of the mesh (the very front): stretched flat across afterwards
+    const B = M.base, el = list.map(v => { const n = [...nbr[v]]; return n.reduce((t, j) => t + Math.hypot(B[3 * v] - B[3 * j], B[3 * v + 1] - B[3 * j + 1], B[3 * v + 2] - B[3 * j + 2]), 0) / n.length; }), md = [...el].sort((x, y) => x - y)[el.length >> 1];
+    let tip = new Map(list.map((v, i) => [v, el[i] < 0.6 * md ? 1 : 0]));
+    for (let k = 0; k < 3; k++) { const t2 = new Map(tip); for (const v of list) { const n = [...nbr[v]], mx = Math.max(...n.map(j => tip.get(j) ?? 0)); t2.set(v, Math.max(tip.get(v), mx - 0.25)); } tip = t2; }
+    M.bustV = {list, wt, tip: list.map((v, i) => tip.get(v) * wt[i]), nb: list.map(v => [...nbr[v]])};
+  }
+  const {list, wt, tip, nb: N} = M.bustV, L = new Float32Array(list.length * 3);
+  for (let it = 0; it < 300; it++) {
+    const last = it >= 200, lam = last ? 0.6 : it % 2 ? -0.512 : 0.5;
+    N.forEach((n, i) => { let x = 0, y = 0, z = 0; for (const j of n) { x += pos[3 * j]; y += pos[3 * j + 1]; z += pos[3 * j + 2]; } const v = list[i], s = 1 / n.length; L[3 * i] = x * s - pos[3 * v]; L[3 * i + 1] = y * s - pos[3 * v + 1]; L[3 * i + 2] = z * s - pos[3 * v + 2]; });
+    list.forEach((v, i) => { const w = lam * (last ? tip[i] : wt[i]); for (let k = 0; k < 3; k++) pos[3 * v + k] += L[3 * i + k] * w; });
   }
 }
