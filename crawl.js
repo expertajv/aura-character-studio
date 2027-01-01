@@ -53,18 +53,18 @@ export class Skin {
 }
 
 export class Crawler {
-  constructor(skin) { this.s = skin; this.p = V(); this.h = V().set(0, 0, 1); this.n = V().set(0, 1, 0); this.v = -1; this.goal = null; this.seeds = []; this.rp = V(); this.rh = V(); this.rn = V(); }
+  constructor(skin) { this.s = skin; this.p = V(); this.h = V().set(0, 0, 1); this.n = V().set(0, 1, 0); this.v = -1; this.goal = null; this.seeds = []; this.fl = 0; this.water = false; this.lim = null; this.rp = V(); this.rh = V(); this.rn = V(); }
   hold() { if (this.v < 0) return; this.s.xf(this.v); const q = this.s.r.clone().invert(); this.rp.copy(this.p).sub(this.s.t).applyQuaternion(q); this.rh.copy(this.h).applyQuaternion(q); this.rn.copy(this.n).applyQuaternion(q); }
   ride() { if (this.v < 0) return; this.s.xf(this.v); this.p.copy(this.rp).applyQuaternion(this.s.r).add(this.s.t); this.h.copy(this.rh).applyQuaternion(this.s.r); this.n.copy(this.rn).applyQuaternion(this.s.r); }
-  place(p, h, off) { this.p.copy(p); this.h.copy(h).normalize(); const v = this.s.nearest(p, 2), d = v < 0 ? 9 : this.s.at(v, t3).distanceTo(p); if (p.y < 1.6 * off && d > 2.5 * off) { this.v = -1; this.n.set(0, 1, 0); } else { this.v = v; this.s.height(v, p, 3 * off, this.n); } this.goal = null; this.hold(); }
+  place(p, h, off) { this.p.copy(p); this.h.copy(h).normalize(); const v = this.s.nearest(p, 2), d = v < 0 ? 9 : this.s.at(v, t3).distanceTo(p); if (p.y < this.fl + 1.6 * off && d > 2.5 * off) { this.v = -1; this.n.set(0, 1, 0); } else { this.v = v; this.s.height(v, p, 3 * off, this.n); } this.goal = null; this.hold(); }
   // send it to a point of her skin, or (v < 0) to a place on the floor
-  send(v, p) { let src = [v]; if (v < 0) { const s = this.s, y = []; let lo = 1e9; for (let i = 0; i < s.n; i++) if (s.ok[i]) { const h = s.at(i, t1).y; y[i] = h; if (h < lo) lo = h; } src = []; for (const i in y) if (y[i] < lo + 0.012) src.push(+i); } this.goal = {v, p: p.clone(), F: this.s.field(src), t: 0, best: 1e9}; }
+  send(v, p) { let src = [v]; if (v < 0) { const s = this.s, y = []; let lo = 1e9; for (let i = 0; i < s.n; i++) if (s.ok[i]) { const h = s.at(i, t1).y; y[i] = h; if (h < lo) lo = h; } const at = Math.max(lo, this.fl); src = []; for (const i in y) if (Math.abs(y[i] - at) < 0.015) src.push(+i); } this.goal = {v, p: p.clone(), F: this.s.field(src), t: 0, best: 1e9}; }
   // want: the way to go, as a direction in the room; off: how high its middle rides; returns how far it went
   step(dt, want, speed, off) {
     const s = this.s, rad = Math.max(0.02, 1.5 * off), g = this.goal, u = V(); this.ride(); let drop = false, slide = false;
     if (g && !want) { let left; // finding its own way
       if (this.v >= 0) { const look = Math.max(0.05, 2.2 * off); let c = this.v, e = s.at(c, t3).distanceTo(this.p); for (let i = 0; i < 80 && g.F[c] > 0; i++) { let b = c; for (let k = s.off[c]; k < s.off[c + 1]; k++) if (g.F[s.nb[k]] < g.F[b]) b = s.nb[k]; if (b === c) break; c = b; if (s.at(c, t3).distanceTo(this.p) > look + 0.5 * e) break; }
-        u.copy(s.at(c, t3)).sub(this.p); left = g.F[this.v] + (g.v < 0 ? 5 : 0); if (g.v >= 0 && g.F[this.v] < Math.max(0.012, 1.1 * off)) { this.goal = null; u.set(0, 0, 0); } else if (g.v < 0 && g.F[this.v] < 0.05) { drop = true; u.copy(g.p).sub(this.p).setY(-0.1); } }
+        u.copy(s.at(c, t3)).sub(this.p); left = g.F[this.v] + (g.v < 0 ? 5 : 0); if (g.v >= 0 && g.F[this.v] < Math.max(0.012, 1.1 * off)) { this.goal = null; u.set(0, 0, 0); } else if (g.v < 0 && g.F[this.v] < 0.05 + off) { drop = true; u.copy(g.p).sub(this.p).setY(-0.1); } }
       else { const a = g.v < 0 ? g.p : this.foot(g.F); u.copy(a).sub(this.p).setY(0); left = u.length() + (g.v < 0 ? 0 : 5); slide = g.v < 0; if (g.v < 0 && left < 0.02) { this.goal = null; u.set(0, 0, 0); } }
       if (left < g.best - 0.004) { g.best = left; g.t = 0; } else if ((g.t += dt) > 2) this.goal = null;
     } else if (want) { this.goal = null; u.copy(want); }
@@ -75,16 +75,20 @@ export class Crawler {
     const was = t4.copy(this.p); this.p.addScaledVector(this.h, speed * dt);
     if (this.v >= 0) {
       this.v = s.near(this.v, sP.copy(this.p).addScaledVector(this.n, -off)); const H = s.height(this.v, this.p, rad, sN); this.p.addScaledVector(sN, Math.max(-1, Math.min(1, (off - H) * Math.min(1, dt * 12)))); this.n.lerp(sN, Math.min(1, dt * 12)).normalize(); this.h.addScaledVector(this.n, -this.h.dot(this.n)).normalize();
-      if (this.p.y < off) this.p.y = off;
-      if ((drop && this.p.y < off + 0.07) || (this.p.y < off * 1.05 + 0.004 && this.h.y < -0.15 && !(g && g.v >= 0))) { this.v = -1; t3.copy(this.n).setY(0); this.h.setY(0).addScaledVector(t3, 1.2).normalize(); this.n.set(0, 1, 0); this.p.addScaledVector(t3, 0.3 * off); this.free = 0.5; }
+      const y0 = this.fl + off; if (!this.water && this.p.y < y0) this.p.y = y0; // (in the water it may go below the surface)
+      if ((drop && Math.abs(this.p.y - y0) < 0.6) || (!this.water && this.p.y < y0 + 0.05 * off + 0.004 && this.h.y < -0.15 && !(g && g.v >= 0))) { this.v = -1; t3.copy(this.n).setY(0); this.h.setY(0).addScaledVector(t3, 1.2).normalize(); this.n.set(0, 1, 0); this.p.addScaledVector(t3, 0.3 * off); this.free = 0.5; }
     } else {
-      this.p.y += (off - this.p.y) * Math.min(1, dt * 10); this.free = Math.max(0, (this.free ?? 0) - dt);
-      for (let i = 0; i < this.seeds.length; i++) { const v = this.seeds[i] = s.near(this.seeds[i], this.p), H = s.height(v, this.p, rad, sN), d = s.at(v, t3).distanceTo(this.p); if (d > off * 1.6 + 0.03 || H > off) continue;
+      if (this.lim) { const a = this.p.x - this.lim[0], b = this.p.z - this.lim[1], l = Math.hypot(a, b); if (l > this.lim[2]) { this.p.x -= a * (1 - this.lim[2] / l); this.p.z -= b * (1 - this.lim[2] / l); } } // it stays on the bed or the stage
+      { const d = this.fl + off - this.p.y, m = Math.max(0.3, 1.5 * speed) * dt; this.p.y += Math.max(-m, Math.min(m, d * Math.min(1, dt * 10))); } // it lets itself down, it doesn't fall
+      this.free = Math.max(0, (this.free ?? 0) - dt);
+      for (let i = 0; i < this.seeds.length; i++) { const v = this.seeds[i] = s.near(this.seeds[i], this.p), H = s.height(v, this.p, rad, sN), d = s.at(v, t3).distanceTo(this.p); if (d > off * 1.6 + 0.03 || H > off) { // her feet off the ground (on a stool, the bed's edge): it rears up to them
+          const a = t3.x - this.p.x, b = t3.z - this.p.z, l = Math.hypot(a, b), up = t3.y - this.p.y; if (slide || this.free > 0 || up < 0 || up > 0.6 || l > off + 0.05 || (!g && a * this.h.x + b * this.h.z < 0.3 * l)) continue;
+          this.v = v; this.n.lerp(sN, 0.5).normalize(); this.h.y += 1; this.h.addScaledVector(this.n, -this.h.dot(this.n)).normalize(); break; }
         t3.copy(sN).setY(0); if (t3.lengthSq() < 0.01) t3.copy(this.p).sub(s.at(v, sP)).setY(0); t3.normalize();
         if (slide || this.free > 0 || this.h.dot(t3) > 0.1) { this.p.addScaledVector(t3, Math.min(0.02, off - H)); const k = this.h.dot(t3); if (k < 0) this.h.addScaledVector(t3, -k).addScaledVector(t1.set(-t3.z, 0, t3.x), this.h.x * -t3.z + this.h.z * t3.x < 0 ? -0.3 : 0.3).normalize(); }
         else { this.v = v; this.n.lerp(sN, 0.5).normalize(); this.h.y += 1; this.h.addScaledVector(this.n, -this.h.dot(this.n)).normalize(); break; } }
     }
     this.hold(); const l = was.distanceTo(this.p); this.d += l; return l;
   }
-  foot(F) { let b = null, bd = 1e9; for (const v of this.seeds) { const p = this.s.at(v, V()); if (p.y > 0.3) continue; const d = F[v] + p.distanceTo(this.p); if (d < bd) { bd = d; b = p; } } return b ?? this.p; }
+  foot(F) { let b = null, bd = 1e9; for (const v of this.seeds) { const p = this.s.at(v, V()); const d = F[v] + p.distanceTo(this.p) + 4 * Math.max(0, p.y - this.fl - 0.05); if (d < bd) { bd = d; b = p; } } return b ?? this.p; }
 }

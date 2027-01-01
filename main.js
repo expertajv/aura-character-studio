@@ -2096,6 +2096,8 @@ function shoeStand(dt) {
 }
 // her animal tail: grows from the base of her spine and comes out over whatever she wears
 const TAIL = {o: null, ver: '', at: new THREE.Vector3(), base: new THREE.Vector3(), q: new THREE.Quaternion(), side: 0};
+// the height she lies, stands or swims at: the floor, the club's stage, a bed, or the face of the water
+const groundY = () => ACT.at === 'water' ? POOL.wy : ACT.seatK > 0.3 ? 0 : Math.max(0, ACT.fy || 0);
 function stepTail(dt) {
   const k = S.p.tail, on = !!TAILS[k] && !['bath', 'onbed', 'lounger'].includes(ACT.at); if (!on) { TAIL.o?.show(false); return; }
   TAIL.o ??= new Tail(scene); if (!TAIL.o.mesh.visible) TAIL.o.show(true);
@@ -2106,7 +2108,7 @@ function stepTail(dt) {
   }
   bonesObj.pelvis.getWorldQuaternion(TAIL.q).multiply(RQi.pelvis); TAIL.base.copy(TAIL.at).applyMatrix4(bonesObj.pelvis.matrixWorld);
   TAIL.side += (Math.max(0, Math.min(1, ACT.seatK || 0)) - TAIL.side) * Math.min(1, dt * 4);
-  TAIL.o.step(dt, k, TAIL.base, TAIL.q, {scale: TAIL.s, len: 0.6 + 0.8 * (S.p.tailLen ?? 0.5), fluff: 1, col: S.p.tailCol, tip: S.p.tailTip, side: TAIL.side, wind: G.wind, floor: 0, lively: false});
+  TAIL.o.step(dt, k, TAIL.base, TAIL.q, {scale: TAIL.s, len: 0.6 + 0.8 * (S.p.tailLen ?? 0.5), fluff: 1, col: S.p.tailCol, tip: S.p.tailTip, side: TAIL.side, wind: G.wind, floor: ACT.at === 'water' ? -POOL.D : ['bededge', 'edge', 'onsofa', 'boothlie'].includes(ACT.at) ? TAIL.base.y - 0.1 : groundY(), lively: false});
 }
 function stepGarments(dt) {
   stepShoes(); stepTail(dt);
@@ -9186,16 +9188,16 @@ function snakePath(R, Ls, dt) {
   for (const a of SNAKE.anc) { pts.push(a.clone().applyMatrix4(ch)); ins.push(_sy.clone().negate()); }
   // the floor trail leading in to the first coil
   const yw = ROOT.yaw, fw = new THREE.Vector3(Math.sin(yw), 0, Math.cos(yw)), lf = new THREE.Vector3(Math.cos(yw), 0, -Math.sin(yw));
-  const st = pts[0].clone(); st.y = R; const away = lf.clone().multiplyScalar(0.75).addScaledVector(fw, 0.65).normalize(), side = new THREE.Vector3(away.z, 0, -away.x);
+  const fy = groundY() + R, st = pts[0].clone(); st.y = fy; const away = lf.clone().multiplyScalar(0.75).addScaledVector(fw, 0.65).normalize(), side = new THREE.Vector3(away.z, 0, -away.x);
   // the rest of it lies coiled in a loose pile on the floor beside her, its tail in the middle, so even a six-metre
   // python stays close by instead of stretching across the room
   const F = Ls + 0.4 * u, floor = [], fin = [], dn = new THREE.Vector3(0, -1, 0);
   const lead = Math.min(F * 0.5, 0.5 * u), rest = F - lead, sp = 2.3 * R, r0 = 1.3 * R, gk = sp / TAU;
   const thMax = (-r0 + Math.sqrt(r0 * r0 + 2 * gk * rest)) / gk, rMax = r0 + gk * thMax;
   const C = st.clone().addScaledVector(away, lead + rMax), a1 = away.clone().negate(), ns = Math.ceil(thMax / TAU * 36) + 6;
-  for (let k = 0; k <= ns; k++) { const th = thMax * k / ns, r = r0 + gk * th, ph = th - thMax; const q = C.clone().addScaledVector(a1, Math.cos(ph) * r).addScaledVector(side, Math.sin(ph) * r); q.y = R; floor.push(q); fin.push(dn); }
+  for (let k = 0; k <= ns; k++) { const th = thMax * k / ns, r = r0 + gk * th, ph = th - thMax; const q = C.clone().addScaledVector(a1, Math.cos(ph) * r).addScaledVector(side, Math.sin(ph) * r); q.y = fy; floor.push(q); fin.push(dn); }
   const E = floor[floor.length - 1], ctl = E.clone().addScaledVector(side, lead * 0.6);
-  for (let k = 1; k <= 16; k++) { const t = k / 17, q = E.clone().multiplyScalar((1 - t) * (1 - t)).addScaledVector(ctl, 2 * (1 - t) * t).addScaledVector(st, t * t); q.y = R; floor.push(q); fin.push(dn); }
+  for (let k = 1; k <= 16; k++) { const t = k / 17, q = E.clone().multiplyScalar((1 - t) * (1 - t)).addScaledVector(ctl, 2 * (1 - t) * t).addScaledVector(st, t * t); q.y = fy; floor.push(q); fin.push(dn); }
   return [floor.concat(pts), fin.concat(ins)];
 }
 // ---- roaming: a closed tour over her whole body that it travels round and round. Each wrap is a spiral round one
@@ -9297,7 +9299,7 @@ function snakeRoamPath(R, Ls, route) {
   snakePushOut(pts, ins, 0, pts.length, R);
   // round the floor behind her heels back to her left foot; wider for a long snake, so its tail never meets its head
   let body = 0; for (let i = 1; i < pts.length; i++) body += pts[i].distanceTo(pts[i - 1]);
-  const C = wp('foot_L').add(wp('foot_R')).multiplyScalar(0.5); C.y = R;
+  const C = wp('foot_L').add(wp('foot_R')).multiplyScalar(0.5); C.y = groundY() + R;
   const rho = Math.min(1.8 * u, Math.max(0.38 * u, (Ls * 1.35 - body) / Math.PI)), nf = Math.max(24, Math.ceil(rho / u * 40)), dn = new THREE.Vector3(0, -1, 0);
   for (let k = 0; k <= nf; k++) {
     const a = Math.PI * k / nf, r = rho + 0.05 * u * Math.sin(a * 7);
@@ -9317,10 +9319,12 @@ function steerSkin() {
   s.frame(); return s;
 }
 function steerPath(R, Ls, dt, u) {
-  const s = steerSkin(), off = 0.9 * R, c = STEER.c ??= new Crawler(s), V3 = () => new THREE.Vector3(), X = STEER;
+  const s = steerSkin(), off = 0.9 * R, c = STEER.c ??= new Crawler(s), gy = groundY(), V3 = () => new THREE.Vector3(), X = STEER;
+  c.water = ACT.at === 'water'; c.lim = gy > 0.05 ? [ROOT.x, ROOT.z, ACT.at === 'stage' || ACT.at === 'pole' ? 1.5 : 0.75] : null;
+  if (X.on && gy !== c.fl) { const d = gy - c.fl; for (const n of X.nodes) if (n.v < 0) n.p.y += d; if (c.v < 0) c.p.y += d; } c.fl = gy;
   if (!X.on) { // it carries on from exactly how it lies now
     const sp = SNAKE.spine, sub = []; if (!sp) return null; for (let v = 0; v < s.n; v += 3) if (s.ok[v]) { const q = s.at(v, V3()); sub.push(v, q); }
-    X.nodes = []; for (let i = sp.length - 1; i >= 0; i -= 2) { let b = -1, bd = 1e9; for (let k = 0; k < sub.length; k += 2) { const d = sub[k + 1].distanceToSquared(sp[i]); if (d < bd) { bd = d; b = sub[k]; } } X.nodes.push(steerNode(sp[i], bd > 9 * R * R && sp[i].y < 2 * R ? -1 : s.near(b, sp[i]), null)); }
+    X.nodes = []; for (let i = sp.length - 1; i >= 0; i -= 2) { let b = -1, bd = 1e9; for (let k = 0; k < sub.length; k += 2) { const d = sub[k + 1].distanceToSquared(sp[i]); if (d < bd) { bd = d; b = sub[k]; } } X.nodes.push(steerNode(sp[i], bd > 9 * R * R && sp[i].y < gy + 2 * R ? -1 : s.near(b, sp[i]), null)); }
     c.place(sp[0], V3().subVectors(sp[0], sp[8]), off); c.seeds = ['foot_L', 'foot_R', 'shin_L', 'shin_R', 'hand_L', 'hand_R', 'pelvis', 'chest', 'head'].filter(b => bonesObj[b]).map(b => s.nearest(bonesObj[b].getWorldPosition(V3()), 5)); X.on = true; X.root = [ROOT.x, ROOT.z];
   }
   { const dx = ROOT.x - X.root[0], dz = ROOT.z - X.root[1]; if (Math.hypot(dx, dz) > 0.4) { for (const n of X.nodes) if (n.v < 0) { n.p.x += dx; n.p.z += dz; } if (c.v < 0) { c.p.x += dx; c.p.z += dz; } } X.root = [ROOT.x, ROOT.z]; }
@@ -9339,7 +9343,7 @@ function steerAt(k, p, n) { if (k.v < 0) { n.set(0, 1, 0); return p.copy(k.p); }
 function steerClick(x, y) {
   if (!STEER.on) return; const s = steerSkin(), b = canvas.getBoundingClientRect(), nx = (x - b.left) / b.width * 2 - 1, ny = 1 - (y - b.top) / b.height * 2, p = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Vector3(), lim = 14 / b.height * 2; let bv = -1, bd = 1e9;
   for (let v = 0; v < s.n; v++) { if (!s.ok[v]) continue; s.at(v, p, n); const d = p.distanceTo(camera.position); if (d > bd || q.copy(camera.position).sub(p).dot(n) < 0) continue; q.copy(p).project(camera); if (Math.hypot((q.x - nx) * b.width / b.height, q.y - ny) < lim) { bd = d; bv = v; } }
-  if (bv >= 0) STEER.c.send(bv, s.at(bv, p)); else { q.set(nx, ny, 0.5).unproject(camera).sub(camera.position).normalize(); const t = -camera.position.y / q.y; if (q.y > -0.02 || t > 12) return; p.copy(camera.position).addScaledVector(q, t); STEER.c.send(-1, p); }
+  if (bv >= 0) STEER.c.send(bv, s.at(bv, p)); else { q.set(nx, ny, 0.5).unproject(camera).sub(camera.position).normalize(); const t = (groundY() - camera.position.y) / q.y; if (q.y > -0.02 || t > 12) return; p.copy(camera.position).addScaledVector(q, t); STEER.c.send(-1, p); }
   showHint(bv >= 0 ? 'On its way' : 'Going there over the floor', 1200);
 }
 { let d0 = null; stage.addEventListener('pointerdown', e => { d0 = steering() && e.target === canvas && e.button === 0 ? [e.clientX, e.clientY] : null; }, true);
@@ -9353,7 +9357,6 @@ function setSnake(on) {
   if (on) {
     if (!SNAKE.grp) buildSnake();
     snakeMeasure(); SNAKE.s = 0; SNAKE.t = 0; SNAKE.anc = null; SNAKE.grp.visible = true;
-    if (ACT.cur || ACT.at) actCancel();
     snakeAct('climb');
   } else {
     if (SNAKE.grp) SNAKE.grp.visible = false;
@@ -9372,6 +9375,7 @@ function snakeAct(a) {
   if (a === 'climb') { SNAKE.s = 0; SNAKE.anc = null; }
   STEER.on = false; steerUI(a === 'steer');
   for (const b of document.querySelectorAll('#snakeacts [data-sa]')) { const on = b.dataset.sa === a; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  if (ACT.at || ACT.cur || ACT.q.length) return; // on the stage, in bed, on a seat or in the water she carries on with what she is doing
   startMotion(isR(a) ? 'snakeroam' : {charm: 'snakecharm', peek: 'snakepeek', boop: 'snakeboop', sway: 'snakesway', yawn: 'snakepet', climb: 'snakepet', rest: 'snakepet', look: 'snakelook', nuzzle: 'snakenuzzle', arm: 'snakearm', taste: 'snakepet', hiss: 'snakehiss', hug: 'snakehug', nap: 'snakepet'}[a] ?? 'snakepet');
 }
 function stepSnake(dt) {
