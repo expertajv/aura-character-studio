@@ -447,10 +447,11 @@ void browFill(inout vec3 col) {
 float mkLum(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
 void makeup(inout vec3 col) {
   if (uMkB.y > 0.001) {
-    float w = clamp(fwidth(vLip) * 1.5, 0.045, 0.14), k = smoothstep(0.5 - w, 0.5 + w, vLip) * uMkB.y;
+    // a crisp line just inside the lip edge, and full colour from half strength up, so it reads as lipstick
+    float w = clamp(fwidth(vLip) * 1.2, 0.03, 0.09), m = smoothstep(0.58 - w, 0.58 + w, vLip), k = m * min(1.0, uMkB.y * 1.7);
     float ln = vn(vec3(vOP.x * 2600.0, vOP.y * 140.0, vOP.z * 2600.0)), ln2 = vn(vec3(vOP.x * 900.0, vOP.y * 60.0, vOP.z * 900.0));
-    vec3 lc = uMkP * (0.86 + 0.14 * ln + 0.06 * ln2) * clamp(mkLum(col) / 0.42, 0.6, 1.2);
-    col = mix(col, lc, 0.86 * k); gMkLip = k;
+    vec3 lc = uMkP * (0.88 + 0.12 * ln + 0.05 * ln2) * clamp(mkLum(col) / 0.42, 0.85, 1.1);
+    col = mix(col, lc, 0.93 * k); gMkLip = k;
   }
   float er = uEye.w; if (er <= 0.0 || vOP.z < uEye.z - 3.5 * er) return;
   float ax = (abs(vOP.x) - uEye.x) / er, ay = (vOP.y - uEye.y) / er, az = (vOP.z - uEye.z) / er;
@@ -1697,10 +1698,10 @@ function buildBraid() {
   const R = th => { const f = Math.min(NB - 1.001, Math.max(0, (th - T0) / (T1 - T0) * NB - 0.5)), i = Math.floor(f); return rs[i] + (rs[i + 1] - rs[i]) * (f - i); };
   // the path, 2 mm of shell plus half the braid off the skin; low on the nape the neck carries it as it does the skin there
   const hw = 0.017 * u, path = [], BX = boneX(HV), iH = restInv('head'), iN = restInv('neck'), si = ce.geo.attributes.skinIndex.array, sw = ce.geo.attributes.skinWeight.array, v3 = new THREE.Vector3();
-  const pony = BRAID.pony = S.p.hairStyle === 'pony', NP = pony ? 6 : 11, thE = pony ? 1.3 : th1;
+  const pony = BRAID.pony = S.p.hairStyle === 'pony', NP = pony ? 6 : 11, thE = pony ? 1.62 : th1;
   for (let k = 0; k < NP; k++) {
     // (the ponytail: six points up over the crown to the tie, the last lifted off the head where the hair gathers)
-    const t = k / (NP - 1), th = th0 + (thE - th0) * t, r = pony ? R(th) + 0.0035 + 0.38 * hw + (k === NP - 1 ? 0.028 * u : k === NP - 2 ? 0.006 * u : 0) : R(th) + 0.0035 + 0.5 * hw * (0.42 + 0.58 * t * t * (3 - 2 * t));
+    const t = k / (NP - 1), th = th0 + (thE - th0) * t, r = pony ? R(th) + 0.0035 + 0.38 * hw + (k === NP - 1 ? 0.009 * u : k === NP - 2 ? 0.002 * u : 0) : R(th) + 0.0035 + 0.5 * hw * (0.42 + 0.58 * t * t * (3 - 2 * t));
     const q = ap(BX, [0, c[1] + r * Math.cos(th), c[2] - r * Math.sin(th)]);
     const b0 = Math.min(NB - 1, Math.max(0, Math.floor((th - T0) / (T1 - T0) * NB))); let vv = -1;
     for (let o = 0; o < NB && vv < 0; o++) vv = b0 + o < NB && rv[b0 + o] >= 0 ? rv[b0 + o] : b0 - o >= 0 && rv[b0 - o] >= 0 ? rv[b0 - o] : -1;
@@ -6051,7 +6052,7 @@ function tatLibURL(i, S) {
   const g = cv.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round'; d[1](g, cv.width, cv.height);
   return TATLIBC[k] = cv.toDataURL('image/png');
 }
-const TAT = {list: [], sel: -1, place: false, tool: 'place', drag: false, bs: 0.012, bh: 0.5, tol: 48, lib: false, last: null};
+const TAT = {list: [], sel: -1, place: false, tool: 'place', drag: false, bs: 0.012, bh: 0.5, tol: 48, bo: 1, lib: false, last: null};
 const TATKEY = 'bc_tattoos';
 function tatAxes(t) {
   const n = new THREE.Vector3(...t.n).normalize(), up = Math.abs(n.y) > 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
@@ -6099,7 +6100,7 @@ function tatBrush(hit) {
   const t = TAT.list[TAT.sel]; if (!t?.p) return;
   const [x, y] = tatPix(t, hit.p), r = TAT.bs / t.size * t.cv.width, g = t.cv.getContext('2d');
   if (x < -r || y < -r || x > t.cv.width + r || y > t.cv.height + r) return;
-  const grd = g.createRadialGradient(x, y, r * TAT.bh, x, y, r); grd.addColorStop(0, 'rgba(0,0,0,1)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+  const grd = g.createRadialGradient(x, y, r * TAT.bh, x, y, r); grd.addColorStop(0, `rgba(0,0,0,${TAT.bo})`); grd.addColorStop(1, 'rgba(0,0,0,0)');
   g.save();
   if (TAT.tool === 'erase') { g.globalCompositeOperation = 'destination-out'; g.fillStyle = grd; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
   else { // paint the original back in through a soft round mask
@@ -6191,7 +6192,7 @@ function tatPanel() {
       `<div class="row"><label for="tat-blend"><span>Blend</span></label><select id="tat-blend">${TATBLEND.map((n, i) => `<option value="${i}"${i === t.blend ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` +
       `<div class="chips"><button class="chip" data-tat="cut">Remove background</button><button class="chip" data-tat="reset">Original picture</button><button ${on('flip', t.flip)}>Flip</button><button ${on('auto', t.autoWrap)}>Auto wrap</button><button class="chip" data-tat="del">Delete</button></div>` +
       (t.p ? '' : '<p class="note">Not on her yet: click or drag on her body to place it.</p>') +
-      (tl === 'erase' || tl === 'restore' ? slider('tat-bs', 'Brush size', 0.002, 0.05, 0.001, TAT.bs, mm, 0.012) + slider('tat-bh', 'Brush hardness', 0, 0.95, 0.01, TAT.bh, pc, 0.5) : '') +
+      (tl === 'erase' || tl === 'restore' ? slider('tat-bs', 'Brush size', 0.002, 0.05, 0.001, TAT.bs, mm, 0.012) + slider('tat-bh', 'Brush hardness', 0, 0.95, 0.01, TAT.bh, pc, 0.5) + slider('tat-bo', 'Brush opacity (lower = softer, see-through fades)', 0.05, 1, 0.01, TAT.bo, pc, 1) : '') +
       slider('tat-tol', 'Background cut strength', 5, 160, 1, TAT.tol, v => Math.round(v), 48) +
       slider('tat-size', 'Size', 0.02, 0.6, 0.005, t.size, cm, 0.12) + slider('tat-rot', 'Rotate', -180, 180, 1, t.rot, dg, 0) +
       slider('tat-op', 'Opacity', 0.05, 1, 0.01, t.op, pc, 0.9) + slider('tat-wrap', 'Wrap round the body', 0, 1, 0.01, t.wrap, pc, 0.3) : '<p class="note">No images yet.</p>');
@@ -6225,6 +6226,7 @@ function tatUI() {
   });
   box.addEventListener('input', e => {
     const id = e.target.id;
+    if (id === 'tat-bo') { TAT.bo = +e.target.value; $(id + '-o').textContent = Math.round(TAT.bo * 100) + '%'; }
     if (id === 'tat-bs' || id === 'tat-bh' || id === 'tat-tol') { TAT[id.slice(4)] = +e.target.value; $(id + '-o').textContent = id === 'tat-bs' ? Math.round(TAT.bs * 1000) + ' mm' : id === 'tat-bh' ? Math.round(TAT.bh * 100) + '%' : Math.round(TAT.tol); return; }
     const t = TAT.list[TAT.sel]; if (!t) return;
     const m = {'tat-size': ['size', v => Math.round(v * 100) + ' cm'], 'tat-rot': ['rot', v => Math.round(v) + '°'], 'tat-op': ['op', v => Math.round(v * 100) + '%'], 'tat-wrap': ['wrap', v => Math.round(v * 100) + '%']}[id];
