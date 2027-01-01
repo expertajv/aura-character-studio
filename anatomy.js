@@ -498,6 +498,6 @@ export const SOFT = {
 // Clothing. The base layer is always worn, but each half is hidden under a top or bottom put on over it.
 export const WEAR = {
   base: [['micro', 'Micro bikini'], ['bikini', 'Bikini'], ['sport', 'Sports set'], ['swim', 'Swimsuit'], ['nano', 'Nano bikini'], ['none', 'No base layer']],
-  top: [['none', 'None'], ['crop', 'Crop top'], ['tank', 'Tank top'], ['tee', 'T-shirt'], ['long', 'Long sleeve'], ['tube', 'Tube top'], ['halter', 'Halter top'], ['sportsbra', 'Sports bra'], ['offshoulder', 'Off-shoulder top'], ['dress_slip', 'Slip dress'], ['dress_maxi', 'Maxi dress'], ['corset', 'Corset top'], ['wrap', 'Wrap top'], ['bodycon', 'Bodycon dress'], ['bralette', 'Bralette'], ['hoodie', 'Hoodie'], ['blouse', 'Blouse'], ['cami', 'Camisole'], ['turtle', 'Turtleneck'], ['sundress', 'Sundress'], ['tiedshirt', 'Tied shirt'], ['gown', 'Flowing gown']],
-  bottom: [['none', 'None'], ['shorts', 'Shorts'], ['leggings', 'Leggings'], ['jeans', 'Jeans'], ['skirt_mini', 'Mini skirt'], ['skirt_midi', 'Midi skirt'], ['skirt_long', 'Long skirt'], ['hotpants', 'Hot pants'], ['skirt_micro', 'Micro skirt'], ['capri', 'Capri pants'], ['bike', 'Bike shorts'], ['skirt_pleated', 'Pleated skirt'], ['skirt_pencil', 'Pencil skirt'], ['skirt_aline', 'A-line skirt'], ['skirt_tutu', 'Tulle skirt'], ['cargo', 'Track pants'], ['palazzo', 'Palazzo pants'], ['joggers', 'Joggers'], ['flares', 'Flared jeans'], ['skirt_wrap', 'Wrap skirt'], ['skirt_skater', 'Skater skirt']]};
+  top: [['none', 'None'], ['drop', 'Drop-shoulder top']],
+  bottom: [['none', 'None'], ['jeans', 'Jeans']]};
 export const wearId = (k, v) => Math.max(0, WEAR[k].findIndex(x => x[0] === v));

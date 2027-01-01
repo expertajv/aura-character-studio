@@ -9,7 +9,7 @@ import * as CANNON from 'cannon-es';
 import {inv, ap, rot, rotT, add, sub, mul, norm, rng, dot, len} from './sdf.js';
 import * as A from './anatomy.js';
 import * as MHB from './mhbody.js';
-import {Skirt, bodyRadius} from './cloth.js';
+import * as WG from './clothes.js';
 
 {
 const $ = id => document.getElementById(id);
@@ -17,7 +17,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const KEY = 'female-body-creator-v3';
 // the shape values are MakeHuman's (mhbody.js); colours and clothing carry over from the earlier figure
-const DEFP = {...Object.fromEntries(['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'base', 'top', 'bottom'].map(k => [k, A.DEFAULT_P[k]])), ...MHB.MH_P, baseUnder: 'hide', braidLen: 0.55, browStyle: 'natural', browThick: 1, browLen: 1, browArch: 0, browDens: 1, browDark: 1, weapon: 'none', horns: 'none', hornSize: 1, hornTilt: 0, hornSpread: 0, horn: '#2a2220', neck: 'auto', sleeve: 'auto', outer: 'none', outCol: '#c9b79c', hairTie: 'plain', tieCol: '#c2185b', bangs: false, seg: {}};
+const DEFP = {...Object.fromEntries(['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'base', 'top', 'bottom'].map(k => [k, A.DEFAULT_P[k]])), ...MHB.MH_P, baseUnder: 'hide', braidLen: 0.55, browStyle: 'natural', browThick: 1, browLen: 1, browArch: 0, browDens: 1, browDark: 1, weapon: 'none', horns: 'none', hornSize: 1, hornTilt: 0, hornSpread: 0, horn: '#2a2220', topFab: 'cotton', botFab: 'denim', hairTie: 'plain', tieCol: '#c2185b', bangs: false, seg: {}};
 const DEFAULT = {p: DEFP, att: clone(A.DEFAULT_ATT.filter(a => a.type === 'brow')), nid: 20};
 let S = clone(DEFAULT);
 const G = {float: localStorage.getItem('bc_float') !== '0', grav: 1, wind: 0, eyesFollow: true, mirror: true, motion: 'idle', hold: true, stiff: 0.55, follow: true};
@@ -162,8 +162,10 @@ new ResizeObserver(() => {
 
 // ---------------- skin material: procedural pores, selection glow ----------------
 const U = {uSel: {value: -1}, uBump: {value: 0.00007}, uSss: {value: 1}, uChT: {value: new THREE.Vector4(0, 1, 0, 1)}, uPvT: {value: new THREE.Vector4(0, 1, 0, 1)},
-  uBr: {value: new THREE.Vector3(0.056, 0.128, 0.074)}, uBs: {value: 1}, uCloth: {value: new THREE.Color('#1d1d22')}, uTopOv: {value: new THREE.Vector4()}, uOut: {value: new THREE.Vector4()}, uC3: {value: new THREE.Color('#c9b79c')},
-  uC1: {value: new THREE.Color('#ece7df')}, uC2: {value: new THREE.Color('#3b5a86')}, uWear: {value: new THREE.Vector3()}, uStrap: {value: new THREE.Vector3(0.08, 0.25, 0.0)}, uKeep: {value: 0}, uSim: {value: new THREE.Vector2()}, uTuck: {value: new THREE.Vector3()},
+  uBr: {value: new THREE.Vector3(0.056, 0.128, 0.074)}, uBs: {value: 1}, uCloth: {value: new THREE.Color('#1d1d22')},
+  // the two garments: her pelvis and size, the neckline, hem/sleeve/waist/cuff, arm and leg lines; uHide: what each one covers
+  uGp: {value: new THREE.Vector4(0, 1, 0, 1)}, uGn: {value: new THREE.Vector4()}, uGe: {value: new THREE.Vector4()}, uGs: {value: new THREE.Vector3()}, uGd: {value: new THREE.Vector3()}, uGh: {value: new THREE.Vector3()}, uGk: {value: new THREE.Vector3()}, uGa: {value: new THREE.Vector3()}, uGc: {value: 0.15}, uGo: {value: 0}, uHide: {value: new THREE.Vector3()},
+  uWear: {value: new THREE.Vector3()}, uStrap: {value: new THREE.Vector3(0.08, 0.25, 0.0)}, uKeep: {value: 0},
   uSh: {value: new THREE.Vector4(0.15, 1.3, 0, 0.5)}, uAd: {value: new THREE.Vector3(0.27, -0.96, 0)}, uLegY: {value: new THREE.Vector2(-0.42, -0.82)},
   uJigL: {value: new THREE.Vector3()}, uJigR: {value: new THREE.Vector3()}, uLaugh: {value: 0}, uPout: {value: 0}, uYawn: {value: 0}, uPT: {value: new THREE.Vector2()},
   uWrap: {value: new THREE.Vector4()}, uCos: {value: 0}, uCosK: {value: 0}, uCosA: {value: new THREE.Color()}, uCosB: {value: new THREE.Color()}, uCosC: {value: new THREE.Color()},
@@ -261,9 +263,9 @@ void pamper(inout vec3 col){
 // Clothing is drawn per pixel from the rest-pose position, so edges stay crisp and the fabric rides on the skin.
 // q is chest space, r pelvis space (both in body units). Layers: base (always on), bottom, then top over it.
 const CLOTH = `
-uniform vec4 uChT; uniform vec4 uPvT; uniform vec3 uBr; uniform float uBs; uniform vec3 uCloth; uniform vec3 uC1; uniform vec3 uC2;
-uniform vec4 uTopOv; uniform vec4 uOut; uniform vec3 uC3;
-uniform vec3 uStrap; uniform vec3 uWear; uniform float uKeep; uniform vec2 uSim; uniform vec4 uSh; uniform vec3 uAd; uniform vec2 uLegY; uniform float uClothOn;
+uniform vec4 uChT; uniform vec4 uPvT; uniform vec3 uBr; uniform float uBs; uniform vec3 uCloth;
+uniform vec4 uGp; uniform vec4 uGn; uniform vec4 uGe; uniform vec3 uGs; uniform vec3 uGd; uniform vec3 uHide;
+uniform vec3 uStrap; uniform vec3 uWear; uniform float uKeep; uniform vec4 uSh; uniform vec3 uAd; uniform vec2 uLegY; uniform float uClothOn;
 varying float vArm;
 float gCw = 0.0, gRough = 0.5;
 float bnd(float v, float lo, float hi, float e){ return smoothstep(lo-e, lo+e, v) * (1.0 - smoothstep(hi-e, hi+e, v)); }
@@ -325,14 +327,20 @@ float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // layers: a main colour, a second colour and a trim (gold, steel or glowing lines). A costume appears with a sweep
 // up from her feet (uCosK) as she twirls into it. The towel wraps from her back round to the front and the robe
 // goes on sleeve by sleeve and then closes round her; both use the angle round her body for the sweep.
-void extras(inout vec3 col, vec3 q, vec3 r, float e, float bodyW, float armW, float sl, float yb){
-  // costumes, the towel wrap and the robe were taken out; nothing is painted here now
+// skin well inside a garment is not drawn, so it can never show through the cloth
+bool covered(){
+  if (uClothOn < 0.5) return false;
+  float u = uGp.w; vec3 p = vOP;
+  if (uHide.y > 0.5 && vArm < 0.2 && p.y < uGe.z - 0.02 * u && p.y > uGe.w + 0.035 * u) return true;
+  if (uHide.x < 0.5) return false;
+  if (vArm > 0.5) return dot(vec3(abs(p.x), p.yz) - vec3(abs(uGs.x), uGs.yz), vec3(abs(uGd.x), uGd.yz)) < uGe.y - 0.05 * u;
+  return p.y > uGe.x + 0.045 * u && p.y < (p.z > uGn.z + 0.02 * u ? uHide.z : uGs.y + 0.06 * u) && max((uGn.x + uGn.y * p.z - p.y) * 0.85, length(vec2(p.x, p.z - uGn.z)) - uGn.w) > 0.03 * u;
 }
 void wearClothes(inout vec3 col){
   if (uClothOn < 0.5) return;
   vec3 q = (vOP - uChT.xyz) / uChT.w, r = (vOP - uPvT.xyz) / uPvT.w;
-  float e = 0.0006 + fwidth(q.y) * 0.8, bodyW = 1.0 - vArm, armW = vArm, yb = uBr.y - 0.036*uBs;
-  float c0t, c0b, c1 = 0.0, c2 = 0.0, rb = 0.8, wb = 0.0;
+  float e = 0.0006 + fwidth(q.y) * 0.8, bodyW = 1.0 - vArm, yb = uBr.y - 0.036*uBs;
+  float c0t, c0b;
   if (uWear.x > 4.5) { c0t = 0.0; c0b = 0.0; }
   else if (uWear.x > 3.5) { c0t = triTop(q, e, 0.66, 0.003); c0b = nanoBottom(r, e); }
   else if (uWear.x < 0.5) { c0t = triTop(q, e, 1.0, 0.0042); c0b = microBottom(r, e); }
@@ -340,84 +348,11 @@ void wearClothes(inout vec3 col){
   else if (uWear.x < 2.5) { c0t = upper(q, e, 0.172, 0.19, 0.036, 0.088, 0.135) * above(q.y, yb - 0.018, e); c0b = briefs(r, e, 0.065, 0.045); }
   else { c0t = upper(q, e, 0.15, 0.11, 0.03, 0.075, 0.13) * above(r.y, 0.02, e); c0b = briefs(r, e, 0.06, 0.085); }
   // a top or bottom worn over the base layer replaces that half of it unless the base layer is kept on under clothes
-  bool skirt = uSim.y > 0.5;
   if (uWear.y > 0.5 && uKeep < 0.5) c0t = 0.0;
   if (uWear.z > 0.5 && uKeep < 0.5) c0b = 0.0;
   float c0 = max(c0t, c0b) * bodyW;
-  int bi = int(uWear.z + 0.5), ti = int(uWear.y + 0.5);
-  if (bi > 0 && !skirt) {
-    // 1 shorts, 2 leggings, 3 jeans, 7 hot pants, 9 capri pants, 10 bike shorts
-    float rise = 0.06, hem = uLegY.y + 0.012;
-    if (bi == 1) { rise = 0.07; hem = uLegY.x * 0.36; rb = 0.8; }
-    else if (bi == 2) { rise = 0.1; rb = 0.5; }
-    else if (bi == 3) { rb = 0.92; wb = bnd(r.y, 0.03, 0.033, e); }
-    else if (bi == 7) { rise = 0.055; hem = mix(-0.132, -0.095, smoothstep(0.05, 0.16, abs(r.x))); rb = 0.8; }
-    else if (bi == 9) { rise = 0.08; hem = mix(uLegY.x, uLegY.y, 0.45); rb = 0.6; }
-    else if (bi == 10) { rise = 0.09; hem = uLegY.x * 0.6; rb = 0.45; }
-    else if (bi >= 15) { rise = 0.075; hem = uLegY.x * 0.52; rb = 0.9; wb = bnd(r.y, 0.045, 0.049, e); } // loose trousers: only the hips are painted; the legs are simulated fabric
-    c2 = pants(r, e, rise, hem) * bodyW;
-  }
-  vec3 pa = vec3(abs(vOP.x), vOP.yz); float sl = dot(pa - uSh.xyz, uAd) / uChT.w;
-  float band = below(q.y, uBr.y + 0.05 * uBs, e) * above(q.y, yb - 0.03, e);
-  if (ti == 1) c1 = upper(q, e, 0.17, 0.2, 0.04, 0.095, 0.14) * above(q.y, yb - 0.035, e) * bodyW;
-  else if (ti == 2) c1 = upper(q, e, 0.165, 0.2, 0.035, 0.1, 0.13) * above(r.y, 0.03, e) * bodyW;
-  else if (ti == 3 || ti == 4) c1 = upper(q, e, 0.205, 0.22, 0.045, 0.6, 0.28) * above(r.y, 0.02, e) * bodyW + armW * below(sl, ti == 3 ? 0.12 : uSh.w - 0.012, e);
-  else if (ti == 5) c1 = band * bodyW;
-  else if (ti == 6) {
-    // halter: a front panel whose straps run up to tie behind the neck
-    float t = clamp((q.y - (uBr.y + 0.05 * uBs)) / max(0.19 - (uBr.y + 0.05 * uBs), 0.01), 0.0, 1.0), sx = mix(0.065, 0.028, t);
-    float strap = bnd(abs(q.x), sx - 0.012, sx + 0.012, e) * above(q.y, uBr.y, e) * below(q.y, 0.2, e);
-    c1 = max(upper(q, e, 0.13, 0.04, 0.03, 0.075, 0.09) * above(r.y, 0.03, e) * (q.z > 0.0 ? 1.0 : below(q.y, uBr.y + 0.03, e)), strap) * bodyW;
-  }
-  else if (ti == 7) c1 = upper(q, e, 0.172, 0.19, 0.036, 0.088, 0.135) * above(q.y, yb - 0.03, e) * bodyW; // sports bra
-  else if (ti == 8) c1 = below(q.y, 0.15, e) * above(r.y, 0.03, e) * bodyW + armW * bnd(sl, 0.02, 0.11, e); // off the shoulder
-  else if (ti == 9) c1 = upper(q, e, 0.16, 0.2, 0.04, 0.09, 0.13) * above(r.y, -0.22, e) * bodyW; // slip dress (thin straps)
-  else if (ti == 21) c1 = below(q.y, uBr.y + 0.055 * uBs, 0.006) * above(r.y, -0.22, e) * bodyW; // the gown: a smooth strapless bodice
-  else if (ti == 10) c1 = upper(q, e, 0.165, 0.19, 0.035, 0.1, 0.13) * above(r.y, -0.22, e) * bodyW; // maxi dress
-  else if (ti == 11) c1 = below(q.y, uBr.y + 0.035 * uBs, e) * above(r.y, 0.035, e) * bodyW; // corset: strapless, bust to hip
-  else if (ti == 12) c1 = upper(q, e, 0.085, 0.2, 0.045, 0.6, 0.28) * above(r.y, 0.03, e) * bodyW + armW * below(sl, uSh.w - 0.012, e); // wrap top: deep V, long sleeves
-  else if (ti == 14) c1 = upper(q, e, 0.15, 0.19, 0.03, 0.075, 0.12) * above(q.y, yb - 0.012, e) * bodyW; // bralette
-  else if (ti == 15) c1 = upper(q, e, 0.215, 0.23, 0.05, 0.6, 0.29) * above(r.y, 0.02, e) * bodyW + armW * below(sl, uSh.w - 0.008, e); // hoodie: high neck, long sleeves
-  else if (ti == 16) c1 = upper(q, e, 0.15, 0.21, 0.045, 0.6, 0.28) * above(r.y, 0.02, e) * bodyW + armW * below(sl, 0.2, e); // blouse: open collar, elbow sleeves
-  else if (ti == 17) c1 = upper(q, e, 0.15, 0.19, 0.035, 0.085, 0.125) * above(r.y, 0.03, e) * bodyW; // camisole: lace-thin straps
-  else if (ti == 18) c1 = upper(q, e, 0.3, 0.3, 0.06, 0.6, 0.29) * above(r.y, 0.02, e) * bodyW + armW * below(sl, uSh.w - 0.006, e); // turtleneck: up the neck, long sleeves
-  else if (ti == 19) c1 = upper(q, e, 0.165, 0.2, 0.05, 0.105, 0.135) * above(r.y, -0.22, e) * bodyW; // sundress: wide straps, square neck
-  else if (ti == 20) c1 = upper(q, e, 0.12, 0.22, 0.045, 0.6, 0.28) * above(q.y, yb - 0.075, e) * bodyW + armW * below(sl, 0.12, e); // tied shirt: open collar, knotted under the bust
-  else if (ti == 13) c1 = upper(q, e, 0.15, 0.17, 0.035, 0.09, 0.13) * above(r.y, -0.28, e) * bodyW; // bodycon dress to mid thigh
-  // the chosen neckline and sleeves, on any top that has shoulders
-  float ax = abs(q.x), gath = 0.0;
-  if (uTopOv.w > 0.5) {
-    int nk = int(uTopOv.x + 0.5), sv = int(uTopOv.y + 0.5);
-    if (nk > 0) {
-      float nf = nk == 1 ? 0.205 + 3.0 * ax * ax : nk == 2 ? 0.125 + 4.5 * ax * ax : nk == 3 ? 0.07 + 1.55 * ax : nk == 4 ? mix(0.145, 0.3, smoothstep(0.056, 0.064, ax)) : 0.3;
-      float front = smoothstep(-0.012, 0.012, q.z) * below(ax, 0.115, e);
-      float fill = front * below(q.y, nf, e) * above(q.y, uBr.y, e);
-      c1 = max(c1 * mix(1.0, below(q.y, nf, e), front * bodyW), fill * bodyW);
-    }
-    if (sv > 0) {
-      float ln = sv == 2 ? 0.05 : sv == 3 ? 0.12 : sv == 4 ? 0.1 : sv == 5 ? 0.2 : uSh.w - 0.012;
-      float sm = sv == 1 ? 0.0 : armW * below(sl, ln, e);
-      c1 = c1 * (1.0 - armW) + sm;
-      if (sv == 4) gath = armW * bnd(sl, ln - 0.018, ln, e); // the gathered band at a puff sleeve's hem
-    }
-  }
-  // the outer layer: sleeves and the shoulders painted, open down the front in a V; below the bust it is fabric
-  float c3 = 0.0, lap = 0.0;
-  int oi = int(uOut.x + 0.5);
-  if (oi > 0) {
-    float w = clamp(0.02 + (0.205 - q.y) * 0.55, 0.02, 0.12), op = q.z > 0.0 ? above(ax, w, e) : 1.0;
-    float yoke = below(q.y, 0.218 + 2.5 * ax * ax, e) * above(q.y, yb - 0.075, e) * op;
-    c3 = yoke * bodyW + armW * below(sl, oi == 1 ? 0.2 : uSh.w - 0.006, e);
-    lap = q.z > 0.0 ? bnd(ax, w, w + 0.008, e) * bodyW : 0.0;
-    if (oi == 1) lap = max(lap, armW * bnd(sl, 0.17, 0.2, e)); // the rolled cuffs of the shirt
-  }
   col = mix(col, uCloth, c0) * (1.0 - 0.4 * c0 * (1.0 - c0));
-  col = mix(col, uC2, c2) * (1.0 - 0.4 * c2 * (1.0 - c2)) * (1.0 - 0.3 * wb * c2);
-  col = mix(col, uC1, c1) * (1.0 - 0.4 * c1 * (1.0 - c1)) * (1.0 - 0.22 * gath);
-  col = mix(col, uC3, c3) * (1.0 - 0.4 * c3 * (1.0 - c3)) * (1.0 - 0.22 * lap * c3);
-  gCw = max(max(c0, c3), max(c1, c2));
-  gRough = mix(mix(mix(0.42, rb, c2), 0.84, c1), oi == 3 ? 0.62 : 0.88, c3);
-  extras(col, q, r, e, bodyW, armW, sl, yb);
+  gCw = c0; gRough = 0.42;
 }
 `;
 // Anatomy that shows through the skin, placed from her own joints so it follows every body shape: collarbones with
@@ -726,7 +661,7 @@ function skinMat(clothOn, Uo = U) {
       sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvON = normal;\ntransformed += jig.x * uJigL + jig.y * uJigR + lau * uLaugh + pou * uPout + ywn * uYawn + pta * uPT.x + ptb * uPT.y;\nvBid = bid; vHw = hw; vArm = zone; vCut = cut; vOP = position;');
     // cut: the hidden end of a head, hand or foot mesh, under the body's skin past the band it shares with it
     sh.fragmentShader = 'uniform vec3 uHitP;\nuniform vec3 uHitC;\nuniform float uHitK;\nuniform float uHitR;\nuniform float uTime;\nuniform float uSel;\nuniform float uBump;\nuniform float uSss;\nvarying float vBid;\nvarying float vHw;\nvarying float vCut;\nvarying vec3 vOP;\nuniform highp sampler3D uPaint;\nuniform vec3 uPMin;\nuniform vec3 uPSize;\n' + NOISE + CLOTH + SKH + LAND + PAMPER + TATGL +
-      sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vCut > 0.5) discard;').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + BUMP).replace('#include <dithering_fragment>', SEL + '\n#include <dithering_fragment>')
+      sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vCut > 0.5 || covered()) discard;').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + BUMP).replace('#include <dithering_fragment>', SEL + '\n#include <dithering_fragment>')
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + MOTTLE + '\nskinDetail(diffuseColor.rgb);\ntattoos(diffuseColor.rgb);\nwearClothes(diffuseColor.rgb);\npamper(diffuseColor.rgb);\n{ vec4 pc = texture(uPaint, (vOP - uPMin) / uPSize); diffuseColor.rgb = diffuseColor.rgb * (1.0 - pc.a) + pc.rgb; gCw = max(gCw, pc.a * 0.5); }')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uHitC * (uHitK * (1.0 - smoothstep(0.0, uHitR, distance(vOP, uHitP))));')
         // where light grazes her skin the coarse shadow map steps in bands across the smooth face (the shadow
@@ -737,12 +672,7 @@ function skinMat(clothOn, Uo = U) {
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 0.3, uLotion * (1.0 - gCw)); material.clearcoat += 0.35 * uLotion * (1.0 - gCw);')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 1.0, vHw); material.clearcoat *= 1.0 - vHw; material.specularColor *= 1.0 - 0.85 * vHw; material.specularF90 *= 1.0 - 0.85 * vHw; material.sheenColor *= (1.0 - vHw);\n' +
           'material.roughness = mix(material.roughness, gRough, gCw); material.roughness = clamp(material.roughness + (skinH(vOP) - 0.5) * 0.14 * (1.0 - gCw), 0.05, 1.0); material.roughness = mix(material.roughness, 0.06, gDrop * (1.0 - gCw)); material.clearcoat = mix(material.clearcoat, 1.0, gDrop * (1.0 - gCw)); material.clearcoat *= 1.0 - gCw; material.specularColor *= 1.0 - 0.45 * gCw; material.sheenColor = mix(material.sheenColor, vec3(0.25), gCw);');
-    sh.vertexShader = dqs('varying float vLip;\nuniform vec4 uTopOv; uniform vec4 uPSh; uniform vec3 uPAd; uniform vec4 uPCh; uniform vec3 uTuck; uniform float uClothOn;\n' + sh.vertexShader.replace('vOP = position;', 'vOP = position; vLip = max(-zone, 0.0); vArm = max(zone, 0.0);')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-// under a loose top the skin is drawn a little further in, so it never pokes through the fabric (uTuck: hem, top, depth)
-if (uTuck.z > 0.0 && uClothOn > 0.5) transformed -= normal * uTuck.z * smoothstep(uTuck.x - 0.045, uTuck.x - 0.01, position.y) * (1.0 - smoothstep(uTuck.y - 0.06, uTuck.y - 0.02, position.y)) * (1.0 - min(1.0, max(zone, 0.0) * 2.0));
-if (uTopOv.w > 0.5 && abs(uTopOv.y - 4.0) < 0.5 && zone > 0.0) { vec3 pa = vec3(abs(position.x), position.yz); float sl = dot(pa - uPSh.xyz, uPAd) / uPCh.w;
-  float b = smoothstep(-0.04, 0.015, sl) * (1.0 - smoothstep(0.05, 0.1, sl)) * min(1.0, zone * 1.6); transformed += normal * b * 0.012 * uPCh.w; }`));
+    sh.vertexShader = dqs('varying float vLip;\n\n' + sh.vertexShader.replace('vOP = position;', 'vOP = position; vLip = max(-zone, 0.0); vArm = max(zone, 0.0);'));
     sh.fragmentShader = 'varying float vLip;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 0.34, 0.75 * gMkLip); material.clearcoat = max(material.clearcoat, 0.18 * gMkLip); material.roughness = clamp(material.roughness + uSkR * (1.0 - gCw) * (1.0 - gMkLip), 0.06, 1.0); material.clearcoat = clamp(material.clearcoat + uSkCC * (1.0 - gCw), 0.0, 1.0);\n#ifdef USE_SHEEN\nmaterial.sheenColor *= 1.0 + uVel * 2.5 * (1.0 - gCw);\n#endif\n material.roughness = mix(material.roughness, 0.3, 0.5 * gMkHi);');
   };
   return m;
@@ -1214,7 +1144,7 @@ function mhUpdate(full) {
       ...['browY', 'browAngle', 'browStyle', 'browThick', 'browLen', 'browArch', 'browDens', 'eyeY', 'eyeGap', 'eyeSize', 'headW', 'headL', 'foreH', 'face', 'faceAmt'].map(k => S.p[k])].join('|');
     if (hk !== hairKey) { hairKey = hk; buildStrands(); paint(); }
     else if (['mkLip', 'mkShadow', 'mkLiner', 'mkBlush', 'mkHi', 'mkCont'].some(k => S.p[k] > 0.001)) paint();
-    toeTips(); measureLimbs(r.pos); for (const k of GKEYS) dropGarment(k); buildGarments();
+    toeTips(); measureLimbs(r.pos);
   }
   for (const s of strands) s.bone = bonesObj[s.a.bone];
 }
@@ -1645,7 +1575,7 @@ class Braid {
         if (i > 1) { Q[j0] += (fx - px) * 0.9; Q[j0 + 1] += (fy - py) * 0.9; Q[j0 + 2] += (fz - pz) * 0.9; }
         // her body, then the floor or whatever she lies on; a push adds no speed, and it slides with some friction
         braidPush(fx, fy, fz, cols, r);
-        if (this === BRAID.main) for (const g of [GARM.top, GARM.outer]) if (g?.sim.layE) tubePush(g.sim, _bp, 0, r + 0.004, 0.06); // and over what she wears
+        if (this === BRAID.main) if (GARM.top?.tube) tubePush(GARM.top.tube, _bp, 0, r + 0.004, 0.06); // and over what she wears
         px = _bp[0]; py = Math.max(fl, _bp[1]); pz = _bp[2];
         if (px !== fx || py !== fy || pz !== fz) { const kx = px - fx, ky = py - fy, kz = pz - fz; Q[j] += kx + (px - kx - Q[j]) * 0.3; Q[j + 1] += ky + (py - ky - Q[j + 1]) * 0.3; Q[j + 2] += kz + (pz - kz - Q[j + 2]) * 0.3; }
         P[j] = px; P[j + 1] = py; P[j + 2] = pz;
@@ -1913,266 +1843,91 @@ function ellAround(b, test, grow) {
   }
   return any ? {bone: b, c: [0, 1, 2].map(k => (lo[k] + hi[k]) / 2), r: [0, 1, 2].map(k => (hi[k] - lo[k]) / 2 * grow + 0.005)} : null;
 }
-// thin ellipsoid slices stacked along bone b's y axis, each as wide as the body at its own height,
-// Garments simulated as fabric: skirts hang from the hips, tops from the bust line down (above the bust a top is
-// painted on the skin, where real fabric clings anyway). Each is a tube of cloth (cloth.js) pinned to one bone.
-// skirts: length as a fraction of hip to ankle, how much the hem flares, and how loose the fabric sits
-const SKIRTS = {skirt_micro: [0.25, 0.09, 0.014], skirt_mini: [0.42, 0.09, 0.014], skirt_midi: [0.78, 0.09, 0.014], skirt_long: [0.97, 0.09, 0.014],
-  skirt_pleated: [0.36, 0.32, 0.016], skirt_pencil: [0.5, 0.06, 0.024], skirt_aline: [0.55, 0.2, 0.015], skirt_tutu: [0.4, 0.55, 0.02],
-  skirt_wrap: [0.62, 0.14, 0.015], skirt_skater: [0.36, 0.42, 0.015]};
-const SKIRT_LEN = Object.fromEntries(Object.entries(SKIRTS).map(([k, v]) => [k, v[0]]));
-// dresses hang from the bust like a top, to the knee or the ankle, and need no bottom
-const DRESS = {dress_slip: 'knee', dress_maxi: 'ankle', sundress: 'midi', gown: 'floor'};
-const TOP_SIM = {tank: 'long', tee: 'long', long: 'long', halter: 'long', offshoulder: 'long', dress_slip: 'dress', dress_maxi: 'dress', wrap: 'long', hoodie: 'long', blouse: 'long', cami: 'long', sundress: 'dress', gown: 'dress'};
-const FULL_TOP = new Set(['dress_slip', 'dress_maxi', 'bodycon', 'sundress', 'gown']); // dresses: picking one clears the bottom
-const GARM = {top: null, bottom: null, legL: null, legR: null};
-// loose trousers: each leg is its own tube of fabric hanging from the upper thigh; [pad, flare] (flare may depend on height)
-const LEGS = {cargo: [0.022, -0.09], palazzo: [0.03, 0.14], joggers: [0.018, 'cuff'], flares: [0.012, 'bell']};
-const GKEYS = ['top', 'bottom', 'legL', 'legR', 'outer'];
-// outer layers, worn open over the top: [name, hem ('hip', 'thigh' or 'waist'), front opening (radians), fabric]
-const OUTERS = {shirt: ['Open shirt', 'hip', 0.6, 'linen'], cardigan: ['Long cardigan', 'thigh', 0.8, 'knit'], jacket: ['Short jacket', 'waist', 0.66, 'denim']};
-// fabrics: how it shines and how it moves. rough/sheen/sheenR for the look; damp, light (weight) and aero (air) for the motion
-const FABRICS = {cotton: {n: 'Cotton', rough: 0.86, sheen: 0.3, sr: 0.8, damp: 0.985, light: 1, aero: 0.4},
-  linen: {n: 'Linen', rough: 0.92, sheen: 0.22, sr: 0.85, damp: 0.982, light: 0.95, aero: 0.6},
-  silk: {n: 'Silk', rough: 0.36, sheen: 0.95, sr: 0.35, damp: 0.993, light: 0.75, aero: 1.4},
-  satin: {n: 'Satin', rough: 0.26, sheen: 1, sr: 0.22, damp: 0.99, light: 0.85, aero: 1},
-  chiffon: {n: 'Chiffon', rough: 0.6, sheen: 0.6, sr: 0.5, damp: 0.994, light: 0.55, aero: 2, sheer: 0.9},
-  knit: {n: 'Knit', rough: 0.95, sheen: 0.5, sr: 0.95, damp: 0.978, light: 1.2, aero: 0.2},
-  denim: {n: 'Denim', rough: 0.95, sheen: 0.12, sr: 0.9, damp: 0.97, light: 1.5, aero: 0},
-  leather: {n: 'Leather', rough: 0.42, sheen: 0.1, sr: 0.5, damp: 0.965, light: 1.7, aero: 0}};
-const fabric = () => FABRICS[S.p.fabric] ?? FABRICS.cotton;
-// fit: 0 close, 0.5 regular, 1 loose. It scales how far the fabric stands off the body and adds flare
-const fitPad = p => p * (0.45 + 2.2 * (S.p.fit ?? 0.5)), fitFl = () => ((S.p.fit ?? 0.5) - 0.5) * 0.14;
-// thin ellipsoid slices stacked along bone b's y axis, each as wide as the body at its own height,
-// so the fabric follows the waist in and the hips out instead of ballooning around one big ellipsoid
-function ellSlabs(b, test, grow, step = 0.03) {
-  const pos = cache.body.m.pos, nb = MH.nBody, inv = restInv(b), v3 = new THREE.Vector3(), bins = new Map();
-  for (let v = 0; v < nb; v++) {
-    if (!test(v)) continue;
-    v3.set(pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]).applyMatrix4(inv);
-    const k = Math.round(v3.y / step); let B = bins.get(k);
-    if (!B) bins.set(k, B = {x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9});
-    B.x0 = Math.min(B.x0, v3.x); B.x1 = Math.max(B.x1, v3.x); B.z0 = Math.min(B.z0, v3.z); B.z1 = Math.max(B.z1, v3.z);
-  }
-  const out = [];
-  for (const [k, B] of bins) {
-    if (B.x1 - B.x0 < 0.02) continue;
-    out.push({bone: b, c: [(B.x0 + B.x1) / 2, k * step, (B.z0 + B.z1) / 2], r: [(B.x1 - B.x0) / 2 * grow + 0.004, step * 1.3, (B.z1 - B.z0) / 2 * grow + 0.004]});
-  }
-  return out;
+// What she wears over the base layer: a drop-shoulder top and jeans (clothes.js), cut from her own body mesh whenever
+// her shape changes and carried by her bones. The looser a part hangs, the more it swings behind her and in the breeze.
+const GARM = {top: null, bottom: null}, SWAY = {value: new THREE.Vector3()}, _sw = {p: new THREE.Vector3(), v: new THREE.Vector3(), last: null};
+function garmentMat(top) {
+  const m = new THREE.MeshPhysicalMaterial({side: THREE.DoubleSide, envMapIntensity: 0.6, specularIntensity: 0.4}), fab = {value: 0};
+  m.onBeforeCompile = sh => {
+    for (const k of ['uGp', 'uGn', 'uGe', 'uGs', 'uGd', 'uGh', 'uGk', 'uGa', 'uGc', 'uGo', 'uJigL', 'uJigR']) sh.uniforms[k] = U[k];
+    sh.uniforms.uGf = fab; sh.uniforms.uSway = SWAY;
+    sh.vertexShader = dqs('attribute vec2 jig;\nattribute float loose;\nattribute float arm;\nuniform vec3 uJigL;\nuniform vec3 uJigR;\nuniform vec3 uSway;\nuniform vec4 uGe;\nuniform vec4 uGp;\nvarying vec3 vP;\nvarying vec3 vPN;\nvarying float vLoose;\nvarying float vArmG;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vPN = normal; vLoose = loose; vArmG = arm;\ntransformed += 0.5 * (jig.x * uJigL + jig.y * uJigR);'))
+      .replace('#include <project_vertex>', `transformed += uSway * ${top ? 'smoothstep(0.0, 0.05, loose) * mix(smoothstep(uGe.x + 0.3 * uGp.w, uGe.x, position.y), 0.35, arm)' : '0.5 * smoothstep(0.004, 0.04, loose) * smoothstep(uGe.w + 0.45 * uGp.w, uGe.w, position.y)'};\n#include <project_vertex>`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + WG.GLSL_COMMON + (top ? WG.GLSL_TOP : WG.GLSL_JEANS))
+      .replace('#include <color_fragment>', '#include <color_fragment>\ngarment(diffuseColor.rgb);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1);
+  vec3 gr = sign(dt) * (dFdx(gH) * r1 + dFdy(gH) * r2); float gl = length(gr), lim = 0.6 * abs(dt); if (gl > lim) gr *= lim / gl; // a step in the cloth never turns into a spike
+  normal = normalize(abs(dt) * normal - gr); }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (!gl_FrontFacing) totalEmissiveRadiance += diffuseColor.rgb * 0.22; // light that comes through the cloth')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.35, gR); metalnessFactor = mix(metalnessFactor, 0.9, gR);');
+  };
+  m.customProgramCacheKey = () => 'garment' + (top ? 'T' : 'J');
+  m.userData.fab = fab; return m;
 }
-// a tube of cloth from height top down to hem, at least pad outside the body, pinned to bone
-function makeTube(bone, top, hem, firstPad, pad, flare, only, open = 0) {
-  const pos = cache.body.m.pos, dom = cache.body.info.dom, nb = MH.nBody;
-  const arms = new Set(['upperArm', 'forearm', 'hand'].flatMap(t => ['_L', '_R'].map(sd => A.BONES.indexOf(t + sd))));
-  const skip = only ? v => !only.has(dom[v]) : v => arms.has(dom[v]);
-  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-  for (let v = 0; v < nb; v++) {
-    const y = pos[3 * v + 1]; if (y < top - 0.02 || y > top + 0.02 || skip(v)) continue;
-    x0 = Math.min(x0, pos[3 * v]); x1 = Math.max(x1, pos[3 * v]); z0 = Math.min(z0, pos[3 * v + 2]); z1 = Math.max(z1, pos[3 * v + 2]);
+// colours and fabrics, and which garments are on
+function garmentLook() {
+  U.uHide.value.set(GARM.top && S.p.top !== 'none' ? 1 : 0, GARM.bottom && S.p.bottom !== 'none' ? 1 : 0, GARM.top?.chin ?? 0); U.uGo.value = U.uHide.value.x;
+  for (const [k, col, fk, F] of [['top', 'topCol', 'topFab', WG.TOP_FAB], ['bottom', 'botCol', 'botFab', WG.JEAN_FAB]]) {
+    const g = GARM[k]; if (!g) continue; const f = F[S.p[fk]] ?? Object.values(F)[0];
+    g.mesh.visible = S.p[k] !== 'none'; g.mat.color.set(S.p[col]); g.mat.userData.fab.value = f.k;
+    g.mat.roughness = f.r; g.mat.sheen = f.s; g.mat.sheenRoughness = f.sr; g.mat.sheenColor.set(S.p[col]).lerp(_white, 0.35);
+    g.mat.specularIntensity = f.r < 0.5 ? 0.9 : 0.35;
   }
-  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, bins = 48, rows = Math.max(3, Math.round((top - hem) / 0.03)), rings = [];
-  let prev = null;
-  for (let i = 0; i <= rows; i++) {
-    const y = top - (top - hem) * i / rows, reach = bodyRadius(pos, nb, skip, cx, cz, y - 0.02, y + 0.02, bins), r = new Float32Array(bins);
-    for (let j = 0; j < bins; j++) {
-      const need = reach[j] + (i ? pad : firstPad);
-      r[j] = prev ? Math.max(prev[j] + (typeof flare === 'function' ? flare(y) : flare) * (top - hem) / rows, need) : need;
-    }
-    const sm = new Float32Array(bins);
-    for (let j = 0; j < bins; j++) sm[j] = i === 0 ? (r[j] * 2 + r[(j + 1) % bins] + r[(j + bins - 1) % bins]) / 4 : Math.max(r[j], (r[(j + 1) % bins] + r[(j + bins - 1) % bins] + r[(j + 2) % bins] + r[(j + bins - 2) % bins]) / 4);
-    rings.push({y, r: sm}); prev = sm;
-  }
-  const sim = new Skirt(rings, bins, open), inv = restInv(bone), v3 = new THREE.Vector3(), L = sim.local;
-  for (let k = 0; k < L.length; k += 3) { v3.set(L[k] + cx, L[k + 1], L[k + 2] + cz).applyMatrix4(inv); L[k] = v3.x; L[k + 1] = v3.y; L[k + 2] = v3.z; }
-  return sim;
 }
-function dropGarment(k) {
-  const g = GARM[k]; if (!g) return;
-  scene.remove(g.mesh); g.mesh.geometry.dispose(); g.mat.dispose(); GARM[k] = null;
+const _white = new THREE.Color(1, 1, 1);
+function buildGarment(k) {
+  const a = SUB.geo.attributes, c = WG.cutOf(SK), b = n => A.BONES.indexOf(n), top = k === 'top';
+  const src = {n: SUB.n, pos: a.position.array, nor: a.normal.array, zone: a.zone.array, jig: a.jig.array, si: a.skinIndex.array, sw: a.skinWeight.array, idx: SUB.geo.index.array, head: b('head')}, t0 = performance.now();
+  const g = top ? WG.buildTop(src, SK, c, {[b('breast_L')]: [b('chest'), 0.8], [b('breast_R')]: [b('chest'), 0.8], [b('belly')]: [b('abdomen'), 0.7]}) : WG.buildJeans(src, SK, c, {[b('abdomen')]: [b('pelvis'), 1], [b('belly')]: [b('pelvis'), 1], [b('foot_L')]: [b('shin_L'), 1], [b('foot_R')]: [b('shin_R'), 1]});
+  U.uGp.value.set(...c.pv, c.u); U.uGn.value.set(...c.neck); U.uGe.value.set(c.hem, c.sleeve, c.waist, c.cuff);
+  U.uGs.value.set(...c.arm.L.s); U.uGd.value.set(...c.arm.L.d); U.uGh.value.set(...c.hip); U.uGk.value.set(...c.knee); U.uGa.value.set(...c.ankle); if (c.halfW) U.uGc.value = c.halfW;
+  const geo = new THREE.BufferGeometry(), at = (n, x, s) => geo.setAttribute(n, new THREE.BufferAttribute(x, s));
+  at('position', g.pos, 3); at('normal', g.nor, 3); at('skinIndex', g.si, 4); at('skinWeight', g.sw, 4); at('jig', g.jig, 2); at('loose', g.loose, 1); at('arm', g.arm, 1);
+  geo.setIndex(new THREE.BufferAttribute(g.idx, 1)); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
+  const o = GARM[k] ??= {mat: garmentMat(top)};
+  if (o.mesh) { o.mesh.geometry.dispose(); o.mesh.geometry = geo; }
+  else { o.mesh = new THREE.SkinnedMesh(geo, o.mat); o.mesh.frustumCulled = false; o.mesh.castShadow = o.mesh.receiveShadow = true; o.mesh.userData.group = 'cloth'; SUB.mesh.parent.add(o.mesh); o.mesh.bind(SUB.mesh.skeleton, SUB.mesh.bindMatrix); }
+  o.ms = performance.now() - t0;
+  if (top) { o.chin = c.chin - 0.006 * c.u; const v = new THREE.Vector3(), inv = restInv('chest'); o.tube = WG.tubeOf(g, (x, y, z, q) => { v.set(x, y, z).applyMatrix4(inv); q[0] = v.x; q[1] = v.y; q[2] = v.z; }, c.hem, SK.chest.t[1] + 0.12 * c.u); }
 }
-function buildGarments() {
-  if (!MH || !SK || !cache.body) return;
-  if (S.p.clothSim === false) { for (const k of GKEYS) dropGarment(k); U.uSim.value.set(0, 0); U.uTuck.value.set(0, 0, 0); return; }
-  const shapeKey = [hairKey, S.p.mWeight, S.p.hips, S.p.glutes, S.p.thighs, S.p.hipWidth, S.p.thighGap, S.p.cup, S.p.bust, S.p.waist, S.p.belly, S.p.fabric, S.p.fit].join('|');
-  const u = SK.pelvis.u ?? 1, dom = cache.body.info.dom, brW = cache.body.info.brW, pos = cache.body.m.pos, nb = MH.nBody;
-  const skirtTop = SK.pelvis.t[1] + 0.085 * u;
-  // bottom: skirts
-  const bk = SKIRT_LEN[S.p.bottom] ? S.p.bottom + '|' + shapeKey : '';
-  if ((GARM.bottom?.key ?? '') !== bk) {
-    dropGarment('bottom');
-    if (bk) {
-      const ank = (SK.foot_L.t[1] + SK.foot_R.t[1]) / 2, hem = skirtTop - (skirtTop - ank) * SKIRT_LEN[S.p.bottom];
-      const pb = A.BONES.indexOf('pelvis');
-      GARM.bottom = {key: bk, bone: 'pelvis', col: 'botCol', sim: makeTube('pelvis', skirtTop, hem, 0.0015, fitPad(SKIRTS[S.p.bottom][2]), SKIRTS[S.p.bottom][1] + fitFl()),
-        ells: ellSlabs('pelvis', v => dom[v] === pb, 1.07),
-        caps: [['forearm_L', 'hand_L', 1], ['forearm_R', 'hand_R', 1], ['thigh_L', 'shin_L'], ['shin_L', 'foot_L'], ['thigh_R', 'shin_R'], ['shin_R', 'foot_R']]};
-      GARM.bottom.sim.shellRows = 5;
-    }
+function stepGarments(dt) {
+  let made = false;
+  for (const k of ['top', 'bottom']) {
+    if (S.p[k] === 'none') continue; const g = GARM[k], ver = SUB.ver.position + '|' + SUB.ver.skinWeight, now = performance.now();
+    if (g && (g.ver === ver || now - g.at < Math.max(150, 4 * g.ms))) continue; // while a shape slider moves, recut a few times a second
+    buildGarment(k); GARM[k].ver = ver; GARM[k].at = now; made = true;
   }
-  // loose trousers: one simulated tube per leg, from the upper thigh to the ankle; the painted waistband covers the rest
-  const lk = LEGS[S.p.bottom] ? S.p.bottom + '|' + shapeKey : '';
-  if ((GARM.legL?.key ?? '') !== lk) {
-    dropGarment('legL'); dropGarment('legR');
-    if (lk) {
-      const [pad, fl] = LEGS[S.p.bottom];
-      for (const sd of ['L', 'R']) {
-        const only = new Set(['thigh_', 'shin_', 'foot_'].map(t => A.BONES.indexOf(t + sd)));
-        const top = SK['thigh_' + sd].t[1] - 0.13 * u, ank = SK['foot_' + sd].t[1], hem = ank + 0.015 * u;
-        const kn = SK['shin_' + sd].t[1];
-        const flare = fl === 'cuff' ? y => (y < ank + 0.1 * u ? -0.5 : -0.06) : fl === 'bell' ? y => (y > kn ? -0.16 : -0.16 + 0.5 * Math.min(1, (kn - y) / (kn - ank))) : fl;
-        GARM['leg' + sd] = {key: lk, bone: 'thigh_' + sd, col: 'botCol', fade: true, sim: makeTube('thigh_' + sd, top, hem, pad * 0.6, fitPad(pad), typeof flare === 'function' ? y => flare(y) + fitFl() : flare + fitFl(), only), ells: [],
-          caps: [['thigh_L', 'shin_L'], ['shin_L', 'foot_L'], ['thigh_R', 'shin_R'], ['shin_R', 'foot_R'], ['forearm_L', 'hand_L', 1], ['forearm_R', 'hand_R', 1]]};
-      }
-    }
+  if (made) garmentLook();
+  // the swing: a damped spring pulled back by her own movement, and pushed by the breeze
+  const e = bonesObj.pelvis.matrixWorld.elements, L = _sw.last ??= [e[12], e[13], e[14]], mv = [e[12] - L[0], e[13] - L[1], e[14] - L[2]], jump = Math.hypot(...mv) > 0.3, w = G.wind;
+  const F = [w * (0.5 + 0.3 * Math.sin(time * 2.3)), 0, w * 0.35 * Math.sin(time * 1.7)], h = Math.min(dt, 1 / 30);
+  if (h > 0) for (let i = 0; i < 3; i++) {
+    const c = 'xyz'[i]; if (jump) { _sw.p.setComponent(i, 0); _sw.v.setComponent(i, 0); } else _sw.p[c] -= mv[i] * 0.5;
+    _sw.v[c] += (F[i] * 3 - _sw.p[c] * 110 - _sw.v[c] * 9) * h; _sw.p[c] += _sw.v[c] * h; L[i] = e[12 + i];
   }
-  // top: from the bust line down to its hem (tucked over a skirt's waistband)
-  const tk = TOP_SIM[S.p.top] ? [S.p.top, shapeKey, S.p.bottom].join('|') : '';
-  if ((GARM.top?.key ?? '') !== tk) {
-    dropGarment('top');
-    if (tk) {
-      let apex = -1e9, ay = 0;
-      for (let v = 0; v < nb; v++) if (brW[v] > 0.4 && pos[3 * v + 2] > apex) { apex = pos[3 * v + 2]; ay = pos[3 * v + 1]; }
-      const kind = TOP_SIM[S.p.top], top = ay + (kind === 'band' ? 0.065 : 0.06) * u;
-      let hem = kind === 'band' ? ay - 0.065 * u : kind === 'short' ? top - 0.1 * u : SK.pelvis.t[1] + 0.008 * u; // just past the painted hem, so that never shows below it
-      const dress = DRESS[S.p.top];
-      const kneeY = (SK.shin_L.t[1] + SK.shin_R.t[1]) / 2, ankY = (SK.foot_L.t[1] + SK.foot_R.t[1]) / 2;
-      if (dress) hem = dress === 'knee' ? kneeY + 0.04 * u : dress === 'midi' ? kneeY * 0.45 + ankY * 0.55 + 0.04 * u : dress === 'floor' ? ankY - 0.02 * u : ankY + 0.07 * u;
-      // the gown: fitted to the hips, then a full, wide skirt of light fabric to the floor
-      const hipY = SK.pelvis.t[1] + 0.04 * u, flare = dress ? y => (y > hipY ? -0.25 : dress === 'knee' ? 0.12 : dress === 'midi' ? 0.17 : dress === 'floor' ? 0.34 : 0.1) : () => -0.25;
-      if (SKIRT_LEN[S.p.bottom]) hem = Math.max(hem, skirtTop + 0.006); // ends just above the waistband; the painted top fills the rest
-      const ab = A.BONES.indexOf('abdomen'), pb = A.BONES.indexOf('pelvis');
-      GARM.top = {key: tk, tuck: [Math.max(hem, SK.pelvis.t[1] - 0.05 * u), top, 0.011 * u], bone: 'chest', col: 'topCol', sim: makeTube('chest', top, hem, 0.0035, fitPad(dress === 'floor' ? 0.02 : dress ? 0.015 : 0.012), y => flare(y) + fitFl()),
-        ells: [...ellSlabs('abdomen', v => dom[v] === ab, 1.04), ...ellSlabs('pelvis', v => dom[v] === pb, 1.03),
-          ellAround('breast_L', v => brW[v] > 0.5 && pos[3 * v] > 0, 1.16), ellAround('breast_R', v => brW[v] > 0.5 && pos[3 * v] < 0, 1.16)].filter(Boolean),
-        // forearms and hands push the fabric inward (see 'in' in cloth.js), so it stays between hand and hip
-        caps: [['forearm_L', 'hand_L', 1], ['forearm_R', 'hand_R', 1], ...(dress ? [['thigh_L', 'shin_L'], ['shin_L', 'foot_L'], ['thigh_R', 'shin_R'], ['shin_R', 'foot_R']] : [])]};
-    }
-  }
-  if (GARM.top) GARM.top.sim.shellRows = 7; // the ribs under the bust have no collider: the fabric keeps outside its own rest shape there
-  // the outer layer: from just under the bust to its hem, open down the front, over whatever she wears
-  const ok = OUTERS[S.p.outer] ? [S.p.outer, shapeKey, S.p.top, S.p.bottom].join('|') : '';
-  if ((GARM.outer?.key ?? '') !== ok) {
-    dropGarment('outer');
-    if (ok) {
-      let apex = -1e9, ay = 0;
-      for (let v = 0; v < nb; v++) if (brW[v] > 0.4 && pos[3 * v + 2] > apex) { apex = pos[3 * v + 2]; ay = pos[3 * v + 1]; }
-      const [, hk, gap, fk] = OUTERS[S.p.outer], top = ay + 0.05 * u, pv = SK.pelvis.t[1], knee = (SK.shin_L.t[1] + SK.shin_R.t[1]) / 2;
-      const hem = hk === 'waist' ? pv + 0.07 * u : hk === 'hip' ? pv - 0.07 * u : pv * 0.45 + knee * 0.55;
-      const ab = A.BONES.indexOf('abdomen'), pb = A.BONES.indexOf('pelvis'), extra = GARM.top ? 0.014 : 0.006;
-      GARM.outer = {key: ok, bone: 'chest', col: 'outCol', fabKey: fk, open: true, sim: makeTube('chest', top, hem, 0.006 + extra, fitPad(0.016) + extra, y => (y > pv + 0.04 * u ? -0.2 : 0.05) + fitFl(), null, gap),
-        ells: [...ellSlabs('abdomen', v => dom[v] === ab, 1.08), ...ellSlabs('pelvis', v => dom[v] === pb, 1.08),
-          ellAround('breast_L', v => brW[v] > 0.5 && pos[3 * v] > 0, 1.22), ellAround('breast_R', v => brW[v] > 0.5 && pos[3 * v] < 0, 1.22)].filter(Boolean),
-        caps: [['forearm_L', 'hand_L', 1], ['forearm_R', 'hand_R', 1], ['thigh_L', 'shin_L'], ['thigh_R', 'shin_R']]};
-    }
-  }
-  { for (const k of GKEYS) if (GARM[k] && !GARM[k].fab) { const f = GARM[k].fabKey ? FABRICS[GARM[k].fabKey] : fabric(); GARM[k].fab = 1; Object.assign(GARM[k].sim, {aero: f.aero, damp: f.damp, light: f.light}); } }
-  for (const k of GKEYS) {
-    const g = GARM[k]; if (!g || g.mesh) continue;
-    const f = g.fabKey ? FABRICS[g.fabKey] : fabric();
-    g.mat = new THREE.MeshPhysicalMaterial({roughness: f.rough, sheen: f.sheen, sheenRoughness: f.sr, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1});
-    if (f.sheer) Object.assign(g.mat, {transparent: true, opacity: f.sheer});
-    // drawn from a copy with the first column repeated at the end, so the fabric has a seam
-    const geo = new THREE.BufferGeometry(), W = g.sim.W, Hh = g.sim.H, W1 = W + 1, uv = new Float32Array(W1 * Hh * 2), ix = [];
-    g.posR = new Float32Array(W1 * Hh * 3);
-    for (let i = 0; i < Hh; i++) for (let j = 0; j < W1; j++) { uv[2 * (i * W1 + j)] = j / W; uv[2 * (i * W1 + j) + 1] = 1 - i / (Hh - 1); }
-    for (let i = 0; i + 1 < Hh; i++) for (let j = 0; j < (g.open ? W - 1 : W); j++) { const a = i * W1 + j, b = a + 1, c = a + W1, d = c + 1; ix.push(a, c, b, b, c, d); }
-    geo.setAttribute('position', new THREE.BufferAttribute(g.posR, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    geo.setIndex(ix);
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
-    // a fine woven grain and a darker stitched hem, so it reads as cloth and not as plastic
-    const weave = S.p.fabric === 'leather' ? 0 : S.p.fabric === 'denim' ? 1 : S.p.fabric === 'knit' ? 0.7 : 0.35;
-    g.mat.onBeforeCompile = sh => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-{ float wx = sin(vUv.x * ${(W * 14).toFixed(1)}) * sin(vUv.y * ${(Hh * 14).toFixed(1)}); diffuseColor.rgb *= 1.0 - ${(0.05 * weave).toFixed(3)} * (0.5 + 0.5 * wx);
-  float hem = 1.0 - smoothstep(0.0, ${(1.6 / Hh).toFixed(4)}, vUv.y); diffuseColor.rgb *= 1.0 - 0.18 * hem; }`);
-    };
-    g.mat.defines = {USE_UV: ''};
-    if (k === 'top' || k === 'outer' || g.fade) {
-      const n = W1 * Hh, col = new Float32Array(n * 4).fill(1);
-      for (let v = 0; v < n; v++) { const row = Math.floor(v / W1); col[4 * v + 3] = row === 0 ? 0 : row === 1 ? 0.55 : 1; } // fades over the upper chest, fully opaque from the bust down
-      geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
-      Object.assign(g.mat, {vertexColors: true, transparent: true, depthWrite: true});
-    }
-    g.mesh = new THREE.Mesh(geo, g.mat); g.mesh.castShadow = true; g.mesh.receiveShadow = true; g.mesh.frustumCulled = false;
-    g.mesh.userData.group = 'cloth';
-    scene.add(g.mesh);
-  }
-  U.uSim.value.set(GARM.top ? 1 : 0, GARM.bottom ? 1 : 0); U.uTuck.value.fromArray(GARM.top?.tuck ?? [0, 0, 0]);
+  SWAY.value.copy(_sw.p).clampLength(0, 0.035);
+  const t = GARM.top?.tube; if (GARM.top) GARM.top.worn = S.p.top !== 'none';
+  if (t) { const c = bonesObj.chest.matrixWorld.elements; t.layE = GARM.top.worn ? c : null; t.layS = c[0] * c[0] + c[1] * c[1] + c[2] * c[2] || 1; }
 }
-// Fabric as something to stay outside of: the tube t, read once a frame in the chest's frame (e), then asked how far out
-// it reaches at a point's own height and angle. A jacket stays outside the top under it, and the braid outside both.
-function tubeRead(t, e) {
-  const n = t.W * t.H, L = t.layL ??= new Float32Array(n * 3), P = t.P, s2 = e[0] * e[0] + e[1] * e[1] + e[2] * e[2] || 1;
-  for (let k = 0; k < 3 * n; k += 3) { const x = P[k] - e[12], y = P[k + 1] - e[13], z = P[k + 2] - e[14];
-    L[k] = (e[0] * x + e[1] * y + e[2] * z) / s2; L[k + 1] = (e[4] * x + e[5] * y + e[6] * z) / s2; L[k + 2] = (e[8] * x + e[9] * y + e[10] * z) / s2; }
-  if (t.layC === undefined) { let cx = 0, cz = 0; for (let j = 0; j < t.W; j++) { cx += t.local[3 * j] / t.W; cz += t.local[3 * j + 2] / t.W; } t.layC = [cx, cz]; }
-  t.layE = e; t.layS = s2;
-}
-// moves the point P[k..k+2] out to gap past the tube (at most lim at a time); true if it moved, the shift left in _td
-const _td = [0, 0, 0];
+// keeps the braid outside the top: moves the point P[k..k+2] out to gap past the cloth (at most lim at a time)
 function tubePush(t, P, k, gap, lim) {
-  const e = t.layE, L = t.layL, W = t.W, H = t.H, [cx, cz] = t.layC, x = P[k] - e[12], y = P[k + 1] - e[13], z = P[k + 2] - e[14];
+  const e = t.layE; if (!e) return false;
+  const L = t.layL, n = t.W, H = t.H, [cx, cz] = t.layC, x = P[k] - e[12], y = P[k + 1] - e[13], z = P[k + 2] - e[14];
   const qx = (e[0] * x + e[1] * y + e[2] * z) / t.layS, qy = (e[4] * x + e[5] * y + e[6] * z) / t.layS, qz = (e[8] * x + e[9] * y + e[10] * z) / t.layS;
   const dx = qx - cx, dz = qz - cz, r = Math.hypot(dx, dz); if (r < 1e-4) return false;
-  // which columns lie at this angle; an open front runs from one edge of its gap round the back to the other
-  let f = Math.atan2(dz, dx) / TAU; f -= Math.floor(f);
-  if (t.open) { f = ((f - 0.25 - t.open / 2 / TAU) % 1 + 1) % 1 * TAU / (TAU - t.open) * (W - 1); if (f > W - 1) return false; } else f *= W;
-  const j0 = Math.floor(f) % W; let need = 0;
-  for (const j of [j0, t.open ? Math.min(W - 1, j0 + 1) : (j0 + 1) % W]) for (let i = 0; i + 1 < H; i++) {
-    const a = 3 * (i * W + j), b = a + 3 * W, ya = L[a + 1], yb = L[b + 1]; if (qy > ya || qy < yb) continue;
+  let f = Math.atan2(dz, dx) / TAU; f = (f - Math.floor(f)) * n;
+  const j0 = Math.floor(f) % n; let need = 0;
+  for (const j of [j0, (j0 + 1) % n]) for (let i = 0; i + 1 < H; i++) {
+    const a = 3 * (i * n + j), b = a + 3 * n, ya = L[a + 1], yb = L[b + 1]; if (qy > ya || qy < yb) continue;
     const u = (ya - qy) / (ya - yb || 1); need = Math.max(need, Math.hypot(L[a] + (L[b] - L[a]) * u - cx, L[a + 2] + (L[b + 2] - L[a + 2]) * u - cz)); break;
   }
   if (!need || r >= need + gap) return false;
   const m = Math.min(lim, need + gap - r) / r, mx = dx * m, mz = dz * m;
-  for (let c = 0; c < 3; c++) { _td[c] = e[c] * mx + e[8 + c] * mz; P[k + c] += _td[c]; }
+  for (let c = 0; c < 3; c++) P[k + c] += e[c] * mx + e[8 + c] * mz;
   return true;
 }
-function layerOver(o, t, gap) {
-  for (let v = o.W; v < o.W * o.H; v++) if (tubePush(t, o.P, 3 * v, gap, 0.05)) for (let c = 0; c < 3; c++) o.Q[3 * v + c] += _td[c]; // moved, not thrown
-}
-const _cgp = new THREE.Vector3(), _cgq = new THREE.Vector3(), _cgmi = new THREE.Matrix4();
-function stepGarments(dt) {
-  const w = G.wind * 4, wind = [w * (0.8 + 0.3 * Math.sin(time * 1.1)), w * (0.35 + 0.25 * Math.sin(time * 0.9)), w * 0.3 * Math.cos(time * 0.8)];
-  for (const k of GKEYS) {
-    const g = GARM[k]; if (!g) continue;
-    g.mat.color.set(S.p[g.col]);
-    const cols = [];
-    const ctr = bonesObj.pelvis.getWorldPosition(new THREE.Vector3());
-    for (const [a, b, inward] of g.caps) {
-      if (!act[a] || !LIMB_R[a]) continue;
-      const leg = a.startsWith('thigh') || a.startsWith('shin'), pa = bonesObj[a].getWorldPosition(_cgp), pb = bonesObj[b].getWorldPosition(_cgq);
-      // the top of the thigh is buried in the hip: starting the capsule there at full width pushed skirts and dresses
-      // out into a bell, so it starts a third of the way down, at the thigh's own width there
-      let ra = LIMB_R[a][0] + (leg ? 0.008 : 0.01);
-      if (a.startsWith('thigh')) { pa.lerp(pb, 0.2); ra = g.fade && k !== 'top' ? LIMB_R[a][0] * 0.6 + LIMB_R[a][1] * 0.4 + 0.008 : LIMB_R[a][0] * 0.8 + LIMB_R[a][1] * 0.2 + 0.02; } // trouser legs hug the thigh closer
-      if (inward) pb.lerp(pa, -0.6); // reach past the wrist to cover the hand
-      let aw = null;
-      if ((k === 'legL' || k === 'legR') && leg && !a.endsWith(k.slice(-1))) { // the other leg of a pair of trousers
-        const own = bonesObj['thigh_' + k.slice(-1)].position, oth = bonesObj['thigh_' + (k === 'legL' ? 'R' : 'L')].position;
-        const hx = own.x - oth.x, hz = own.z - oth.z, hl = Math.hypot(hx, hz) || 1; aw = [hx / hl, hz / hl];
-      }
-      cols.push({a: pa.toArray(), b: pb.toArray(), ra, rb: LIMB_R[a][1] + (leg ? 0.016 : 0.008), in: inward ? [ctr.x, ctr.z] : null, aw});
-    }
-    for (const el of g.ells) {
-      const mw = bonesObj[el.bone].matrixWorld;
-      cols.push({c: el.c, r: el.r, M: mw.elements, Mi: _cgmi.copy(mw).invert().elements.slice()});
-    }
-    const e = bonesObj[g.bone].matrixWorld.elements, P = g.sim.P;
-    // a jump in position (a reset or a drop) restarts the fabric where she is instead of flinging it
-    if (g.sim.init && Math.hypot(e[12] - P[0], e[13] - P[1], e[14] - P[2]) > 0.8) g.sim.init = false;
-    g.sim.sub = PERF.on ? 2 : 3;
-    g.sim.step(Math.min(dt, 1 / 30), e, cols, G.grav, wind);
-    if (k === 'outer' && GARM.top?.sim.layE) layerOver(g.sim, GARM.top.sim, 0.012);
-    if (k === 'top' || k === 'outer') tubeRead(g.sim, e);
-    { const W = g.sim.W, W1 = W + 1, Hh = g.sim.H, R2 = g.posR;
-      for (let i = 0; i < Hh; i++) { R2.set(P.subarray(3 * i * W, 3 * (i + 1) * W), 3 * i * W1); R2[3 * (i * W1 + W)] = P[3 * i * W]; R2[3 * (i * W1 + W) + 1] = P[3 * i * W + 1]; R2[3 * (i * W1 + W) + 2] = P[3 * i * W + 2]; } }
-    g.mesh.geometry.attributes.position.needsUpdate = true;
-    g.mesh.geometry.computeVertexNormals();
-  }
-}
-// so the fabric follows the waist in and the hips out instead of ballooning around one big ellipsoid
 function hairBounds(cols) {
   for (const c of cols) {
     if (c.a) { const bx = (c.a[0] + c.b[0]) / 2, by = (c.a[1] + c.b[1]) / 2, bz = (c.a[2] + c.b[2]) / 2, R = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1], c.b[2] - c.a[2]) / 2 + c.r;
@@ -2216,14 +1971,10 @@ function hairColliders(bo = bonesObj) {
 
 function paint() {
   const sk = new THREE.Color(S.p.skin), hr = new THREE.Color(S.p.hair);
-  matSk.color.copy(sk); matRg.color.copy(sk); matHF.color.copy(sk); U.uCloth.value.set(S.p.cloth); U.uC1.value.set(S.p.topCol); U.uC2.value.set(S.p.botCol);
+  matSk.color.copy(sk); matRg.color.copy(sk); matHF.color.copy(sk); U.uCloth.value.set(S.p.cloth);
   U.uWear.value.set(A.wearId('base', S.p.base), A.wearId('top', S.p.top), A.wearId('bottom', S.p.bottom));
   U.uKeep.value = S.p.baseUnder === 'show' ? 1 : 0; applySkin(); applyMakeup();
-  { const NK = ['auto', 'crew', 'scoop', 'v', 'square', 'high'], SV = ['auto', 'none', 'cap', 'short', 'puff', 'elbow', 'long'], shoulders = S.p.top !== 'none' && !['tube', 'corset', 'gown'].includes(S.p.top);
-    U.uTopOv.value.set(Math.max(0, NK.indexOf(S.p.neck)), Math.max(0, SV.indexOf(S.p.sleeve)), 0, shoulders ? 1 : 0);
-    U.uOut.value.set(Math.max(0, Object.keys(OUTERS).indexOf(S.p.outer) + 1), 0, 0, 0); U.uC3.value.set(S.p.outCol || '#c9b79c');
-    U.uPSh = U.uSh; U.uPAd = U.uAd; U.uPCh = U.uChT; }
-  buildGarments(); hairExtras();
+  garmentLook(); hairExtras();
   U.uBrowC.value.set(S.p.hair).multiplyScalar(Math.max(0.15, 0.95 - 0.35 * (S.p.browDark - 1)));
   const rr = [0.6 * hr.r / Math.max(sk.r, 1e-3), 0.6 * hr.g / Math.max(sk.g, 1e-3), 0.6 * hr.b / Math.max(sk.b, 1e-3)].map(v => Math.min(v, 4));
   for (const g in cache) {
@@ -6955,11 +6706,11 @@ function musUI() {
 // ---- outfit wardrobe: six hangers; save what she is wearing (clothes, colours, jewellery, nails, hair bits) and
 // put any of them back on with one click
 const WARD = (() => { try { return JSON.parse(localStorage.getItem('bc_ward') || '[]'); } catch { return []; } })();
-const WARD_P = ['base', 'baseLast', 'baseUnder', 'top', 'bottom', 'cloth', 'topCol', 'botCol'];
+const WARD_P = ['base', 'baseLast', 'baseUnder', 'top', 'bottom', 'cloth', 'topCol', 'botCol', 'topFab', 'botFab'];
 function wardSave(i) { const x = {...XTR}; delete x.moles; WARD[i] = {name: WARD[i]?.name || 'Outfit ' + (i + 1), p: Object.fromEntries(WARD_P.map(k => [k, S.p[k]])), x}; localStorage.setItem('bc_ward', JSON.stringify(WARD)); wardUI(); }
 function wardWear(i) {
   const o = WARD[i]; if (!o) return;
-  Object.assign(S.p, o.p); const m = XTR.moles; Object.assign(XTR, o.x); XTR.moles = m; xSave();
+  Object.assign(S.p, o.p); saneWear(S.p); const m = XTR.moles; Object.assign(XTR, o.x); XTR.moles = m; xSave();
   applySkin(); paint(); syncBodyTab(); syncStyle(); commit(); xFit(); XG.draw?.();
   if (VOICE.on && Math.random() < 0.6) cue(['giggle', 'say:How do I look?', 'wh:Do you like it?'][Math.random() * 3 | 0]);
 }
@@ -7602,10 +7353,10 @@ function stepWx(dt) {
       _glq.setFromEuler(L.p.y <= 0.011 ? _we.set(-Math.PI / 2, L.r.y, 0) : L.r); _glm.compose(L.p, _glq, _gls.setScalar(L.s)); GX2.leaves.setMatrixAt(i, _glm); });
     GX2.leaves.instanceMatrix.needsUpdate = true; }
 }
-// ---- the gym outfit: sports bra and leggings, a headband and trainers
+// ---- the gym outfit: her sports set, a headband and trainers
 const GFIT = {on: false, prev: null, band: null, shoes: [], col: localStorage.getItem('bc_gshoe') || '#e0457b'};
 function gymOutfit(on) {
-  if (on && !GFIT.on) { GFIT.prev = {top: S.p.top, bottom: S.p.bottom}; S.p.top = 'sportsbra'; S.p.bottom = 'leggings'; }
+  if (on && !GFIT.on) { GFIT.prev = {base: S.p.base, top: S.p.top, bottom: S.p.bottom}; S.p.base = 'sport'; S.p.top = S.p.bottom = 'none'; }
   if (!on && GFIT.on && GFIT.prev) { Object.assign(S.p, GFIT.prev); }
   GFIT.on = on; applySkin(); paint(); syncBodyTab(); syncStyle(); commit();
   gearFit();
@@ -8121,6 +7872,16 @@ function restore(j) {
 function undo() { if (hi > 0) { hi--; restore(hist[hi]); updateUndo(); } }
 function redo() { if (hi < hist.length - 1) { hi++; restore(hist[hi]); updateUndo(); } }
 function updateUndo() { $('undo').disabled = hi <= 0; $('redo').disabled = hi >= hist.length - 1; }
+// designs saved with the older clothes: any top becomes the drop-shoulder top, any bottom (or a dress) the jeans
+function saneWear(p) {
+  const was = p.top, dress = ['dress_slip', 'dress_maxi', 'bodycon', 'sundress', 'gown'].includes(was);
+  if (was !== 'none' && was !== 'drop') p.top = was ? 'drop' : 'none';
+  if (p.bottom !== 'none' && p.bottom !== 'jeans') p.bottom = p.bottom ? 'jeans' : 'none';
+  if (dress) p.bottom = 'jeans';
+  if (!Object.hasOwn(WG.TOP_FAB, p.topFab)) p.topFab = 'cotton';
+  if (!Object.hasOwn(WG.JEAN_FAB, p.botFab)) p.botFab = 'denim';
+  for (const k of ['neck', 'sleeve', 'outer', 'outCol', 'fabric', 'fit', 'clothSim']) delete p[k];
+}
 function sane(o) {
   if (!o || typeof o !== 'object' || !o.p || !Array.isArray(o.att)) return null;
   const p = {...DEFP, seg: {}, ...o.p}; p.weapon = 'none';
@@ -8129,6 +7890,7 @@ function sane(o) {
   if (!FRKZ.some(z => z[0] === p.skFrkZ)) p.skFrkZ = 'face'; if (!TANS.some(z => z[0] === p.skTanS)) p.skTanS = 'micro';
   for (const k of NUMK) if (typeof p[k] !== 'number' || !isFinite(p[k])) p[k] = DEFP[k];
   for (const k of COLK) if (!/^#[0-9a-f]{6}$/i.test(p[k])) p[k] = DEFP[k];
+  saneWear(p);
   for (const k of ['base', 'top', 'bottom']) if (!A.WEAR[k].some(w => w[0] === p[k])) p[k] = DEFP[k];
   if (!MHB.SHAPES.some(x => x[0] === p.shape)) p.shape = 'none';
   if (!MHB.FACES.some(x => x[0] === p.face)) p.face = 'none';
@@ -8138,14 +7900,8 @@ function sane(o) {
   if (!['thin', 'wing', 'cat', 'smudge'].includes(p.mkLinerS)) p.mkLinerS = 'wing';
   if (!HORNS[p.horns]) p.horns = 'none';
   if (!/^#[0-9a-f]{6}$/i.test(p.horn)) p.horn = DEFP.horn;
-  if (!FABRICS[p.fabric]) p.fabric = 'cotton';
-  if (!['auto', 'crew', 'scoop', 'v', 'square', 'high'].includes(p.neck)) p.neck = 'auto';
-  if (!['auto', 'none', 'cap', 'short', 'puff', 'elbow', 'long'].includes(p.sleeve)) p.sleeve = 'auto';
-  if (p.outer !== 'none' && !OUTERS[p.outer]) p.outer = 'none';
   if (!['plain', 'scrunchie', 'ribbon', 'wrap'].includes(p.hairTie)) p.hairTie = 'plain';
   p.bangs = p.bangs === true;
-  if (typeof p.fit !== 'number' || !isFinite(p.fit)) p.fit = 0.5;
-  if (typeof p.clothSim !== 'boolean') p.clothSim = true;
   // her hair is one braid now: the old hairstyles' settings go
   for (const k of ['hairOp', 'hairThick', 'hairFric', 'hairVol', 'hairInter']) delete p[k];
   for (const [k, a, b] of [['braidLen', 0, 1], ['browThick', 0.5, 1.8], ['browLen', 0.75, 1.2], ['browArch', -1, 1], ['browDens', 0.4, 1.6], ['browDark', 0.4, 1.8], ['hornSize', 0.4, 2], ['hornTilt', -0.8, 0.8], ['hornSpread', -1, 1]]) if (typeof p[k] !== 'number' || !(p[k] >= a && p[k] <= b)) p[k] = DEFP[k];
@@ -8339,7 +8095,7 @@ function faceQuick(kind, name) {
   }
   syncBodyTab(); commit(); requestLive(); requestBuild('full');
 }
-const NUMK = Object.keys(MHB.MH_P).filter(k => typeof MHB.MH_P[k] === 'number'), COLK = ['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'outCol', 'tieCol'];
+const NUMK = Object.keys(MHB.MH_P).filter(k => typeof MHB.MH_P[k] === 'number'), COLK = ['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'tieCol'];
 const PRESETS = {
   // classic hourglass: about 1.70 m, firm and toned, waist to hip ratio near 0.7
   'Perfect figure': {mHeight: 0.57, mWeight: 0.44, mMuscle: 0.58, mProp: 1, cup: 0.66, firm: 0.8, waist: -0.25, belly: -0.4, hips: 0.05, glutes: 0.3,
@@ -8353,11 +8109,10 @@ const PRESETS = {
   'Plus size': {mWeight: 0.95, mMuscle: 0.35, cup: 0.92, firm: 0.3, belly: 0.4, hips: 0.4, glutes: 0.3, shape: 'apple', shapeAmt: 0.5, sagBust: 0.5, sagBelly: 0.5, thighGap: 0.15}};
 const SWATCH = {skin: ['#f3d6c4', '#e6bc9e', '#d9a98a', '#c08a66', '#9c6644', '#74462c', '#4a2d1e'], hair: ['#120e0c', '#3a2416', '#5e3a20', '#9a6c3c', '#d8b97e', '#8a2e14', '#b9b3ad', '#e9e2d6'],
   eyes: ['#3d2614', '#5a4a2e', '#5b6f3c', '#3f6f9e', '#6d7d88'], cloth: ['#1d1d22', '#f1eee8', '#b3122e', '#e0457b', '#1f4fd1', '#0f7a6a', '#e8b32a', '#7a4ad8'],
-  topCol: ['#ece7df', '#1d1d22', '#8fa9c9', '#c23a4c', '#e9c46a', '#5c7a52', '#d9a0b8', '#6b4e3d'], botCol: ['#3b5a86', '#1d1d22', '#2b3340', '#c9b79c', '#7d2a3a', '#eeeae2', '#4c5f45', '#8d6fc9']};
-SWATCH.outCol = ['#c9b79c', '#f1eee8', '#1d1d22', '#3b5a86', '#8a4a3a', '#6b7a52', '#d9a0b8', '#4a3a5e'];
+  topCol: ['#ece7df', '#1d1d22', '#8fa9c9', '#c23a4c', '#e9c46a', '#5c7a52', '#d9a0b8', '#6b4e3d'], botCol: ['#3b5a86', '#22304a', '#1d1d22', '#7f9fc0', '#8b8f96', '#c9b79c', '#eeeae2', '#4c5f45']};
 SWATCH.tieCol = ['#c2185b', '#f4f1ec', '#1d1d22', '#e9c46a', '#6fa6d8', '#8a4ab8', '#e07a5f', '#2a9d8f'];
 SWATCH.horn = ['#2a2220', '#0d0b0a', '#6b4a32', '#c9b79a', '#f3ead8', '#7a1c14', '#3b2a5a', '#d4af37'];
-const CNAME = {outCol: 'Outer layer colour', tieCol: 'Hair tie colour', horn: 'Horn colour', skin: 'Skin', hair: 'Hair', eyes: 'Eyes', cloth: 'Base layer colour', topCol: 'Dress colour', botCol: 'Bottom colour'};
+const CNAME = {tieCol: 'Hair tie colour', horn: 'Horn colour', skin: 'Skin', hair: 'Hair', eyes: 'Eyes', cloth: 'Base layer colour', topCol: 'Top colour', botCol: 'Jeans colour'};
 
 // each slider's default, for its reset button: the design default for body, face and style sliders, the light
 // preset's value for lighting, else the value the slider first showed this session
@@ -8413,14 +8168,10 @@ function buildBodyTab() {
     SLG.map(([t, rows]) => `<h2>${t}</h2>` + rows.map(([k, l, a, b, st, f]) => slider('s-' + k, l, a, b, st, S.p[k], f)).join('')).join('') +
     ['skin', 'eyes'].map(sw).join('') +
     `<h2>Base layer</h2><div class="chips" role="group" aria-label="Base layer">${A.WEAR.base.map(w => `<button class="chip" data-wear="base" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('cloth') +
-    `<h2>Top or dress</h2><div class="chips" role="group" aria-label="Top">${A.WEAR.top.map(w => `<button class="chip" data-wear="top" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('topCol') +
-    `<h2>Bottom</h2><div class="chips" role="group" aria-label="Bottom">${A.WEAR.bottom.map(w => `<button class="chip" data-wear="bottom" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('botCol') +
-    `<h2>Neckline</h2><div class="chips" role="group" aria-label="Neckline">${[['auto', "Top's own"], ['crew', 'Crew'], ['scoop', 'Scoop'], ['v', 'V-neck'], ['square', 'Square'], ['high', 'High']].map(([k, l]) => `<button class="chip" data-neck="${k}" aria-pressed="false">${l}</button>`).join('')}</div>` +
-    `<h2>Sleeves</h2><div class="chips" role="group" aria-label="Sleeves">${[['auto', "Top's own"], ['none', 'Sleeveless'], ['cap', 'Cap'], ['short', 'Short'], ['puff', 'Puff'], ['elbow', 'Elbow'], ['long', 'Long']].map(([k, l]) => `<button class="chip" data-sleeve="${k}" aria-pressed="false">${l}</button>`).join('')}</div>` +
-    `<h2>Outer layer</h2><div class="chips" role="group" aria-label="Outer layer"><button class="chip" data-outer="none" aria-pressed="false">None</button>${Object.entries(OUTERS).map(([k, o]) => `<button class="chip" data-outer="${k}" aria-pressed="false">${o[0]}</button>`).join('')}</div>` + sw('outCol') +
-    `<h2>Fabric</h2><div class="chips" role="group" aria-label="Fabric">${Object.entries(FABRICS).map(([k, f]) => `<button class="chip" data-fabric="${k}" aria-pressed="false">${f.n}</button>`).join('')}</div>` +
-    slider('s-fit', 'Fit (close to loose)', 0, 1, 0.01, S.p.fit ?? 0.5, pct) +
-    `<label class="ctl" title="Skirts, dresses, loose trousers and loose tops hang and move as real fabric. Off is faster on slow computers."><input type="checkbox" id="clothsim"> Simulate loose fabric</label>`;
+    `<h2>Top</h2><div class="chips" role="group" aria-label="Top">${A.WEAR.top.map(w => `<button class="chip" data-wear="top" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('topCol') +
+    `<div class="chips" role="group" aria-label="Top fabric">${Object.entries(WG.TOP_FAB).map(([k, f]) => `<button class="chip" data-fab="topFab" data-v="${k}" aria-pressed="false">${f.n}</button>`).join('')}</div>` +
+    `<h2>Jeans</h2><div class="chips" role="group" aria-label="Bottom">${A.WEAR.bottom.map(w => `<button class="chip" data-wear="bottom" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('botCol') +
+    `<div class="chips" role="group" aria-label="Jeans fabric">${Object.entries(WG.JEAN_FAB).map(([k, f]) => `<button class="chip" data-fab="botFab" data-v="${k}" aria-pressed="false">${f.n}</button>`).join('')}</div>`;
   $('tab-hair').innerHTML =
     `<h2>Hair</h2><p class="note">Her hair is pulled back close to her head: one braid, or a high ponytail. Pick the style, its colour and length.</p>` +
     `<div class="chips" role="group" aria-label="Hair style"><button class="chip" data-hstyle="braid">Braid</button><button class="chip" data-hstyle="pony">High ponytail</button></div>` +
@@ -8480,8 +8231,6 @@ function buildBodyTab() {
     const s = e.target.closest('.sw');
     if (s) setColor(s.dataset.k, s.dataset.c, true);
   });
-  { const el = $('s-fit'); el.addEventListener('input', () => { S.p.fit = +el.value; $('s-fit-o').textContent = pct(S.p.fit); }); el.addEventListener('change', () => { buildGarments(); commit(); }); }
-  $('clothsim').addEventListener('change', e => { S.p.clothSim = e.target.checked; buildGarments(); commit(); });
   { const el = $('s-braidLen'); el.addEventListener('input', () => { S.p.braidLen = +el.value; $('s-braidLen-o').textContent = braidTxt(S.p.braidLen); }); el.addEventListener('change', () => commit()); }
   $('tab-hair').addEventListener('click', e => { const t = e.target.closest('[data-htie]'); if (t) { S.p.hairTie = t.dataset.htie; hairExtras(); syncBodyTab(); commit(); } });
   $('bangs')?.addEventListener('change', e => { S.p.bangs = e.target.checked; buildBangs(); commit(); });
@@ -8495,15 +8244,10 @@ function buildBodyTab() {
     const sh = e.target.closest('[data-shape]');
     if (sh) { S.p.shape = sh.dataset.shape; syncBodyTab(); commit(); requestBuild(); }
     const w = e.target.closest('[data-wear]');
-    if (w && w.dataset.wear === 'top') { S.p.top = w.dataset.v; if (FULL_TOP.has(S.p.top)) S.p.bottom = 'none'; paint(); syncBodyTab(); commit(); }
-    else if (w && w.dataset.wear === 'bottom') { S.p.bottom = w.dataset.v; if (S.p.bottom !== 'none' && FULL_TOP.has(S.p.top)) S.p.top = 'none'; paint(); syncBodyTab(); commit(); }
+    if (w && w.dataset.wear !== 'base') { S.p[w.dataset.wear] = w.dataset.v; paint(); syncBodyTab(); commit(); }
     else if (w) { if (w.dataset.v !== 'none') S.p.baseLast = w.dataset.v; S.p.base = w.dataset.v; paint(); syncBodyTab(); commit(); }
-    const nkb = e.target.closest('[data-neck]'), svb = e.target.closest('[data-sleeve]'), ob = e.target.closest('[data-outer]');
-    if (nkb) { S.p.neck = nkb.dataset.neck; paint(); syncBodyTab(); commit(); }
-    if (svb) { S.p.sleeve = svb.dataset.sleeve; paint(); syncBodyTab(); commit(); }
-    if (ob) { S.p.outer = ob.dataset.outer; paint(); syncBodyTab(); commit(); }
-    const fb = e.target.closest('[data-fabric]');
-    if (fb) { S.p.fabric = fb.dataset.fabric; paint(); syncBodyTab(); commit(); }
+    const fb = e.target.closest('[data-fab]');
+    if (fb) { S.p[fb.dataset.fab] = fb.dataset.v; paint(); syncBodyTab(); commit(); }
     const pr = e.target.closest('[data-preset]');
     if (pr) {
       // every preset sets the same full set of shape values, so switching never leaves another preset's leftovers
@@ -8539,10 +8283,9 @@ function syncBodyTab() {
   for (const [k] of BROWSL) { const el = $('s-' + k); if (el) { el.value = S.p[k]; $('s-' + k + '-o').textContent = (k === 'browArch' ? sgn : pct)(S.p[k]); } }
   if ($('baseon')) $('baseon').checked = S.p.base !== 'none';
   document.querySelectorAll('[data-under]').forEach(b => { const on = S.p.baseUnder === b.dataset.under; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  for (const [a, k, d] of [['data-neck', 'neck', 'auto'], ['data-sleeve', 'sleeve', 'auto'], ['data-outer', 'outer', 'none'], ['data-htie', 'hairTie', 'plain']]) document.querySelectorAll('[' + a + ']').forEach(b => { const on = (S.p[k] ?? d) === b.getAttribute(a); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  for (const [a, k, d] of [['data-htie', 'hairTie', 'plain']]) document.querySelectorAll('[' + a + ']').forEach(b => { const on = (S.p[k] ?? d) === b.getAttribute(a); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   if ($('bangs')) $('bangs').checked = !!S.p.bangs;
-  document.querySelectorAll('[data-fabric]').forEach(b => { const on = (S.p.fabric ?? 'cotton') === b.dataset.fabric; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  if ($('clothsim')) $('clothsim').checked = S.p.clothSim !== false;
+  document.querySelectorAll('[data-fab]').forEach(b => { const on = S.p[b.dataset.fab] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('[data-wear]').forEach(b => { const on = S.p[b.dataset.wear] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
 function setColor(k, c, doCommit) {
@@ -9476,7 +9219,7 @@ function frame() {
   if (world) { computePose(dt); world.step(HSTEP, dt, 6); syncBones(); }
   else if (rig) applyPose(dt);
   if (rig) { poseFingers(dt); softStep(dt); stepGaze(dt); }
-  stepLife(dt); stepStudio(dt); U.uTime.value = performance.now() / 1000; updateHorns(); stepSnake(dt); stepLife2(dt); stepBreeze(); stepGym(dt); stepGymX(dt); stepGarments(dt); stepPoseDrag(); stepPet(dt); stepStory(dt);
+  stepLife(dt); stepStudio(dt); U.uTime.value = performance.now() / 1000; updateHorns(); stepSnake(dt); stepLife2(dt); stepBreeze(); stepGym(dt); stepGymX(dt); stepPoseDrag(); stepPet(dt); stepStory(dt);
   stepFocus(dt); stepZoom(dt); syncZoom();
   followCam(dt);
   { // the camera may sink right down to the floor and look up, but never below it
@@ -12063,7 +11806,7 @@ function cloneU() {
   const o = {};
   for (const k in U) { const v = U[k].value; o[k] = {value: v && typeof v.clone === 'function' && !v.isTexture ? v.clone() : v}; }
   if (o.uSel) o.uSel.value = -1; if (o.uHitK) o.uHitK.value = 0; o.uJigL?.value.set(0, 0, 0); o.uJigR?.value.set(0, 0, 0); if (o.uPaint) o.uPaint.value = null; for (const k of ['uT0', 'uT1', 'uT2', 'uT3', 'uTC', 'uTU', 'uTV', 'uTN']) o[k] = U[k]; o.uTatN = {value: 0}; o.uMole = U.uMole; o.uMoleN = {value: 0};
-  o.uTuck?.value.set(0, 0, 0); // look-alikes wear no loose fabric
+  o.uHide?.value.set(0, 0, 0); // look-alikes wear neither garment
   o.uTime = U.uTime; if (U.uWet) o.uWet = {value: 0}; if (o.uLaugh) o.uLaugh.value = 0; if (o.uPout) o.uPout.value = 0; if (o.uYawn) o.uYawn.value = 0;
   return o;
 }
@@ -13503,7 +13246,7 @@ function stepStudio(dt) {
   stepFog(dt); stepLipstick(); stepCamHug(dt); stepTilt(dt);
   stepProps(); stepUFx(dt); stepTalk(); stepMood(); stepExtras();
   if (SUB.mesh) { subSync(); SUB.mesh.visible = true; bodyMesh.visible = false;
-    if (QUAL.ultra && SUB.sv) { if (!SUB2.mesh) sub2Make(); sub2Sync(); SUB2.mesh.visible = true; SUB.mesh.visible = false; } else if (SUB2.mesh) SUB2.mesh.visible = false; }
+    if (QUAL.ultra && SUB.sv) { if (!SUB2.mesh) sub2Make(); sub2Sync(); SUB2.mesh.visible = true; SUB.mesh.visible = false; } else if (SUB2.mesh) SUB2.mesh.visible = false; stepGarments(dt); }
   stepToys(dt);
   stepWash(dt);
   stepPool(dt);
