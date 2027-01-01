@@ -10,7 +10,7 @@ import {inv, ap, rot, rotT, add, sub, mul, norm, rng, dot, len} from './sdf.js';
 import * as A from './anatomy.js';
 import * as MHB from './mhbody.js';
 import * as WG from './clothes.js';
-import {TAILS, Tail} from './tail.js';
+import {TAILS, rootR, Tail} from './tail.js';
 import {Skin, Crawler} from './crawl.js';
 
 {
@@ -19,7 +19,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const KEY = 'female-body-creator-v3';
 // the shape values are MakeHuman's (mhbody.js); colours and clothing carry over from the earlier figure
-const DEFP = {...Object.fromEntries(['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'base', 'top', 'bottom'].map(k => [k, A.DEFAULT_P[k]])), ...MHB.MH_P, baseUnder: 'hide', shoes: 'none', shoeCol: '#1d1d22', tail: 'none', tailCol: '#c8662a', tailTip: '#f5efe4', tailLen: 0.5, braidLen: 0.55, browStyle: 'natural', browThick: 1, browLen: 1, browArch: 0, browDens: 1, browDark: 1, weapon: 'none', horns: 'none', hornSize: 1, hornTilt: 0, hornSpread: 0, horn: '#2a2220', topFab: 'cotton', botFab: 'denim', hairTie: 'plain', tieCol: '#c2185b', strands: 0, seg: {}};
+const DEFP = {...Object.fromEntries(['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'base', 'top', 'bottom'].map(k => [k, A.DEFAULT_P[k]])), ...MHB.MH_P, baseUnder: 'hide', shoes: 'none', shoeCol: '#1d1d22', tail: 'none', tailCol: '#c8662a', tailTip: '#f5efe4', tailLen: 0.5, tailBel: '', tailThick: 0.5, tailFluff: 0.5, tailLift: 0.5, tailSwing: 0.6, braidLen: 0.55, browStyle: 'natural', browThick: 1, browLen: 1, browArch: 0, browDens: 1, browDark: 1, weapon: 'none', horns: 'none', hornSize: 1, hornTilt: 0, hornSpread: 0, horn: '#2a2220', topFab: 'cotton', botFab: 'denim', hairTie: 'plain', tieCol: '#c2185b', strands: 0, seg: {}};
 const DEFAULT = {p: DEFP, att: clone(A.DEFAULT_ATT.filter(a => a.type === 'brow')), nid: 20};
 let S = clone(DEFAULT);
 const G = {float: localStorage.getItem('bc_float') !== '0', grav: 1, wind: 0, eyesFollow: true, mirror: true, motion: 'idle', hold: true, stiff: 0.55, follow: true};
@@ -166,7 +166,7 @@ new ResizeObserver(() => {
 const U = {uSel: {value: -1}, uBump: {value: 0.00007}, uSss: {value: 1}, uChT: {value: new THREE.Vector4(0, 1, 0, 1)}, uPvT: {value: new THREE.Vector4(0, 1, 0, 1)},
   uBr: {value: new THREE.Vector3(0.056, 0.128, 0.074)}, uBs: {value: 1}, uCloth: {value: new THREE.Color('#1d1d22')},
   // the two garments: her pelvis and size, the neckline, hem/sleeve/waist/cuff, arm and leg lines; uHide: what each one covers
-  uGp: {value: new THREE.Vector4(0, 1, 0, 1)}, uGn: {value: new THREE.Vector4()}, uGe: {value: new THREE.Vector4()}, uGs: {value: new THREE.Vector3()}, uGd: {value: new THREE.Vector3()}, uGh: {value: new THREE.Vector3()}, uGk: {value: new THREE.Vector3()}, uGa: {value: new THREE.Vector3()}, uGc: {value: 0.15}, uGv: {value: 0}, uShF: {value: new THREE.Vector4(0, 1, 0, 0)}, uShP: {value: new THREE.Vector4(0, 0, 0, 1)}, uShQ: {value: new THREE.Vector2()}, uGo: {value: 0}, uHide: {value: new THREE.Vector3()},
+  uTh: {value: new THREE.Vector4(0, 0, 0, 0)}, uGp: {value: new THREE.Vector4(0, 1, 0, 1)}, uGn: {value: new THREE.Vector4()}, uGe: {value: new THREE.Vector4()}, uGs: {value: new THREE.Vector3()}, uGd: {value: new THREE.Vector3()}, uGh: {value: new THREE.Vector3()}, uGk: {value: new THREE.Vector3()}, uGa: {value: new THREE.Vector3()}, uGc: {value: 0.15}, uGv: {value: 0}, uShF: {value: new THREE.Vector4(0, 1, 0, 0)}, uShP: {value: new THREE.Vector4(0, 0, 0, 1)}, uShQ: {value: new THREE.Vector2()}, uGo: {value: 0}, uHide: {value: new THREE.Vector3()},
   uWear: {value: new THREE.Vector3()}, uStrap: {value: new THREE.Vector3(0.08, 0.25, 0.0)}, uKeep: {value: 0},
   uSh: {value: new THREE.Vector4(0.15, 1.3, 0, 0.5)}, uAd: {value: new THREE.Vector3(0.27, -0.96, 0)}, uLegY: {value: new THREE.Vector2(-0.42, -0.82)},
   uJigL: {value: new THREE.Vector3()}, uJigR: {value: new THREE.Vector3()}, uLaugh: {value: 0}, uPout: {value: 0}, uYawn: {value: 0}, uPT: {value: new THREE.Vector2()},
@@ -266,7 +266,7 @@ void pamper(inout vec3 col){
 // q is chest space, r pelvis space (both in body units). Layers: base (always on), bottom, then top over it.
 const CLOTH = `
 uniform vec4 uChT; uniform vec4 uPvT; uniform vec3 uBr; uniform float uBs; uniform vec3 uCloth;
-uniform vec4 uGp; uniform vec4 uGn; uniform vec4 uGe; uniform vec3 uGs; uniform vec3 uGd; uniform vec3 uHide; uniform float uGv;
+uniform vec4 uTh; uniform vec4 uGp; uniform vec4 uGn; uniform vec4 uGe; uniform vec3 uGs; uniform vec3 uGd; uniform vec3 uHide; uniform float uGv;
 uniform vec3 uStrap; uniform vec3 uWear; uniform float uKeep; uniform vec4 uSh; uniform vec3 uAd; uniform vec2 uLegY; uniform float uClothOn;
 varying float vArm;
 float gCw = 0.0, gRough = 0.5;
@@ -335,6 +335,7 @@ bool covered(){
   if (uShP.x > 0.5 && vArm < 0.2 && vOP.y < uShQ.y && shoeE(vOP) > (uShP.x > 2.5 ? 0.008 : 0.0012) * uShP.w) return true;
   if (uClothOn < 0.5) return false;
   float u = uGp.w; vec3 p = vOP;
+  if (uTh.w > 0.0 && p.z < uTh.z + 0.07 && length((p - uTh.xyz) * vec3(1.0, 0.92, 0.35)) < uTh.w + 0.02) return false; // her skin shows round the root of her tail
   if (uHide.y > 0.5 && vArm < 0.2 && p.y < uGe.z - 0.02 * u && p.y > uGe.w + 0.035 * u) return true;
   if (uHide.x < 0.5) return false;
   if (vArm > 0.5) return dot(vec3(abs(p.x), p.yz) - vec3(abs(uGs.x), uGs.yz), vec3(abs(uGd.x), uGd.yz)) < uGe.y - 0.05 * u;
@@ -357,6 +358,7 @@ void wearClothes(inout vec3 col){
   if (uWear.y > 0.5 || uHide.x > 0.5) c0t *= 1.0 - smoothstep(0.15, 0.17, q.y); // no straps peeping out at a top's neckline
   if (uWear.z > 0.5 && uKeep < 0.5) c0b = 0.0;
   float c0 = max(c0t, c0b) * bodyW;
+  if (uTh.w > 0.0 && vOP.z < uTh.z + 0.07) { float td = length((vOP - uTh.xyz) * vec3(1.0, 0.92, 0.35)) - uTh.w; c0 *= smoothstep(-0.0008, 0.0008, td); col *= 1.0 - 0.25 * c0 * (1.0 - smoothstep(0.0, 0.006, td)); }
   col = mix(col, uCloth, c0) * (1.0 - 0.4 * c0 * (1.0 - c0));
   gCw = c0; gRough = 0.42;
 }
@@ -2033,7 +2035,7 @@ const GARM = {top: null, bottom: null}, SWAY = {value: new THREE.Vector3()}, _sw
 function garmentMat(top) {
   const m = new THREE.MeshPhysicalMaterial({side: THREE.DoubleSide, envMapIntensity: 0.6, specularIntensity: 0.4}), fab = {value: 0};
   m.onBeforeCompile = sh => {
-    for (const k of ['uGp', 'uGn', 'uGe', 'uGs', 'uGd', 'uGh', 'uGk', 'uGa', 'uGc', 'uGo', 'uGv', 'uJigL', 'uJigR']) sh.uniforms[k] = U[k];
+    for (const k of ['uTh', 'uGp', 'uGn', 'uGe', 'uGs', 'uGd', 'uGh', 'uGk', 'uGa', 'uGc', 'uGo', 'uGv', 'uJigL', 'uJigR']) sh.uniforms[k] = U[k];
     sh.uniforms.uGf = fab; sh.uniforms.uSway = SWAY;
     sh.vertexShader = dqs('attribute vec2 jig;\nattribute float loose;\nattribute float arm;\nuniform vec3 uJigL;\nuniform vec3 uJigR;\nuniform vec3 uSway;\nuniform vec4 uGe;\nuniform vec4 uGp;\nvarying vec3 vP;\nvarying vec3 vPN;\nvarying float vLoose;\nvarying float vArmG;\n' +
       sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vPN = normal; vLoose = loose; vArmG = arm;\ntransformed += 0.5 * (jig.x * uJigL + jig.y * uJigR);'))
@@ -2152,20 +2154,25 @@ function shoeStand(dt) {
   }
 }
 // her animal tail: grows from the base of her spine and comes out over whatever she wears
-const TAIL = {o: null, ver: '', at: new THREE.Vector3(), base: new THREE.Vector3(), q: new THREE.Quaternion(), side: 0};
+const TAILSL = [['tailLen', 0.5, 'Length'], ['tailThick', 0.5, 'Thickness'], ['tailFluff', 0.5, 'Fur length'], ['tailLift', 0.5, 'Raise or lower'], ['tailSwing', 0.6, 'Movement']];
+const TAIL = {opt: {}, o: null, ver: '', at: new THREE.Vector3(), base: new THREE.Vector3(), q: new THREE.Quaternion(), side: 0};
 // the height she lies, stands or swims at: the floor, the club's stage, a bed, or the face of the water
 const groundY = () => ACT.at === 'water' ? POOL.wy : ACT.seatK > 0.3 ? 0 : Math.max(0, ACT.fy || 0);
 function stepTail(dt) {
-  const k = S.p.tail, on = !!TAILS[k] && !['bath', 'onbed', 'lounger'].includes(ACT.at); if (!on) { TAIL.o?.show(false); return; }
+  const k = S.p.tail, on = !!TAILS[k] && !['bath', 'onbed', 'lounger'].includes(ACT.at); if (!on) { TAIL.o?.show(false); U.uTh.value.w = 0; return; }
   TAIL.o ??= new Tail(scene); if (!TAIL.o.mesh.visible) TAIL.o.show(true);
   if (TAIL.ver !== SUB.ver.position && cache.body) { // where her back meets her hips, on the midline
-    const pos = cache.body.m.pos, y0 = SK.pelvis.t[1] + 0.06 * (TAIL.s = SK.head.t[1] / 1.5); let z = 1e9;
+    const pos = cache.body.m.pos, y0 = SK.pelvis.t[1] + 0.03 * (TAIL.s = SK.head.t[1] / 1.5); let z = 1e9;
     for (let v = 0; v < MH.nBody; v++) if (Math.abs(pos[3 * v]) < 0.02 && Math.abs(pos[3 * v + 1] - y0) < 0.018 && pos[3 * v + 2] < z) z = pos[3 * v + 2];
-    TAIL.at.set(0, y0, z < 1e8 ? z + 0.006 : SK.pelvis.t[2] - 0.1).applyMatrix4(restInv('pelvis')); TAIL.ver = SUB.ver.position;
+    U.uTh.value.set(0, y0, z < 1e8 ? z : SK.pelvis.t[2] - 0.1, 0);
+    TAIL.at.set(0, y0, z < 1e8 ? z : SK.pelvis.t[2] - 0.1).applyMatrix4(restInv('pelvis')); TAIL.ver = SUB.ver.position;
   }
   bonesObj.pelvis.getWorldQuaternion(TAIL.q).multiply(RQi.pelvis); TAIL.base.copy(TAIL.at).applyMatrix4(bonesObj.pelvis.matrixWorld);
   TAIL.side += (Math.max(0, Math.min(1, ACT.seatK || 0)) - TAIL.side) * Math.min(1, dt * 4);
-  TAIL.o.step(dt, k, TAIL.base, TAIL.q, {scale: TAIL.s, len: 0.6 + 0.8 * (S.p.tailLen ?? 0.5), fluff: 1, col: S.p.tailCol, tip: S.p.tailTip, side: TAIL.side, wind: G.wind, floor: ACT.at === 'water' ? -POOL.D : ['bededge', 'edge', 'onsofa', 'boothlie'].includes(ACT.at) ? TAIL.base.y - 0.1 : groundY(), lively: false});
+  const P = S.p, v = n => P[n] ?? 0.5, run = W.run ?? 0, walk = W.walk ?? 0, big = (a, x) => x < 0.5 ? a + (1 - a) * 2 * x : 1 + (1 / a - 1) * (x - 0.5) * 2;
+  const O = Object.assign(TAIL.opt, {scale: TAIL.s, len: 0.5 + v('tailLen'), thick: big(0.55, v('tailThick')), fluff: big(0.45, v('tailFluff')), lift: (v('tailLift') - 0.5) * 2, swing: P.tailSwing ?? 0.6, gait: {run, walk, ph: TAU * (run > walk ? LOCO.ph.run : LOCO.ph.walk)}});
+  U.uTh.value.w = rootR(k, O);
+  TAIL.o.step(dt, k, TAIL.base, TAIL.q, {...O, col: P.tailCol, tip: P.tailTip, bel: P.tailBel || P.tailCol, side: TAIL.side, wind: G.wind, floor: ACT.at === 'water' ? -POOL.D : ['bededge', 'edge', 'onsofa', 'boothlie'].includes(ACT.at) ? TAIL.base.y - 0.1 : groundY(), lively: false});
 }
 function stepGarments(dt) {
   stepShoes(); stepTail(dt);
@@ -5252,7 +5259,7 @@ function plantFeet(dt, air, yaw = 0) {
   const h0 = {}; for (const sd of on) h0[sd] = footLow(sd);
   const lo0 = Math.min(...on.map(sd => h0[sd]));
   for (const sd of on) {
-    const F = TGT['foot_' + sd], near = (1 - s3(air / 0.045)) * (1 - s3((h0[sd] - lo0 - 0.006 * u) / (0.05 * u)));
+    const F = TGT['foot_' + sd], near = (1 - s3((air - 0.03) / 0.07)) * (1 - s3((h0[sd] - lo0 - 0.006 * u) / (0.05 * u)));
     _fy.set(0, 1, 0).applyQuaternion(F.q);
     const ang = _fy.angleTo(_down), fk = near * (1 - s3((ang - 0.22) / 0.25));
     if (fk > 0.001) { _iq.setFromUnitVectors(_fy, _down); _iq2.identity().slerp(_iq, fk); F.q.premultiply(_iq2); }
@@ -5279,13 +5286,15 @@ function plantFeet(dt, air, yaw = 0) {
   for (const n of A.MAIN_BONES) TGT[n].p.y -= shift;
   // in a walk or run the pin takes hold at once as the foot lands (it lands at rest), otherwise it eases in
   const k = Math.min(1, dt * ((W.walk ?? 0) + (W.run ?? 0) > 0.3 ? 30 : 10)), want = {};
+  // a little bounce (up to 3 cm) is the body rising over feet that stay down; a real jump carries them up with it
+  const down = 1 - s3((air - 0.03) / 0.05), hold = Math.min(air, 0.03) * down * u;
   // how fast she is turning: while she turns, a planted foot pivots and scuffs round with her rather than holding
   // the leg twisted out to the side (which would make the body sink to reach it)
   if (dt > 0) { let dy = yaw - (PLANT.yaw0 ?? yaw); dy -= Math.round(dy / TAU) * TAU; PLANT.yaw0 = yaw; PLANT.yr = (PLANT.yr ?? 0) + (Math.abs(dy) / dt - (PLANT.yr ?? 0)) * Math.min(1, dt * 8); }
   if (TGT.thigh_L && TGT.shin_L && TGT.foot_L) LOCO.L = TGT.thigh_L.p.distanceTo(TGT.shin_L.p) + TGT.shin_L.p.distanceTo(TGT.foot_L.p);
   for (const sd of on) {
     const F = TGT['foot_' + sd], st = PLANT[sd], ht = h[sd] - shift;
-    const contact = air > 0.01 ? 0 : seat > 0.5 ? 1 - s3((ht - 0.03 * u) / (0.09 * u)) : 1 - s3((ht - 0.006 * u) / (0.05 * u));
+    const contact = seat > 0.5 ? 1 - s3((ht - 0.03 * u) / (0.09 * u)) : down * (1 - s3((ht - hold - 0.006 * u) / (0.05 * u)));
     // pinned while standing; let go when the move lifts the foot or carries it well away. The pin is kept on the
     // floor (world space), not on her body, so while she walks the standing foot stays put and the body travels
     // over it instead of the foot sliding along with her.
@@ -5299,7 +5308,8 @@ function plantFeet(dt, air, yaw = 0) {
     const gate = LOCO.stg ? LOCO.stg[sd === 'L' ? 0 : 1] : 1;
     if (st.lock && gate < 0.25) st.lock = null;
     const gait = LOCO.stg && (W.walk ?? 0) + (W.run ?? 0) > 0.3; // the gait itself says when a foot is down
-    if (contact > 0.85 && !st.lock && (st.fv < 0.7 * u || gait) && gate > 0.5) st.lock = st.last && st.k > 0.01 ? [st.last[0] + (wx - st.last[0]) * (1 - st.k), st.last[1] + (wz - st.last[1]) * (1 - st.k)] : [wx, wz];
+    if (st.step && (gait || st.k < 0.06)) st.step = 0;
+    if (contact > 0.85 && !st.lock && !st.step && (st.fv < 0.7 * u || gait) && gate > 0.5) st.lock = st.last && st.k > 0.01 ? [st.last[0] + (wx - st.last[0]) * (1 - st.k), st.last[1] + (wz - st.last[1]) * (1 - st.k)] : [wx, wz];
     if (st.lock && contact < 0.4) st.lock = null;
     if (st.lock) {
       // a foot the move carries away is dragged along smoothly (a small shuffle), never snapped
@@ -5307,12 +5317,14 @@ function plantFeet(dt, air, yaw = 0) {
       // while walking or running a foot the gait carries off the floor is a step, not a shuffle: let it go
       // in a gait a pin left far behind (the step is only blending in) lets go rather than stretching the leg
       if (gait && dd > 1.1 * lim) st.lock = null;
+      // standing, she picks the foot up and sets it down where it belongs, one foot at a time
+      else if (!gait && !seat && dd > 0.07 * u && !PLANT[sd === 'L' ? 'R' : 'L'].step) { st.lock = null; st.step = 1; }
       else if (dd > lim) { const f = Math.min(1, dt * 8) * (dd - lim) / dd; st.lock[0] += ex * f; st.lock[1] += ez * f; }
     }
-    st.k += ((st.lock ? 1 : 0) - st.k) * (st.lock ? k : Math.min(1, dt * 6));
+    st.k += ((st.lock ? 1 : 0) - st.k) * (st.lock ? k : Math.min(1, dt * (st.step ? 9 : 6)));
     // while the foot is free its old pin follows it, so the fade-out never drags it back toward the last footstep
     // and the next pin starts where the foot really lands
-    if (st.lock) st.last = st.lock; else if (st.k < 0.01) st.last = null; else if (st.last) { const f = Math.min(1, dt * 10); st.last = [st.last[0] + (wx - st.last[0]) * f, st.last[1] + (wz - st.last[1]) * f]; }
+    if (st.lock) st.last = st.lock; else if (st.k < 0.01) st.last = null; else if (st.last && !st.step) { const f = Math.min(1, dt * 10); st.last = [st.last[0] + (wx - st.last[0]) * f, st.last[1] + (wz - st.last[1]) * f]; }
     let px = 0, pz = 0;
     if (st.last) {
       const ex = st.last[0] - ROOT.x, ez = st.last[1] - ROOT.z, lx = ex * cy - ez * sy, lz = ex * sy + ez * cy;
@@ -5321,6 +5333,9 @@ function plantFeet(dt, air, yaw = 0) {
     // onto the floor: never below it, and a standing foot reaches down to it
     const sw = st.lock ? 1 : 1 - s3((st.fv - 0.5 * u) / (0.9 * u));
     let dy = ht < 0 ? -ht : -ht * contact * sw;
+    // any other step clears the floor too, instead of skating along it
+    if (!gait && !seat && !st.lock) { const q = Math.max(st.step ? 3.2 * st.k * (1 - st.k) : 0, s3((st.fv - 0.25 * u) / (0.5 * u))); st.up = (st.up ?? 0) + (q - (st.up ?? 0)) * Math.min(1, dt * 16); } else st.up = (st.up ?? 0) * Math.max(0, 1 - dt * 14);
+    if (st.up > 0.01) dy = Math.max(dy, 0.035 * u * st.up - ht);
     // a foot swinging through in a walk or run clears the floor, even while the step is only blending in
     if (LOCO.stg && (W.walk ?? 0) + (W.run ?? 0) > 0.05 && gate < 0.5 && !st.lock) dy = Math.max(dy, 0.015 * u - ht);
     // and a foot leaving the floor peels away from it over a few frames instead of popping up (never below the floor)
@@ -5341,7 +5356,7 @@ function plantFeet(dt, air, yaw = 0) {
   let X = 0;
   if (seat) PLANT.D = D;
   else if (gaitW && PLANT.D !== undefined) { PLANT.D += (D - PLANT.D) * Math.min(1, dt * (D >= PLANT.D ? 22 : 8)); X = Math.max(-0.03 * u, Math.min(0.08 * u, PLANT.D - D)); }
-  else if (air <= 0.01) { PLANT.D = PLANT.D === undefined || D >= PLANT.D ? D : PLANT.D + (D - PLANT.D) * Math.min(1, dt * 8); X = Math.min(0.08 * u, PLANT.D - D); }
+  else if (air <= 0.03) { PLANT.D = PLANT.D === undefined || D >= PLANT.D ? D : PLANT.D + (D - PLANT.D) * Math.min(1, dt * 8); X = Math.min(0.08 * u, PLANT.D - D); }
   else { X = (PLANT.X ?? 0) * Math.max(0, 1 - dt * 15); PLANT.D = D + X; } // in the air: what was held lets go quickly but smoothly
   PLANT.X = X; sink += X;
   if (sink !== 0) for (const n of A.MAIN_BONES) TGT[n].p.y -= sink;
@@ -5355,7 +5370,7 @@ const NOFLOAT = new Set(['ubrowsway', 'urumba', 'utango', 'ubacksway', 'uwaltz',
 const FLT = {k: G.float ? 1 : 0, h: 0.4, y: 0, p: [0, 0, 0], v: [0, 0, 0], a: [0, 0, 0], al: [0, 0, 0]};
 const MSTART = {};
 // whole turns a turning move has made, dropped as it ends: blended out, she would unwind every one of them
-const YAWT = {}; let YAWP = '';
+const YAWT = {}, YAWU = {}; let YAWP = '';
 function computePose(dt) {
   for (const n of A.MAIN_BONES) { PREV[n].p.copy(TGT[n].p); PREV[n].q.copy(TGT[n].q); }
   lastDt = dt;
@@ -5387,7 +5402,7 @@ function computePose(dt) {
     if (want !== 'run' && (W.run ?? 0) < 0.02) LOCO.rOn = false;
     LOCO.A = A; LOCO.ph.walk += dt * rate;
     // running: about 165 steps a minute, a little quicker the faster she goes; the stride matches the speed exactly
-    let rr = 1.25, Ar = 0.2;
+    let rr = 1.25, Ar = 0.03; // on the spot: knees up and down under her, not striding
     const gr = Math.min(LOCO.v / Wl, 6 * u);
     if (gr / u > 0.3) { rr = Math.max(1.2, Math.min(1.6, 1.2 + 0.08 * vv)); Ar = 0.18 * gr / (rr * L); if (Ar > 0.55) { Ar = 0.55; rr = 0.18 * gr / (Ar * L); } }
     LOCO.Ar = Ar; LOCO.rr = rr; LOCO.ph.run += dt * rr;
@@ -5398,12 +5413,14 @@ function computePose(dt) {
   let br = 0, air = 0, rootYaw = 0, gnd = null, gndW = 0, tilt = 0, roll = 0, flrW = 0, lau = 0, pou = 0, ywn = 0, gpL = 0, gpR = 0, stL = 0, stR = 0, stW = 0, wSum = 0, swW = 0, swY = 0;
   MREF.b = ACT.fy; MREF.h0 = RP.pelvis ? RP.pelvis.y / SK.pelvis.u : 0.95;
   for (const m in MOTIONS) {
-    if (W[m] < 1e-3) continue;
-    const p = sampleMotion(m, LOCO.ph[m] ?? time); if (!p) continue;
+    if (W[m] < 1e-3) { if (YAWU[m]) delete YAWU[m]; continue; }
+    let yw = 0; const p = sampleMotion(m, LOCO.ph[m] ?? time); if (!p) continue;
     const w = W[m];
     for (const n in p.r) { const r = p.r[n], acc = ACC[n]; acc[0] += r[0] * w; acc[1] += r[1] * w; acc[2] += r[2] * w; }
     if (p.off) for (let k = 0; k < 3; k++) off[k] += p.off[k] * w * SK.pelvis.u;
-    br += p.br * w; air += (p.air || 0) * w; if (p.yaw) { if (m === want) YAWT[m] = 0; else YAWT[m] ??= 0; if (m !== want && YAWP === m) YAWT[m] = Math.round(p.yaw / TAU) * TAU; rootYaw += (p.yaw - YAWT[m]) * w; }
+    br += p.br * w; air += (p.air || 0) * w; if (p.yaw !== undefined) { // a turn followed round past half way, not jumping from +180 to -180 (which, part blended, spun her)
+      const Y = YAWU[m] ??= {r: p.yaw, o: 0}; Y.o -= Math.round((p.yaw - Y.r) / TAU) * TAU; Y.r = p.yaw; yw = p.yaw + Y.o; }
+    if (yw) { if (m === want) YAWT[m] = 0; else YAWT[m] ??= 0; if (m !== want && YAWP === m) YAWT[m] = Math.round(yw / TAU) * TAU; rootYaw += (yw - YAWT[m]) * w; }
     if (p.gnd && w > gndW) { gnd = p.gnd; gndW = w; }
     if (p.grip) { gpL += p.grip[0] * w; gpR += p.grip[1] * w; }
     wSum += w; if (p.st) { stL += p.st[0] * w; stR += p.st[1] * w; stW += w; }
@@ -7059,7 +7076,7 @@ function musUI() {
 // ---- outfit wardrobe: six hangers; save what she is wearing (clothes, colours, jewellery, nails, hair bits) and
 // put any of them back on with one click
 const WARD = (() => { try { return JSON.parse(localStorage.getItem('bc_ward') || '[]'); } catch { return []; } })();
-const WARD_P = ['base', 'baseLast', 'baseUnder', 'top', 'bottom', 'cloth', 'topCol', 'botCol', 'topFab', 'botFab', 'shoes', 'shoeCol', 'tail', 'tailCol', 'tailTip', 'tailLen'];
+const WARD_P = ['base', 'baseLast', 'baseUnder', 'top', 'bottom', 'cloth', 'topCol', 'botCol', 'topFab', 'botFab', 'shoes', 'shoeCol', 'tail', 'tailCol', 'tailTip', 'tailBel', 'tailLen', 'tailThick', 'tailFluff', 'tailLift', 'tailSwing'];
 function wardSave(i) { const x = {...XTR}; delete x.moles; WARD[i] = {name: WARD[i]?.name || 'Outfit ' + (i + 1), p: Object.fromEntries(WARD_P.map(k => [k, S.p[k]])), x}; localStorage.setItem('bc_ward', JSON.stringify(WARD)); wardUI(); }
 function wardWear(i) {
   const o = WARD[i]; if (!o) return;
@@ -8234,7 +8251,7 @@ function saneWear(p) {
   if (!Object.hasOwn(WG.TOP_FAB, p.topFab)) p.topFab = 'cotton';
   if (!Object.hasOwn(WG.JEAN_FAB, p.botFab)) p.botFab = 'denim';
   if (!Object.hasOwn(WG.SHOES, p.shoes)) p.shoes = 'none';
-  if (!Object.hasOwn(TAILS, p.tail)) p.tail = 'none'; if (!(p.tailLen >= 0 && p.tailLen <= 1)) p.tailLen = 0.5;
+  if (!Object.hasOwn(TAILS, p.tail)) p.tail = 'none'; for (const [k, d] of TAILSL) if (!(p[k] >= 0 && p[k] <= 1)) p[k] = d; if (p.tailBel && !/^#[0-9a-f]{6}$/i.test(p.tailBel)) p.tailBel = '';
   for (const k of ['neck', 'sleeve', 'outer', 'outCol', 'fabric', 'fit', 'clothSim']) delete p[k];
 }
 function sane(o) {
@@ -8244,7 +8261,7 @@ function sane(o) {
   for (const k in SKD) if (typeof p[k] !== typeof SKD[k] || (typeof SKD[k] === 'number' && !(p[k] >= 0 && p[k] <= 1))) p[k] = SKD[k];
   if (!FRKZ.some(z => z[0] === p.skFrkZ)) p.skFrkZ = 'face'; if (!TANS.some(z => z[0] === p.skTanS)) p.skTanS = 'micro';
   for (const k of NUMK) if (typeof p[k] !== 'number' || !isFinite(p[k])) p[k] = DEFP[k];
-  for (const k of COLK) if (!/^#[0-9a-f]{6}$/i.test(p[k])) p[k] = DEFP[k];
+  for (const k of COLK) if (!/^#[0-9a-f]{6}$/i.test(p[k])) p[k] = DEFP[k]; p.tailBel ||= p.tailCol; // designs from before it had its own colour
   saneWear(p);
   for (const k of ['base', 'top', 'bottom']) if (!A.WEAR[k].some(w => w[0] === p[k])) p[k] = DEFP[k];
   if (!MHB.SHAPES.some(x => x[0] === p.shape)) p.shape = 'none';
@@ -8278,12 +8295,13 @@ const SLG = [
   ['Bust', [['cup', 'Cup size', 0, 1.5, 0.01, pct], ['firm', 'Firmness', 0, 1, 0.01, pct], ['bust', 'Bust (around)', -2, 2, 0.02, off], ['underbust', 'Ribcage (under bust)', -2, 2, 0.02, off],
     ['bustGap', 'Bust spacing', -2, 2, 0.02, off], ['bustLift', 'Bust height', -2, 2, 0.02, off], ['bustProj', 'Bust projection', -2, 2, 0.02, off], ['bustFull', 'Upper fullness', -2, 2, 0.02, off],
     ['bustRound', 'Upper roundness', -2, 2, 0.02, off], ['bustLower', 'Lower fullness', -2, 2, 0.02, off], ['bustSide', 'Side fullness', -2, 2, 0.02, off],
-    ['bustAngle', 'Outward angle', -2, 2, 0.02, off], ['cleavage', 'Cleavage fullness', -2, 2, 0.02, off], ['sagBust', 'Bust sag', 0, 1, 0.01, pct], ['shoulders', 'Shoulder width', -2, 2, 0.02, off]]],
+    ['bustAngle', 'Outward angle', -2, 2, 0.02, off], ['cleavage', 'Cleavage fullness', -2, 2, 0.02, off], ['bustWidth', 'Bust width', -2, 2, 0.02, off], ['bustTear', 'Teardrop shape', -2, 2, 0.02, off], ['bustTilt', 'Bust tilt (up or down)', -2, 2, 0.02, off], ['bustDrop', 'Bust length', -2, 2, 0.02, off], ['sagBust', 'Bust sag', 0, 1, 0.01, pct], ['shoulders', 'Shoulder width', -2, 2, 0.02, off]]],
   ['Waist and hips', [['waist', 'Waist (around)', -2, 2, 0.02, off], ['belly', 'Belly', -2, 2, 0.02, off], ['sagBelly', 'Belly sag', 0, 1, 0.01, pct],
     ['hips', 'Hips (around)', -2, 2, 0.02, off], ['hipWidth', 'Hip width', -2, 2, 0.02, off], ['glutes', 'Glutes', -2, 2, 0.02, off], ['sagGlute', 'Glute sag', 0, 1, 0.01, pct],
     ['vshape', 'Back V-shape', -2, 2, 0.02, off], ['torsoLen', 'Torso length', -2, 2, 0.02, off], ['waistHip', 'Waist to hip length', -2, 2, 0.02, off]]],
   ['Glutes and hip shape', [['gluteLift', 'Glute lift', -2, 2, 0.02, off], ['gluteRound', 'Glute projection', -2, 2, 0.02, off], ['gluteWidth', 'Glute width', -2, 2, 0.02, off],
-    ['gluteLower', 'Lower glute fullness', -2, 2, 0.02, off], ['hipDips', 'Hip dips (fill)', -2, 2, 0.02, off], ['loveHandles', 'Love handles', -2, 2, 0.02, off], ['saddle', 'Outer thighs', -2, 2, 0.02, off]]],
+    ['gluteUpper', 'Upper glute fullness', -2, 2, 0.02, off], ['gluteLower', 'Lower glute fullness', -2, 2, 0.02, off], ['gluteGap', 'Glute separation', -2, 2, 0.02, off],
+    ['hipRound', 'Hip roundness', -2, 2, 0.02, off], ['hipHigh', 'Upper hip fullness', -2, 2, 0.02, off], ['hipFlare', 'Hip to thigh curve', -2, 2, 0.02, off], ['hipDips', 'Hip dips (fill)', -2, 2, 0.02, off], ['loveHandles', 'Love handles', -2, 2, 0.02, off], ['saddle', 'Outer thighs', -2, 2, 0.02, off]]],
   ['Legs', [['thighs', 'Thighs', -1, 1, 0.02, off], ['thighGap', 'Thigh gap', 0, 1, 0.01, pct], ['knees', 'Knees', -1, 1, 0.02, off], ['calves', 'Calves', -1, 1, 0.02, off],
     ['ankles', 'Ankles', -1, 1, 0.02, off], ['upperLeg', 'Upper leg length', -1, 1, 0.02, off], ['lowerLeg', 'Lower leg length', -1, 1, 0.02, off], ['feet', 'Foot size', -1, 1, 0.02, off]]],
   ['Arms and neck', [['armFull', 'Upper arms', -1, 1, 0.02, off], ['wrists', 'Wrists', -1, 1, 0.02, off], ['upperArm', 'Upper arm length', -1, 1, 0.02, off],
@@ -8451,7 +8469,7 @@ function faceQuick(kind, name) {
   }
   syncBodyTab(); commit(); requestLive(); requestBuild('full');
 }
-const NUMK = Object.keys(MHB.MH_P).filter(k => typeof MHB.MH_P[k] === 'number'), COLK = ['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'tieCol', 'shoeCol', 'tailCol', 'tailTip'];
+const NUMK = Object.keys(MHB.MH_P).filter(k => typeof MHB.MH_P[k] === 'number'), COLK = ['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'tieCol', 'shoeCol', 'tailCol', 'tailTip', 'tailBel'];
 const PRESETS = {
   // classic hourglass: about 1.70 m, firm and toned, waist to hip ratio near 0.7
   'Perfect figure': {mHeight: 0.57, mWeight: 0.44, mMuscle: 0.58, mProp: 1, cup: 0.66, firm: 0.8, waist: -0.25, belly: -0.4, hips: 0.05, glutes: 0.3,
@@ -8466,10 +8484,10 @@ const PRESETS = {
 const SWATCH = {skin: ['#f3d6c4', '#e6bc9e', '#d9a98a', '#c08a66', '#9c6644', '#74462c', '#4a2d1e'], hair: ['#120e0c', '#3a2416', '#5e3a20', '#9a6c3c', '#d8b97e', '#8a2e14', '#b9b3ad', '#e9e2d6'],
   eyes: ['#3d2614', '#5a4a2e', '#5b6f3c', '#3f6f9e', '#6d7d88'], cloth: ['#1d1d22', '#f1eee8', '#b3122e', '#e0457b', '#1f4fd1', '#0f7a6a', '#e8b32a', '#7a4ad8'],
   topCol: ['#ece7df', '#1d1d22', '#8fa9c9', '#c23a4c', '#e9c46a', '#5c7a52', '#d9a0b8', '#6b4e3d'], botCol: ['#3b5a86', '#22304a', '#1d1d22', '#7f9fc0', '#8b8f96', '#c9b79c', '#eeeae2', '#4c5f45'],
-  shoeCol: ['#1d1d22', '#f1eee8', '#b3122e', '#8a5a34', '#4a2c1c', '#e0457b', '#c9ccd2', '#35507a'], tailCol: ['#c8662a', '#1d1a1c', '#f2eee6', '#8b8f96', '#6b4630', '#d9b98c', '#e58fb0', '#5b6fb0'], tailTip: ['#f5efe4', '#1d1a1c', '#c8662a', '#8b8f96', '#3a2416', '#e9c46a', '#e0457b', '#8fd0e8']};
+  shoeCol: ['#1d1d22', '#f1eee8', '#b3122e', '#8a5a34', '#4a2c1c', '#e0457b', '#c9ccd2', '#35507a'], tailCol: ['#c8662a', '#1d1a1c', '#f2eee6', '#8b8f96', '#6b4630', '#d9b98c', '#e58fb0', '#5b6fb0'], tailBel: ['#f5efe4', '#e9b48c', '#1d1a1c', '#d9dade', '#f3e3cb', '#a8835c', '#e0457b', '#8fd0e8'], tailTip: ['#f5efe4', '#1d1a1c', '#c8662a', '#8b8f96', '#3a2416', '#e9c46a', '#e0457b', '#8fd0e8']};
 SWATCH.tieCol = ['#c2185b', '#f4f1ec', '#1d1d22', '#e9c46a', '#6fa6d8', '#8a4ab8', '#e07a5f', '#2a9d8f'];
 SWATCH.horn = ['#2a2220', '#0d0b0a', '#6b4a32', '#c9b79a', '#f3ead8', '#7a1c14', '#3b2a5a', '#d4af37'];
-const CNAME = {tieCol: 'Hair tie colour', horn: 'Horn colour', skin: 'Skin', hair: 'Hair', eyes: 'Eyes', cloth: 'Base layer colour', topCol: 'Top colour', botCol: 'Jeans colour', shoeCol: 'Shoe colour', tailCol: 'Fur colour', tailTip: 'Tip / stripe colour'};
+const CNAME = {tieCol: 'Hair tie colour', horn: 'Horn colour', skin: 'Skin', hair: 'Hair', eyes: 'Eyes', cloth: 'Base layer colour', topCol: 'Top colour', botCol: 'Jeans colour', shoeCol: 'Shoe colour', tailCol: 'Fur colour', tailTip: 'Tip, stripe or spot colour', tailBel: 'Underside colour'};
 
 // each slider's default, for its reset button: the design default for body, face and style sliders, the light
 // preset's value for lighting, else the value the slider first showed this session
@@ -8531,7 +8549,8 @@ function buildBodyTab() {
     `<div class="chips" role="group" aria-label="Jeans fabric">${Object.entries(WG.JEAN_FAB).map(([k, f]) => `<button class="chip" data-fab="botFab" data-v="${k}" aria-pressed="false">${f.n}</button>`).join('')}</div>` +
     `<h2>Shoes</h2><div class="chips" role="group" aria-label="Shoes">${Object.entries(WG.SHOES).map(([k, f]) => `<button class="chip" data-wear="shoes" data-v="${k}" aria-pressed="false">${f ? f.n : 'Barefoot'}</button>`).join('')}</div>` + sw('shoeCol') +
     `<h2>Animal tail</h2><div class="chips" role="group" aria-label="Animal tail">${Object.entries(TAILS).map(([k, t]) => `<button class="chip" data-wear="tail" data-v="${k}" aria-pressed="false">${t ? t.n : 'None'}</button>`).join('')}</div>` +
-    slider('s-tailLen', 'Tail length', 0, 1, 0.01, S.p.tailLen ?? 0.5, pct) + sw('tailCol') + sw('tailTip');
+    TAILSL.map(([k, d, n]) => slider('s-' + k, n, 0, 1, 0.01, S.p[k] ?? d, pct, d)).join('') + sw('tailCol') + sw('tailTip') + sw('tailBel') +
+    '<div class="chips"><button class="chip" id="tailhair">Match her hair</button><button class="chip" id="tailown">The animal\'s own colours</button></div>';
   $('tab-hair').innerHTML =
     `<h2>Hair</h2><p class="note">Her hair is pulled back close to her head: one braid, or a high ponytail. Pick the style, its colour and length.</p>` +
     `<div class="chips" role="group" aria-label="Hair style"><button class="chip" data-hstyle="braid">Braid</button><button class="chip" data-hstyle="pony">High ponytail</button></div>` +
@@ -8591,7 +8610,9 @@ function buildBodyTab() {
     const s = e.target.closest('.sw');
     if (s) setColor(s.dataset.k, s.dataset.c, true);
   });
-  { const el = $('s-tailLen'); el.addEventListener('input', () => { S.p.tailLen = +el.value; $('s-tailLen-o').textContent = pct(S.p.tailLen); }); el.addEventListener('change', () => commit()); }
+  for (const [k] of TAILSL) { const el = $('s-' + k); el.addEventListener('input', () => { S.p[k] = +el.value; $('s-' + k + '-o').textContent = pct(S.p[k]); }); el.addEventListener('change', () => commit()); }
+  $('tailhair').addEventListener('click', () => { const c = new THREE.Color(S.p.hair), h = f => '#' + c.clone().lerp(_white, f).getHexString(); S.p.tailCol = h(0); S.p.tailTip = h(0.35); S.p.tailBel = h(0.15); paint(); syncBodyTab(); commit(); });
+  $('tailown').addEventListener('click', () => { const t = TAILS[S.p.tail]; if (!t) return; S.p.tailCol = t.a; S.p.tailTip = t.b; S.p.tailBel = t.c; paint(); syncBodyTab(); commit(); });
   { const el = $('s-braidLen'); el.addEventListener('input', () => { S.p.braidLen = +el.value; $('s-braidLen-o').textContent = braidTxt(S.p.braidLen); }); el.addEventListener('change', () => commit()); }
   $('tab-hair').addEventListener('click', e => { const t = e.target.closest('[data-htie]'); if (t) { S.p.hairTie = t.dataset.htie; hairExtras(); syncBodyTab(); commit(); } });
   $('tab-hair').addEventListener('click', e => { const b = e.target.closest('[data-strands]'); if (!b) return; S.p.strands = +b.dataset.strands; buildBraid(); syncBodyTab(); commit(); });
@@ -8605,7 +8626,7 @@ function buildBodyTab() {
     const sh = e.target.closest('[data-shape]');
     if (sh) { S.p.shape = sh.dataset.shape; syncBodyTab(); commit(); requestBuild(); }
     const w = e.target.closest('[data-wear]');
-    if (w && w.dataset.wear !== 'base') { S.p[w.dataset.wear] = w.dataset.v; if (w.dataset.wear === 'tail' && TAILS[w.dataset.v]) { S.p.tailCol = TAILS[w.dataset.v].a; S.p.tailTip = TAILS[w.dataset.v].b; } paint(); syncBodyTab(); commit(); }
+    if (w && w.dataset.wear !== 'base') { S.p[w.dataset.wear] = w.dataset.v; if (w.dataset.wear === 'tail' && TAILS[w.dataset.v]) { S.p.tailCol = TAILS[w.dataset.v].a; S.p.tailTip = TAILS[w.dataset.v].b; S.p.tailBel = TAILS[w.dataset.v].c; } paint(); syncBodyTab(); commit(); }
     else if (w) { if (w.dataset.v !== 'none') S.p.baseLast = w.dataset.v; S.p.base = w.dataset.v; paint(); syncBodyTab(); commit(); }
     const fb = e.target.closest('[data-fab]');
     if (fb) { S.p[fb.dataset.fab] = fb.dataset.v; paint(); syncBodyTab(); commit(); }
@@ -8633,7 +8654,7 @@ function syncBodyTab() {
     document.querySelectorAll(`.sw[data-k="${k}"]`).forEach(b => b.classList.toggle('on', b.dataset.c.toLowerCase() === S.p[k].toLowerCase()));
   }
   document.querySelectorAll('[data-shape]').forEach(b => { const on = S.p.shape === b.dataset.shape; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  { const el = $('s-tailLen'); if (el) { el.value = S.p.tailLen ?? 0.5; $('s-tailLen-o').textContent = pct(el.value); } }
+  for (const [k, d] of TAILSL) { const el = $('s-' + k); if (el) { el.value = S.p[k] ?? d; $('s-' + k + '-o').textContent = pct(el.value); } }
   { const el = $('s-braidLen'); if (el) { el.value = S.p.braidLen ?? 0.55; $('s-braidLen-o').textContent = braidTxt(el.value); } }
   syncHairStyle();
   for (const k of ['shapeAmt', 'faceAmt']) { const el = $('s-' + k); if (el) { el.value = S.p[k]; $('s-' + k + '-o').textContent = pct(S.p[k]); } }

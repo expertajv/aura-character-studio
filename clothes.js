@@ -219,7 +219,9 @@ export const JEAN_FAB = {denim: {n: 'Denim', k: 5, r: 0.9, s: 0.1, sr: 0.9}, was
 export const GLSL_COMMON = `
 varying vec3 vP; varying vec3 vPN; varying float vLoose; varying float vArmG;
 uniform vec4 uGp; uniform vec4 uGn; uniform vec4 uGe; uniform vec3 uGs; uniform vec3 uGd; uniform vec3 uGh; uniform vec3 uGk; uniform vec3 uGa; uniform float uGf; uniform float uGc; uniform float uGo; uniform float uGv;
+uniform vec4 uTh; // the opening for her tail: where (rest pose) and how wide
 float gH = 0.0, gR = 0.0;
+float tailHole(vec3 p){ return uTh.w > 0.0 && p.z < uTh.z + 0.07 ? length((p - uTh.xyz) * vec3(1.0, 0.92, 0.35)) - uTh.w : 1.0; }
 float ch31(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float cvn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(mix(ch31(i), ch31(i+vec3(1,0,0)), f.x), mix(ch31(i+vec3(0,1,0)), ch31(i+vec3(1,1,0)), f.x), f.y), mix(mix(ch31(i+vec3(0,0,1)), ch31(i+vec3(1,0,1)), f.x), mix(ch31(i+vec3(0,1,1)), ch31(i+vec3(1,1,1)), f.x), f.y), f.z); }
@@ -228,6 +230,12 @@ float ln(float d, float w, float e){ return 1.0 - smoothstep(w - e, w + e, abs(d
 // a row of stitches: a line cut into dashes along s
 float stitch(float d, float s, float e){ return ln(d, 0.0007, e) * mix(0.62, smoothstep(0.15, 0.3, abs(fract(s / 0.0036) - 0.5) * 2.0 * 0.8 + 0.1), fine(0.0036, e)); }
 float seamH(float d, float w){ return exp(-d*d/(w*w)); }
+// a bound edge round it: a raised band, a row of stitches, and the cloth dipping in at the rim
+void tailRing(vec3 p, float e, inout float h, inout float shade){
+  float d = tailHole(p); if (d > 0.03) return; if (d < 0.0) discard;
+  float band = 1.0 - smoothstep(0.0075 - e, 0.0075 + e, d); h += 0.0016 * band; shade *= mix(1.0, 0.86, band) * (1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.0015 + e, d)));
+  float a = atan(p.x - uTh.x, p.y - uTh.y) * (uTh.w + 0.006); shade *= 1.0 - 0.3 * max(stitch(d - 0.0055, a, e), ln(d - 0.0078, 0.0006, e));
+}
 `;
 // the neck, sleeve and hem edges are cut per pixel, so they stay clean lines whatever the mesh
 export const GLSL_TOP = `
@@ -257,6 +265,7 @@ void garment(inout vec3 col){
   // small soft creases over the folds the mesh already has
   float sl = smoothstep(0.004, 0.03, vLoose); vec3 cp = arm ? vec3(across * 30.0, down * 20.0, 3.0) : vec3(p.x * 26.0, p.y * 7.0, p.z * 26.0);
   h += (0.0025 * cvn(cp) + 0.001 * cvn(cp * 2.3 + 7.0)) * (0.35 + 0.65 * sl) * (1.0 - c) * join;
+  tailRing(p, e, h, shade);
   gH = h; col *= shade; if (!gl_FrontFacing) col *= 0.5;
 }
 `;
@@ -315,6 +324,7 @@ void garment(inout vec3 col){
   col *= 1.0 - 0.5 * dk; col = mix(col, thr, st * 0.85); h += 0.0004 * st;
   float soft = seamH(p.y - uGk.y, 0.1*u) + (1.0 - smoothstep(uGe.w, uGe.w + 0.2*u, p.y)) + 0.35; h += 0.0016 * soft * cvn(vec3(p.x * 20.0, p.y * 55.0, p.z * 20.0)) * (1.0 - inW);
   col *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.0016 + e, min(eW, eC)));
+  { float ts = 1.0; tailRing(p, e, h, ts); col *= ts; }
   gH = h; if (!gl_FrontFacing) col = mix(col, vec3(dot(col, vec3(0.33))) * 1.5, 0.5) * 0.55;
 }
 `;

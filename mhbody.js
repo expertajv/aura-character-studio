@@ -45,6 +45,7 @@ export const MH_P = {
   chinH: 0, chinW: 0, chinProj: 0, jawline: 0, jawDrop: 0, cheekBones: 0, cheekFull: 0, cheekInner: 0, earSize: 0, earAngle: 0,
   torsoW: 0, torsoD: 0, torsoH: 0, torsoFwd: 0, backW: 0, pecs: 0, chestFront: 0, absTone: 0, navelY: 0, navelD: 0, hipD: 0, hipH: 0, hipY: 0, pelvisTilt: 0, waistLine: 0, legValgus: 0, lidUpper: 0, lidLower: 0, eyeInner: 0, eyeDepth: 0, foldAngle: 0, foldShape: 0, browDepth: 0, noseCurve: 0, noseGreek: 0, noseBase: 0, septum: 0, nostrilW: 0, nostrilAngle: 0, bridgeW: 0, noseMidW: 0, upperLipH: 0, lowerLipH: 0, upperLipW: 0, lowerLipW: 0, cupidW: 0, philtrum: 0, mouthFwd: 0, laughLines: 0, lipCenterUp: 0, lipCenterLow: 0, chinCleft: 0, underbite: 0, cheekY: 0, foreSlope: 0, earLobe: 0, earFlap: 0, earY: 0, faceAge: 0, doubleChin: 0,
   bustRound: 0, bustLower: 0, bustSide: 0, bustAngle: 0, cleavage: 0, gluteLift: 0, gluteRound: 0, gluteWidth: 0, gluteLower: 0, hipDips: 0, loveHandles: 0, saddle: 0,
+  bustWidth: 0, bustTear: 0, bustTilt: 0, bustDrop: 0, gluteUpper: 0, gluteGap: 0, hipRound: 0, hipHigh: 0, hipFlare: 0,
   soft: 0.6, bncBust: 0.5, bncGlute: 0.5, bncBelly: 0.5, bncThigh: 0.5, sagBust: 0.3, sagGlute: 0.3, sagBelly: 0.3};
 const BI = (dec, inc) => ({dec, inc});
 const LR = (dir, dec, inc) => BI([`${dir}/l-${dec}`, `${dir}/r-${dec}`], [`${dir}/l-${inc}`, `${dir}/r-${inc}`]);
@@ -338,7 +339,7 @@ export function build(M, P) {
 // projection, width and lower fullness, hip dips, love handles and outer thighs. Each is a smooth displacement
 // (millimetres per slider step) masked to its region: the bust by its own skin weights, the rest by height and by how
 // far out a vertex lies in its slice of the body (so arms, the front and the inner thighs are left alone).
-export const SCULPT = ['bustRound', 'bustLower', 'bustSide', 'bustAngle', 'cleavage', 'gluteLift', 'gluteRound', 'gluteWidth', 'gluteLower', 'hipDips', 'loveHandles', 'saddle'];
+export const SCULPT = ['bustRound', 'bustLower', 'bustSide', 'bustAngle', 'cleavage', 'gluteLift', 'gluteRound', 'gluteWidth', 'gluteLower', 'hipDips', 'loveHandles', 'saddle', 'bustWidth', 'bustTear', 'bustTilt', 'bustDrop', 'gluteUpper', 'gluteGap', 'hipRound', 'hipHigh', 'hipFlare'];
 const sst = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function sculpt(M, out, P, SK, tip, u) {
   if (!SCULPT.some(k => P[k])) return;
@@ -363,6 +364,11 @@ function sculpt(M, out, P, SK, tip, u) {
       dz += w * front * (v('bustRound') * 0.012 * up + v('bustLower') * 0.012 * lo + v('cleavage') * 0.006 * inner) * u;
       dy -= w * v('bustLower') * 0.004 * lo * u;
       dx += sg * w * (v('bustSide') * 0.01 * outer - v('cleavage') * 0.008 * inner) * u;
+      const fwd = Math.max(0, z - (c[2] - 0.04 * u));
+      dx += sg * w * v('bustWidth') * 0.26 * (ax - cx); // wider or narrower about its own middle
+      dz += w * front * v('bustTear') * (0.01 * lo - 0.012 * up) * u; dy -= w * front * v('bustTear') * 0.004 * lo * u; // fuller below, a straighter slope above
+      dy += w * v('bustTilt') * 0.22 * fwd; // pointing up or down
+      dy -= w * front * v('bustDrop') * 0.016 * (0.35 + 0.65 * lo) * u; // longer, hanging lower
       dx += sg * w * front * v('bustAngle') * 0.3 * Math.max(0, z - (c[2] - 0.04 * u));
     }
     if (arm[i] < 0.3) {
@@ -375,9 +381,14 @@ function sculpt(M, out, P, SK, tip, u) {
         dz -= m * (v('gluteRound') * 0.014 + v('gluteLower') * 0.012 * lower) * u;
         dy += m * v('gluteLift') * 0.012 * (0.4 + 0.6 * lower) * u;
         dx += d * m * v('gluteWidth') * 0.01 * u;
+        const mu = q * back * keep * sst(-0.02 * u, 0.045 * u, ey) * (1 - sst(0.075 * u, 0.13 * u, ey)), nx = Math.exp(-((x * d) ** 2) / (0.035 * u) ** 2);
+        dz -= mu * v('gluteUpper') * 0.02 * u; // the shelf above
+        dz += q * back * keep * nx * sst(0.004 * u, 0.02 * u, x * d) * v('gluteGap') * 0.01 * u; dx += d * m * nx * v('gluteGap') * 0.004 * u;
       }
       // hip dips, love handles and outer thighs: the outer edge of the body at their heights
       const band = (y0, w) => Math.exp(-((y - y0) ** 2) / (w * w));
+      { const n = k => { const q = v(k); return q < 0 ? 0.55 * q : q; }, sd = Math.min(1.15, (ax / (0.15 * u)) ** 2);
+        dx += sg * sd * keep * (n('hipRound') * 0.016 * band(pv[1] - 0.03 * u, 0.1 * u) + n('hipHigh') * 0.014 * band(pv[1] + 0.075 * u, 0.06 * u) + n('hipFlare') * 0.016 * band(pv[1] - 0.075 * u, 0.08 * u)) * u; }
       dx += sg * outr * keep * (v('hipDips') * 0.012 * band(pv[1] + 0.0 * u, 0.045 * u) + v('loveHandles') * 0.012 * band(pv[1] + 0.14 * u, 0.04 * u) * sst(pv[2] + 0.06 * u, pv[2] - 0.02 * u, z)
         + v('saddle') * 0.014 * band(pv[1] - 0.12 * u, 0.06 * u)) * u;
     }
