@@ -1965,7 +1965,7 @@ function buildGarments() {
 }
 const _cgp = new THREE.Vector3(), _cgq = new THREE.Vector3(), _cgmi = new THREE.Matrix4();
 function stepGarments(dt) {
-  const w = G.wind * 4, wind = [w * (0.8 + 0.3 * Math.sin(time * 1.1)), 0, w * 0.3 * Math.cos(time * 0.8)];
+  const w = G.wind * 4, wind = [w * (0.8 + 0.3 * Math.sin(time * 1.1)), w * (0.35 + 0.25 * Math.sin(time * 0.9)), w * 0.3 * Math.cos(time * 0.8)];
   for (const k of GKEYS) {
     const g = GARM[k]; if (!g) continue;
     g.mat.color.set(S.p[g.col]);
@@ -8735,7 +8735,12 @@ $('copy').addEventListener('click', async () => {
 });
 $('paste').addEventListener('click', () => { $('loadbox').hidden = false; $('loadtext').value = ''; $('loadtext').focus(); });
 $('loadcancel').addEventListener('click', () => { $('loadbox').hidden = true; });
-$('loadapply').addEventListener('click', () => {
+$('loadapply').addEventListener('click', async () => {
+  if (/LOOK1\./.test($('loadtext').value)) {
+    const lo = await lookDecode($('loadtext').value); if (!lo) { $('loaderr').hidden = false; return; }
+    $('loaderr').hidden = true; $('loadbox').hidden = true; if (location.hash.startsWith('#look=')) history.replaceState(null, '', location.pathname);
+    S = lo; sel = null; restore(JSON.stringify(S)); commit(); showHint('Look loaded.', 2000); return;
+  }
   let o = null, paint; try { const raw = JSON.parse($('loadtext').value); paint = raw?.paint; o = sane(raw); } catch {}
   if (!o) { $('loaderr').hidden = false; return; }
   $('loaderr').hidden = true; $('loadbox').hidden = true;
@@ -9364,7 +9369,7 @@ function frame() {
   if (world) { computePose(dt); world.step(HSTEP, dt, 6); syncBones(); }
   else if (rig) applyPose(dt);
   if (rig) { poseFingers(dt); softStep(dt); stepGaze(dt); }
-  stepLife(dt); stepStudio(dt); U.uTime.value = performance.now() / 1000; updateHorns(); stepSnake(dt); stepLife2(dt); stepGym(dt); stepGymX(dt); stepGarments(dt);
+  stepLife(dt); stepStudio(dt); U.uTime.value = performance.now() / 1000; updateHorns(); stepSnake(dt); stepLife2(dt); stepBreeze(); stepGym(dt); stepGymX(dt); stepGarments(dt); stepPoseDrag(); stepPet(dt); stepStory(dt);
   stepFocus(dt); stepZoom(dt); syncZoom();
   followCam(dt);
   { // the camera may sink right down to the floor and look up, but never below it
@@ -9427,6 +9432,7 @@ function buildPoseTab() {
     `<div class="chips"><button class="chip" id="pe-zero">Reset this joint</button><button class="chip" id="pe-mlr">Copy left side to right</button><button class="chip" id="pe-mrl">Copy right side to left</button></div>` +
     `<h2>Hands</h2><label class="ctl2">Left hand <select id="pe-hl">${hs.map(k => `<option value="${k}">${k}</option>`).join('')}</select></label> <label class="ctl2">Right hand <select id="pe-hr">${hs.map(k => `<option value="${k}">${k}</option>`).join('')}</select></label>` +
     `<h2>Whole body</h2>` + slider('pe-yaw', 'Turn', -3.14, 3.14, 0.04, 0, v => Math.round(v * 57.3) + '°') + slider('pe-lift', 'Raise / lower', -0.4, 0.6, 0.01, 0, v => Math.round(v * 100) + ' cm') +
+    `<h2>Ready poses</h2><p class="note">Or drag the dots on her joints while this tab is open.</p><div class="chips">${Object.keys(POSE_LIB).map(k => `<button class="chip" data-plib="${esc(k)}">${esc(k)}</button>`).join('')}</div>` +
     `<h2>Saved poses</h2><div class="chips"><input id="pe-name" placeholder="Pose name" maxlength="30" style="flex:1;min-width:0"><button class="chip" id="pe-save">Save pose</button></div><div id="pe-list" class="tl"></div>` +
     `<h2>Animation timeline</h2><p class="note">Chain motions and your poses into a sequence. Each step plays for its number of seconds.</p>` +
     `<div id="tl" class="tl"></div><div class="chips"><button class="chip" id="tl-add">Add step</button><button class="chip" id="tl-play">Play</button><button class="chip" id="tl-stop">Stop</button><label class="check"><input type="checkbox" id="tl-loop"> Loop</label></div>`;
@@ -9440,6 +9446,7 @@ function buildPoseTab() {
   $('pe-hr').addEventListener('change', e => { POSE.hand[1] = e.target.value; usePose(); });
   $('tab-pose').addEventListener('click', e => {
     const b = e.target.closest('[data-pb]'); if (b) { POSE.bone = b.dataset.pb; syncPose(); return; }
+    const lb = e.target.closest('[data-plib]'); if (lb) { loadLibPose(lb.dataset.plib); return; }
     const id = e.target.id;
     if (id === 'pe-from') { poseFromMotion(); usePose(); syncPose(); }
     if (id === 'pe-rest') { POSE.cur = {}; POSE.yaw = 0; POSE.lift = 0; usePose(); syncPose(); }
@@ -9479,6 +9486,371 @@ function syncPose() {
 function poseSelHook(s) {
   if ($('tab-pose')?.hidden !== false || s?.kind !== 'bone') return;
   const n = A.hostOf(s.n); if (PBONES.some(([, bs]) => bs.includes(n))) { POSE.bone = n; syncPose(); }
+}
+
+// ---------------- pose maker: drag her joints right on the body ----------------
+// While the Pose tab is open, dots sit on her elbows, wrists, knees, ankles, chest and head. Dragging a dot turns
+// the bone above it (the upper arm for an elbow, the forearm for a wrist...) so the dot follows the pointer on a
+// plane facing the camera. The result is written into the pose editor, so the sliders, saving and timeline all work.
+const PD_H = [['forearm_L', 'upperArm_L'], ['hand_L', 'forearm_L'], ['forearm_R', 'upperArm_R'], ['hand_R', 'forearm_R'],
+  ['shin_L', 'thigh_L'], ['foot_L', 'shin_L'], ['shin_R', 'thigh_R'], ['foot_R', 'shin_R'], ['head', 'neck'], ['neck', 'chest'], ['chest', 'abdomen']];
+const PDRAG = {grp: null, hs: [], drag: null};
+const _pdA = new THREE.Vector3(), _pdB = new THREE.Vector3(), _pdX = new THREE.Vector3(), _pdQ = new THREE.Quaternion(), _pdF = new THREE.Quaternion(), _pdQ2 = new THREE.Quaternion(), _pdE = new THREE.Euler();
+function pdBuild() {
+  PDRAG.grp = new THREE.Group(); PDRAG.grp.visible = false; scene.add(PDRAG.grp);
+  const geo = new THREE.SphereGeometry(1, 16, 12);
+  for (const [at, rot] of PD_H) {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color: '#8a8cff', transparent: true, opacity: 0.85, depthTest: false}));
+    m.renderOrder = 999; m.userData = {at, rot}; PDRAG.grp.add(m); PDRAG.hs.push(m);
+  }
+}
+function stepPoseDrag() {
+  const on = $('tab-pose')?.hidden === false && !!bonesObj.pelvis && !POV.on;
+  if (!PDRAG.grp) { if (!on) return; pdBuild(); }
+  PDRAG.grp.visible = on; if (!on) return;
+  for (const h of PDRAG.hs) {
+    bonesObj[h.userData.at].getWorldPosition(h.position);
+    h.scale.setScalar(Math.max(0.008, camera.position.distanceTo(h.position) * 0.011));
+    h.material.color.set(PDRAG.drag?.h === h ? '#ffb347' : h.userData.rot === POSE.bone ? '#c0c2ff' : '#8a8cff');
+  }
+}
+function pdRay(ev) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+}
+addEventListener('pointerdown', ev => {
+  if (ev.target !== canvas || ev.button !== 0 || !PDRAG.grp?.visible) return;
+  pdRay(ev); const hit = ray.intersectObjects(PDRAG.hs, false)[0]; if (!hit) return;
+  ev.stopImmediatePropagation(); ev.preventDefault();
+  if (G.motion !== 'userpose') { poseFromMotion(); usePose(); }
+  const h = hit.object;
+  PDRAG.drag = {h, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), h.position.clone())};
+  POSE.bone = h.userData.rot; syncPose(); controls.enabled = false; canvas.setPointerCapture(ev.pointerId);
+}, {capture: true});
+addEventListener('pointermove', ev => {
+  const d = PDRAG.drag; if (!d) return;
+  ev.stopImmediatePropagation();
+  pdRay(ev); if (!ray.ray.intersectPlane(d.plane, _pdX)) return;
+  const {at, rot} = d.h.userData, par = A.PARENT[rot];
+  bonesObj[rot].getWorldPosition(_pdA); bonesObj[at].getWorldPosition(_pdB);
+  const v0 = _pdB.sub(_pdA), v1 = _pdX.clone().sub(_pdA); if (v0.lengthSq() < 1e-6 || v1.lengthSq() < 1e-6) return;
+  // the turn in the world, moved into the frame the pose's angles for this bone are measured in
+  _pdQ.setFromUnitVectors(v0.normalize(), v1.normalize());
+  _pdQ.slerp(_pdQ2.identity(), 0.35);
+  bonesObj.pelvis.parent.getWorldQuaternion(_pdF); if (par && Dq[par]) _pdF.multiply(Dq[par]);
+  const cur = POSE.cur[rot] || [0, 0, 0];
+  _pdQ2.setFromEuler(_pdE.set(cur[0], cur[1], cur[2], 'YXZ'));
+  const q = _pdF.clone().invert().multiply(_pdQ).multiply(_pdF).multiply(_pdQ2);
+  _pdE.setFromQuaternion(q, 'YXZ'); POSE.cur[rot] = [_pdE.x, _pdE.y, _pdE.z];
+  syncPose();
+}, {capture: true});
+addEventListener('pointerup', () => { if (!PDRAG.drag) return; PDRAG.drag = null; controls.enabled = true; syncPose(); }, {capture: true});
+
+// ready-made poses (all original), loaded into the editor so they can be changed and saved as your own
+const POSE_LIB = {
+  'Arms up': {r: {upperArm_L: [0, 0, 2.75], upperArm_R: [0, 0, -2.75], forearm_L: [-0.15, 0, 0], forearm_R: [-0.15, 0, 0], chest: [0.08, 0, 0]}, hand: ['open', 'open']},
+  'Wave': {r: {upperArm_R: [0, 0, -1.25], forearm_R: [0, 0, -1.5], hand_R: [0, 0, 0.2], head: [0, -0.15, -0.08], pelvis: [0, 0, 0.04]}, hand: ['relaxed', 'open']},
+  'Hands on hips': {r: {upperArm_L: [0.3, 0, 0.75], upperArm_R: [0.3, 0, -0.75], forearm_L: [0, 0, -1.9], forearm_R: [0, 0, 1.9], pelvis: [0, 0, 0.05], thigh_L: [-0.05, 0, 0.1], thigh_R: [0, 0, -0.08]}, hand: ['flat', 'flat']},
+  'Thinking': {r: {upperArm_R: [-0.85, 0.6, 0.2], forearm_R: [-2.4, 0, 0], upperArm_L: [-0.35, -0.6, -0.1], forearm_L: [-1.55, 0, 0], head: [0.12, 0, -0.1]}, hand: ['relaxed', 'loose']},
+  'Model lean': {r: {pelvis: [0, 0.15, 0.09], chest: [0, -0.1, -0.08], thigh_L: [-0.2, 0, 0.06], shin_L: [0.35, 0, 0], head: [0, 0.2, 0.1], upperArm_R: [0.15, 0, -0.35], forearm_R: [-0.6, 0, 0], upperArm_L: [0.1, 0, 0.2]}, hand: ['graceful', 'graceful']},
+  'Side stretch': {r: {upperArm_L: [0, 0, 2.85], forearm_L: [-0.2, 0, 0], chest: [0, 0, -0.22], abdomen: [0, 0, -0.14], upperArm_R: [0, 0, -0.35], head: [0, 0, -0.1]}, hand: ['open', 'relaxed']},
+  'Shy': {r: {head: [0.28, 0.15, 0.12], upperArm_L: [-0.3, 0, -0.18], upperArm_R: [-0.3, 0, 0.18], forearm_L: [-0.9, 0, 0], forearm_R: [-0.9, 0, 0], thigh_L: [-0.08, 0, -0.08], shin_L: [0.2, 0, 0]}, hand: ['loose', 'loose']},
+  'Power stance': {r: {thigh_L: [0, 0, 0.22], thigh_R: [0, 0, -0.22], upperArm_L: [0, 0, 0.35], upperArm_R: [0, 0, -0.35], chest: [-0.06, 0, 0], head: [-0.06, 0, 0]}, hand: ['fist', 'fist']},
+  'Blow a kiss': {r: {upperArm_R: [-1.0, 0.85, 0.2], forearm_R: [-2.2, 0, 0], head: [0.05, 0.1, -0.1], upperArm_L: [0.1, 0, 0.15]}, hand: ['relaxed', 'kiss']},
+  'Heart hands': {r: {upperArm_L: [-0.9, -0.6, -0.15], upperArm_R: [-0.9, 0.6, 0.15], forearm_L: [-1.7, 0, 0], forearm_R: [-1.7, 0, 0], head: [0.05, 0, 0.12]}, hand: ['heart', 'heart']}};
+function loadLibPose(k) {
+  const p = POSE_LIB[k]; if (!p) return;
+  POSE.cur = pclone(p.r); POSE.hand[0] = p.hand[0]; POSE.hand[1] = p.hand[1]; POSE.yaw = 0; POSE.lift = 0;
+  MSTART.userpose = time; usePose(); syncPose(); showHint(k + ': drag the dots on her joints to change it, then save it as your own.', 2600);
+}
+
+// ---------------- share a look as a short code ----------------
+// only the settings that differ from the default, packed with deflate and written as URL-safe text (the drawing is not
+// included; Copy design carries that). A link with #look=... opens Load design with the code filled in.
+const b64u = u => { let s = ''; for (const b of u) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+async function lookCode() {
+  const d = {}; for (const k in S.p) if (JSON.stringify(S.p[k]) !== JSON.stringify(DEFP[k])) d[k] = S.p[k];
+  const st = new Blob([JSON.stringify({p: d, att: S.att, nid: S.nid})]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  return 'LOOK1.' + b64u(new Uint8Array(await new Response(st).arrayBuffer()));
+}
+async function lookDecode(text) {
+  const m = /LOOK1\.([A-Za-z0-9_-]+)/.exec(text || ''); if (!m) return null;
+  try {
+    const b = atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), u = Uint8Array.from(b, c => c.charCodeAt(0));
+    const o = JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
+    const full = clone(DEFAULT); Object.assign(full.p, o.p || {}); if (Array.isArray(o.att)) full.att = o.att; if (o.nid) full.nid = o.nid;
+    return sane(full);
+  } catch { return null; }
+}
+
+// ---------------- video capture ----------------
+// records the view (and her voice, music and sounds) for up to 30 seconds
+const REC = {mr: null, chunks: [], t0: 0, tick: 0, url: null, ext: 'webm', max: 30};
+function recUI() {
+  const b = $('recbtn'); if (!b) return;
+  const on = !!REC.mr; b.classList.toggle('rec', on); b.setAttribute('aria-pressed', on);
+  b.textContent = on ? '● Stop ' + Math.floor((performance.now() - REC.t0) / 1000) + 's' : 'Record';
+}
+function recStart() {
+  if (!window.MediaRecorder || !canvas.captureStream) { showHint('This browser cannot record video.', 3000); return; }
+  const st = canvas.captureStream(30);
+  try { const ac = SFX.ac, out = SFX.out; if (ac && out) { if (!REC.dest) { REC.dest = ac.createMediaStreamDestination(); out.connect(REC.dest); } for (const t of REC.dest.stream.getAudioTracks()) st.addTrack(t); } } catch {}
+  const mt = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  REC.ext = mt.includes('mp4') ? 'mp4' : 'webm'; REC.chunks = [];
+  const mr = new MediaRecorder(st, mt ? {mimeType: mt, videoBitsPerSecond: 8e6} : {videoBitsPerSecond: 8e6});
+  mr.ondataavailable = e => { if (e.data.size) REC.chunks.push(e.data); };
+  mr.onstop = () => {
+    clearInterval(REC.tick); for (const t of st.getVideoTracks()) t.stop();
+    if (REC.url) URL.revokeObjectURL(REC.url);
+    REC.url = URL.createObjectURL(new Blob(REC.chunks, {type: mr.mimeType || 'video/webm'})); REC.mr = null; recUI();
+    $('recvid').src = REC.url; $('recbox').hidden = false;
+  };
+  mr.start(250); REC.mr = mr; REC.t0 = performance.now();
+  REC.tick = setInterval(() => { recUI(); if (performance.now() - REC.t0 > REC.max * 1000) recStop(); }, 250);
+  recUI(); showHint('Recording… press Stop when done (30 s at most).', 2200);
+}
+function recStop() { if (REC.mr && REC.mr.state !== 'inactive') REC.mr.stop(); }
+function initRec() {
+  $('recbtn')?.addEventListener('click', () => (REC.mr ? recStop() : recStart()));
+  $('recclose')?.addEventListener('click', () => { $('recbox').hidden = true; $('recvid').pause(); });
+  $('recdl')?.addEventListener('click', () => {
+    const d = new Date(), z = n => String(n).padStart(2, '0'), a = document.createElement('a');
+    a.href = REC.url; a.download = `character-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.${REC.ext}`;
+    document.body.append(a); a.click(); a.remove();
+  });
+  $('sharebtn')?.addEventListener('click', async () => {
+    const code = await lookCode(), link = location.origin + location.pathname + '#look=' + code;
+    $('sharebox').hidden = false; $('sharecode').value = code; $('sharelink').value = link; $('sharecode').select();
+    try { await navigator.clipboard.writeText(code); showHint('Share code copied (' + code.length + ' characters).', 2500); } catch {}
+  });
+  $('sharecopy')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('sharelink').value); showHint('Link copied.', 2000); } catch { $('sharelink').select(); } });
+  $('shareclose')?.addEventListener('click', () => { $('sharebox').hidden = true; });
+  // a shared link fills in Load design; nothing changes until Load is pressed
+  const m = /#look=(LOOK1\.[A-Za-z0-9_-]+)/.exec(location.hash);
+  if (m) { $('loadbox').hidden = false; $('loadtext').value = m[1]; showHint('A shared look: press Load to put it on her (your current design is replaced; use Undo to go back).', 5000); }
+}
+
+// =========================== her pet, story mode and the breeze ===========================
+// A puppy or a kitten (original, built from simple rounded shapes) that trots after her, sits beside her, plays fetch
+// and naps, on the bed when the bedroom is open. Click it to pet it.
+const PET = {kind: localStorage.getItem('bc_pet') || '', col: localStorage.getItem('bc_petcol') || 'golden', g: null, parts: null,
+  pos: new THREE.Vector3(1, 0, 1), yaw: 0, spd: 0, ph: 0, st: 'follow', t: 0, y: 0, nap: 0, sit: 0, wag: 1, hop: 0, ball: null, bv: new THREE.Vector3(), bst: 'none', goal: null, jump: null};
+const PET_COLS = {golden: ['#d9a35b', '#f3dcb4'], chocolate: ['#6b4230', '#a8775a'], black: ['#1e1b1a', '#4a4440'], snow: ['#f4f1ec', '#ffffff'], ginger: ['#d4752e', '#f2c79a'], grey: ['#8d8a86', '#d7d3ce']};
+const _pv = new THREE.Vector3(), _pv2 = new THREE.Vector3();
+function petBuild() {
+  if (PET.g) { scene.remove(PET.g); PET.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); PET.g = null; }
+  if (!PET.kind) return;
+  const cat = PET.kind === 'kitten', [c1, c2] = PET_COLS[PET.col] || PET_COLS.golden;
+  const fur = new THREE.MeshStandardMaterial({color: c1, roughness: 0.92}), fur2 = new THREE.MeshStandardMaterial({color: c2, roughness: 0.95});
+  const dark = new THREE.MeshStandardMaterial({color: '#151212', roughness: 0.35}), pink = new THREE.MeshStandardMaterial({color: '#e58f9a', roughness: 0.6});
+  const S = (r, m, sx, sy, sz, x, y, z, par) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = true; par.add(o); return o; };
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const k = cat ? 0.8 : 1, L = cat ? 0.13 : 0.14; // size and leg length
+  body.position.y = L + 0.06 * k;
+  S(0.1 * k, fur, 1.05, 0.95, cat ? 1.9 : 1.7, 0, 0, -0.02, body);           // body
+  S(0.085 * k, fur2, 1, 0.9, 1.2, 0, -0.025, 0.08 * k, body);                  // chest and belly
+  const head = new THREE.Group(); head.position.set(0, 0.11 * k, 0.17 * k); body.add(head);
+  S(0.085 * k, fur, 1, 0.95, 1, 0, 0, 0, head);
+  S(0.045 * k, fur2, cat ? 0.9 : 1.05, cat ? 0.7 : 0.8, cat ? 0.8 : 1.25, 0, -0.03 * k, 0.07 * k, head); // muzzle
+  S(0.014 * k, dark, 1.2, 0.8, 0.8, 0, -0.012 * k, (cat ? 0.105 : 0.125) * k, head);                     // nose
+  const eyes = [];
+  for (const sx of [-1, 1]) {
+    const e = S(0.016 * k, dark, 1, 1, 0.7, sx * 0.034 * k, 0.018 * k, 0.07 * k, head); eyes.push(e);
+    S(0.005 * k, new THREE.MeshBasicMaterial({color: '#fff'}), 1, 1, 1, 0.006 * k, 0.007 * k, 0.012 * k, e);
+    if (cat) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.035 * k, 0.07 * k, 12), fur); ear.position.set(sx * 0.05 * k, 0.075 * k, -0.005); ear.rotation.z = -sx * 0.3; head.add(ear);
+      const inn = new THREE.Mesh(new THREE.ConeGeometry(0.02 * k, 0.045 * k, 10), pink); inn.position.set(0, -0.008, 0.012); ear.add(inn); }
+    else { const ear = S(0.04, fur, 0.55, 1.35, 0.9, sx * 0.075, 0.0, -0.01, head); ear.rotation.z = sx * 0.35; ear.material = new THREE.MeshStandardMaterial({color: new THREE.Color(c1).multiplyScalar(0.8), roughness: 0.95}); }
+  }
+  const tongue = S(0.018, pink, 0.9, 0.3, 1.2, 0, -0.06 * k, 0.09 * k, head); tongue.visible = !cat;
+  const legs = [];
+  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    const hip = new THREE.Group(); hip.position.set(sx * 0.055 * k, -0.02, sz * (cat ? 0.13 : 0.11) * k - 0.02); body.add(hip);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.024 * k, L, 4, 10), fur); leg.position.y = -L / 2; leg.castShadow = true; hip.add(leg);
+    S(0.03 * k, fur2, 1, 0.6, 1.3, 0, -L - 0.004, 0.012, hip);
+    legs.push(hip);
+  }
+  const tail = []; let par = body;
+  for (let i = 0; i < (cat ? 7 : 5); i++) {
+    const seg = new THREE.Group(); seg.position.set(0, i ? 0 : 0.03, i ? (cat ? -0.045 : -0.04) * k : -0.19 * k); par.add(seg);
+    S((cat ? 0.018 : 0.022 - i * 0.002) * k, i === 4 && !cat ? fur2 : fur, 1, 1, 1.6, 0, 0, -0.02 * k, seg); tail.push(seg); par = seg;
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  PET.g = g; PET.parts = {body, head, eyes, legs, tail, k, L, cat, tongue}; scene.add(g);
+  PET.pos.copy(petHer()).add(_pv.set(0.7, 0, 0.5)); PET.pos.y = 0; PET.st = 'follow';
+}
+function petHer() { return bonesObj.pelvis ? bonesObj.pelvis.getWorldPosition(_pv2).setY(0) : _pv2.set(0, 0, 0); }
+function petFloor(x, z) { return 0; }
+// keeps the pet on dry land at the pool
+function petDry(v) {
+  if (!POOL.on) return v;
+  const m = 0.45; if (v.x > POOL.X0 - m && v.x < POOL.X1 + m && v.z > POOL.Z0 - m && v.z < POOL.Z1 + m) {
+    const d = [v.x - (POOL.X0 - m), POOL.X1 + m - v.x, v.z - (POOL.Z0 - m), POOL.Z1 + m - v.z], i = d.indexOf(Math.min(...d));
+    if (i === 0) v.x = POOL.X0 - m; else if (i === 1) v.x = POOL.X1 + m; else if (i === 2) v.z = POOL.Z0 - m; else v.z = POOL.Z1 + m;
+  }
+  return v;
+}
+function petSound(kind) {
+  if (!SFX.on) return; const ac = SFX.ac; if (!ac || !SFX.out) return; const t = ac.currentTime;
+  const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+  if (PET.parts?.cat) { o.type = 'triangle'; o.frequency.setValueAtTime(520, t); o.frequency.linearRampToValueAtTime(820, t + 0.18); o.frequency.linearRampToValueAtTime(430, t + 0.55);
+    f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 2; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, t + 0.06); g.gain.linearRampToValueAtTime(0, t + 0.6); o.start(t); o.stop(t + 0.62); }
+  else { o.type = 'sawtooth'; o.frequency.setValueAtTime(kind === 'yip' ? 900 : 620, t); o.frequency.exponentialRampToValueAtTime(380, t + 0.11);
+    f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 3; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.2, t + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14); o.start(t); o.stop(t + 0.15); }
+  o.connect(f); f.connect(g); g.connect(SFX.out);
+}
+function petFetch() {
+  if (!PET.g) return; if (PET.ball) { scene.remove(PET.ball); PET.ball = null; }
+  const prev = G.motion; playMotion('throwd'); PET.nap = 0; PET.st = 'wait';
+  const her = petHer().clone(), lim = BED.on ? 1.6 : 4.2, a = Math.random() * TAU, r = BED.on ? 1.2 : 2.5 + Math.random() * 1.5;
+  const tgt = petDry(new THREE.Vector3(her.x + Math.cos(a) * r, 0, her.z + Math.sin(a) * r));
+  if (BED.on) { const c = BED.spots.rug; tgt.x = THREE.MathUtils.clamp(tgt.x, c[0] - lim, c[0] + lim); tgt.z = THREE.MathUtils.clamp(tgt.z, c[1] - 1, c[1] + 1); }
+  setTimeout(() => {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), new THREE.MeshStandardMaterial({color: '#c8e04a', roughness: 0.7}));
+    b.castShadow = true; (bonesObj.hand_R || bonesObj.pelvis).getWorldPosition(b.position); scene.add(b); PET.ball = b; PET.bst = 'fly';
+    const T = 0.9; PET.bv.set((tgt.x - b.position.x) / T, (0 - b.position.y) / T + 4.9 * T, (tgt.z - b.position.z) / T);
+    PET.st = 'fetch'; petSound('yip');
+  }, 450);
+  setTimeout(() => { if (G.motion === 'throwd') playMotion(prev === 'userpose' ? prev : 'idle'); }, 1700);
+}
+function petNap() { if (!PET.g) return; PET.st = 'nap'; PET.nap = 0; PET.jump = null; }
+function petCome() { if (!PET.g) return; PET.st = 'follow'; PET.nap = 0; petSound(); }
+function stepPet(dt) {
+  if (!PET.g || !bonesObj.pelvis) return;
+  const P = PET, pp = P.parts, her = petHer(), d = Math.min(dt, 0.05);
+  let goal = null, run = false;
+  // the ball flies, bounces and rolls to a stop
+  if (P.ball && P.bst === 'fly') {
+    const b = P.ball.position; P.bv.y -= 9.8 * d; b.addScaledVector(P.bv, d);
+    if (b.y < 0.035) { b.y = 0.035; if (Math.abs(P.bv.y) > 0.8) { P.bv.y *= -0.4; P.bv.x *= 0.55; P.bv.z *= 0.55; } else P.bv.y = 0; }
+    if (b.y <= 0.036) { const f = Math.exp(-4 * d); P.bv.x *= f; P.bv.z *= f; }
+    if (BED.on && BED.spots?.rug) { const c = BED.spots.rug; for (const [ax, lo, hi] of [['x', c[0] - 1.7, c[0] + 1.7], ['z', c[1] - 1.1, c[1] + 1.1]]) if (b[ax] < lo || b[ax] > hi) { b[ax] = Math.max(lo, Math.min(hi, b[ax])); P.bv[ax] *= -0.3; } }
+    if (P.bv.lengthSq() < 0.01 && b.y <= 0.036) P.bst = 'ground';
+  }
+  if (P.st === 'fetch' && P.ball) {
+    if (P.bst === 'mouth') { goal = her.clone().add(_pv.set(Math.sin(P.yaw) * 0, 0, 0)); run = true;
+      if (P.pos.distanceTo(her) < 0.6) { P.bst = 'ground'; P.ball.position.set(P.pos.x + Math.sin(P.yaw) * 0.25, 0.035, P.pos.z + Math.cos(P.yaw) * 0.25); P.st = 'follow'; P.hop = 1; petSound(); } }
+    else { goal = P.ball.position.clone().setY(0); run = true;
+      if (P.bst !== 'fly' && P.pos.distanceTo(goal) < 0.22) P.bst = 'mouth'; }
+  } else if (P.st === 'nap') {
+    if (BED.on && BED.spots?.bed) {
+      // onto the foot of the bed, then curl up there
+      const bx = BED.spots.bed[0] + 0.45, bz = BED.spots.bed[1] + 0.55, top = (BED.spots.top ?? 0.6) + 0.07;
+      if (!P.jump && P.y < 0.01) { goal = new THREE.Vector3(bx + 0.55, 0, bz); if (P.pos.distanceTo(goal) < 0.12) P.jump = {t: 0, a: P.pos.clone(), b: new THREE.Vector3(bx, top, bz)}; }
+      if (P.jump) { P.jump.t += d / 0.55; const u = Math.min(1, P.jump.t); P.pos.lerpVectors(P.jump.a, P.jump.b, u).setY(0); P.y = THREE.MathUtils.lerp(P.jump.a.y, P.jump.b.y, u) + Math.sin(u * Math.PI) * 0.3; if (u >= 1) { P.jump = null; P.y = top; } }
+      else if (P.y > 0.1) P.nap = Math.min(1, P.nap + d / 1.5);
+    } else { goal = her.clone().add(_pv.set(0.55, 0, 0.35)); if (P.pos.distanceTo(goal) < 0.15) P.nap = Math.min(1, P.nap + d / 1.5); }
+  } else if (P.st === 'follow') {
+    // beside her, a little to one side; if already close, sit and watch her
+    const side = _pv.set(0.55, 0, 0.35); goal = her.clone().add(side); petDry(goal);
+    if (P.pos.distanceTo(goal) < 0.5) goal = null;
+    if (P.y > 0.05 && !P.jump) P.jump = {t: 0, a: new THREE.Vector3(P.pos.x, P.y, P.pos.z), b: her.clone().add(_pv.set(0.6, 0, 0.6))};
+    if (P.jump) { P.jump.t += d / 0.5; const u = Math.min(1, P.jump.t); P.pos.lerpVectors(P.jump.a, P.jump.b, u).setY(0); P.y = Math.max(0, P.jump.a.y * (1 - u) + Math.sin(u * Math.PI) * 0.25); if (u >= 1) { P.jump = null; P.y = 0; } goal = null; }
+  }
+  if (P.st !== 'nap' && P.nap > 0) P.nap = Math.max(0, P.nap - d / 0.6);
+  // move: turn toward the goal and trot (or run) there
+  let want = 0;
+  if (goal && !P.jump) {
+    const dx = goal.x - P.pos.x, dz = goal.z - P.pos.z, dist = Math.hypot(dx, dz);
+    if (dist > 0.08) { want = Math.min(run ? 2.6 : 1.3, dist * 2.2); let dy = Math.atan2(dx, dz) - P.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P.yaw += dy * Math.min(1, d * 8); }
+  } else if (!P.jump) { // face her
+    const dx = her.x - P.pos.x, dz = her.z - P.pos.z; let dy = Math.atan2(dx, dz) - P.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P.yaw += dy * Math.min(1, d * 3);
+  }
+  P.spd += (want - P.spd) * Math.min(1, d * 6);
+  P.pos.x += Math.sin(P.yaw) * P.spd * d; P.pos.z += Math.cos(P.yaw) * P.spd * d;
+  if (!P.jump && P.st !== 'nap' && P.y > 0 && P.y < 0.05) P.y = 0;
+  P.ph += d * (4 + P.spd * 7);
+  P.sit += ((P.spd < 0.1 && P.nap < 0.05 && !P.jump ? 1 : 0) - P.sit) * Math.min(1, d * 4);
+  P.hop = Math.max(0, P.hop - d * 2.5);
+  // pose
+  const g = P.g, sw = Math.min(1, P.spd / 1.3), nap = P.nap, sit = P.sit * (1 - nap), bob = Math.abs(Math.sin(P.ph)) * 0.015 * sw;
+  g.position.set(P.pos.x, P.y + Math.sin(P.hop * Math.PI) * 0.12, P.pos.z); g.rotation.y = P.yaw;
+  pp.body.position.y = (pp.L + 0.06 * pp.k) * (1 - 0.62 * nap) - 0.04 * sit + bob;
+  pp.body.rotation.x = -0.32 * sit + (run ? 0.05 : 0) * sw;
+  pp.body.rotation.z = nap * 0.25;
+  for (let i = 0; i < 4; i++) {
+    const fr = i < 2, ph = P.ph + (i === 0 || i === 3 ? 0 : Math.PI), l = pp.legs[i];
+    l.rotation.x = Math.sin(ph) * 0.65 * sw * (1 - nap) + (fr ? 0.32 * sit : -1.25 * sit) + (fr ? -1.35 : 1.35) * nap;
+  }
+  const br = 1 + Math.sin(time * (nap > 0.5 ? 2 : 4)) * (nap > 0.5 ? 0.025 : 0.01);
+  pp.body.scale.set(br, br, 1);
+  pp.head.rotation.x = 0.35 * sit - 0.1 * sw + 0.55 * nap + Math.sin(time * 1.7) * 0.04 * (1 - nap);
+  pp.head.rotation.y = (1 - nap) * Math.sin(time * 0.6) * 0.25 * (1 - sw);
+  for (const e of pp.eyes) e.scale.y = nap > 0.6 ? 0.12 : (Math.sin(time * 1.3) > 0.985 ? 0.15 : 1);
+  pp.tongue.visible = !pp.cat && nap < 0.3 && (sw > 0.3 || P.hop > 0);
+  P.wag += ((P.hop > 0 ? 3 : sw > 0.2 ? 1.6 : 1) - P.wag) * Math.min(1, d * 3);
+  pp.tail.forEach((s, i) => {
+    if (pp.cat) { s.rotation.x = i === 0 ? -0.9 + 0.9 * nap : 0.12 - 0.2 * nap; s.rotation.y = Math.sin(time * 1.6 + i * 0.6) * 0.18 * (1 - nap) + 0.35 * nap; }
+    else { s.rotation.x = i === 0 ? -0.6 + 0.6 * nap : 0.05; s.rotation.y = Math.sin(time * 10 * P.wag) * 0.35 * Math.min(1, P.wag) * (1 - nap) + 0.3 * nap; }
+  });
+  if (P.ball && P.bst === 'mouth') { pp.head.localToWorld(P.ball.position.set(0, -0.045 * pp.k, 0.12 * pp.k)); }
+}
+function petPick(ev) {
+  if (!PET.g || ev.target !== canvas || ev.button !== 0) return;
+  const r = canvas.getBoundingClientRect(); ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
+  if (ray.intersectObject(PET.g, true).length) { ev.stopImmediatePropagation(); PET.hop = 1; PET.wag = 3; if (PET.st === 'nap') PET.st = 'follow'; petSound(); showHint(PET.parts.cat ? 'She purrs.' : 'Happy wiggles!', 1200); }
+}
+function petUI() {
+  if ($('petsel')) $('petsel').value = PET.kind; if ($('petcol')) $('petcol').value = PET.col;
+  document.querySelectorAll('.petonly').forEach(e => { e.hidden = !PET.kind; });
+}
+
+// ---- story mode: a day in her life, played on its own ----
+const STORY = {on: false, i: 0, t: 0, steps: null, cap: null};
+const sceneTo = k => { for (const id of ['bedtog', 'clubtog', 'pooltog', 'gymtog']) { const c = $(id); if (!c) continue; if (c.checked && id !== k) c.click(); } const c = k && $(k); if (c && !c.checked) c.click(); };
+function storySteps() { return [
+  ['7:00 · She wakes up', 18, () => { sceneTo('bedtog'); bedGo('rmorning'); }],
+  ['7:20 · A stretch at the window', 10, () => bedGo('window')],
+  ['7:40 · Getting ready at the mirror', 12, () => bedGo('mirroradmire')],
+  ['9:00 · Morning run in the park', 16, () => { sceneTo('gymtog'); setTimeout(() => gymGo('treadrun'), 400); }],
+  ['9:20 · Jumping jacks', 10, () => gymGo('jjack')],
+  ['9:30 · Kettlebell swings', 10, () => gymGo('kbswing')],
+  ['12:30 · Lunch break by the pool', 10, () => { sceneTo('pooltog'); setTimeout(() => poolGo('sunback'), 400); }],
+  ['13:00 · A few laps', 16, () => poolGo('freestyle')],
+  ['13:30 · Floating in the sun', 12, () => poolGo('float')],
+  ['20:00 · Candlelit dinner', 22, () => { sceneTo('bedtog'); setTimeout(() => { if (!DIN.g) dinnerBuild(); bedGo('udinner'); }, 400); }],
+  ['21:30 · Watching the stars', 16, () => bedGo('ustars')],
+  ['22:30 · Time for bed', 16, () => bedGo('rnight')],
+  ['Good night', 8, () => bedGo('sleep')]]; }
+function storyCap(t) {
+  if (!STORY.cap) { STORY.cap = document.createElement('div'); STORY.cap.id = 'storycap'; $('stage').append(STORY.cap); }
+  STORY.cap.textContent = t; STORY.cap.classList.toggle('on', !!t);
+}
+function storyStart() {
+  STORY.steps = storySteps(); STORY.on = true; STORY.i = -1; STORY.t = 0; storyNext();
+  $('storybtn').textContent = 'Stop the story'; $('storybtn').setAttribute('aria-pressed', 'true');
+}
+function storyNext() {
+  STORY.i++; const s = STORY.steps[STORY.i];
+  if (!s) { storyStop(); return; }
+  STORY.t = s[1]; storyCap(s[0]);
+  try { s[2](); } catch (e) { console.warn('story step', e); }
+  if (PET.g && PET.st !== 'fetch') { PET.st = /bed|night/i.test(s[0]) ? 'nap' : 'follow'; PET.nap = 0; }
+}
+function storyStop() {
+  STORY.on = false; storyCap(''); const b = $('storybtn'); if (b) { b.textContent = 'Story mode: a day in her life'; b.setAttribute('aria-pressed', 'false'); }
+}
+function stepStory(dt) { if (!STORY.on) return; STORY.t -= dt; if (STORY.t <= 0) storyNext(); }
+
+// ---- the breeze: gusts that come and go, lifting skirts and her hair ----
+const BREEZE = {on: localStorage.getItem('bc_breeze') === '1', base: +(localStorage.getItem('bc_windS') ?? 0) || 0};
+function stepBreeze() {
+  if (!BREEZE.on) { G.wind = 0; return; }
+  const t = time, gust = 0.55 + 0.3 * Math.sin(t * 0.7) + 0.22 * Math.sin(t * 1.9 + 1.7) + 0.14 * Math.sin(t * 4.3);
+  G.wind = BREEZE.base * Math.max(0.15, Math.min(1.35, gust));
+}
+function initPet() {
+  $('petsel')?.addEventListener('change', e => { PET.kind = e.target.value; localStorage.setItem('bc_pet', PET.kind); petBuild(); petUI(); });
+  $('petcol')?.addEventListener('change', e => { PET.col = e.target.value; localStorage.setItem('bc_petcol', PET.col); petBuild(); });
+  $('petcome')?.addEventListener('click', petCome); $('petfetch')?.addEventListener('click', petFetch); $('petnap')?.addEventListener('click', petNap);
+  addEventListener('pointerdown', petPick, {capture: true});
+  $('storybtn')?.addEventListener('click', () => (STORY.on ? storyStop() : storyStart()));
+  addEventListener('keydown', e => { if (e.key === 'Escape' && STORY.on) storyStop(); });
+  const bz = $('breeze'), w = $('wind');
+  if (bz) { bz.checked = BREEZE.on; bz.addEventListener('change', () => { BREEZE.on = bz.checked; localStorage.setItem('bc_breeze', BREEZE.on ? '1' : '0');
+    if (BREEZE.on && BREEZE.base < 0.05) { BREEZE.base = 0.6; w.value = 0.6; $('wind-o').textContent = pct(0.6); localStorage.setItem('bc_windS', '0.6'); } }); }
+  if (w) { w.value = BREEZE.base; $('wind-o').textContent = pct(BREEZE.base); w.addEventListener('input', () => { BREEZE.base = +w.value; localStorage.setItem('bc_windS', String(BREEZE.base)); }); }
+  petUI(); if (PET.kind) setTimeout(petBuild, 1500);
 }
 
 // ---------------- makeup ----------------
@@ -13035,7 +13407,7 @@ function stepStudio(dt) {
 }
 function initStudio() {
   for (const k in {...MKD, ...SKD}) if (S.p[k] === undefined) S.p[k] = {...MKD, ...SKD}[k];
-  buildPoseTab(); buildStyleTab(); extrasUI(); lifeInit(); buildCastTab(); initWash(); initBed(); initClub(); initCrew(); initPool(); initGym(); initGymX(); initPOV();
+  buildPoseTab(); buildStyleTab(); extrasUI(); lifeInit(); buildCastTab(); initWash(); initBed(); initClub(); initCrew(); initPool(); initGym(); initGymX(); initRec(); initPet(); initPOV();
   STU.ready = true;
 }
 

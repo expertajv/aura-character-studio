@@ -57,7 +57,7 @@ h2{font-size:13px;font-weight:600;color:var(--mute);margin:18px 0 8px}
 output{color:var(--mute);font-variant-numeric:tabular-nums}
 .row input[type=range]{width:100%;accent-color:var(--acc);height:30px;margin:0 0 6px}
 #lovenote{position:absolute;left:50%;bottom:10%;transform:translate(-50%,10px) rotate(-2deg);max-width:340px;background:#fffaf0;color:#5a2a3a;border-radius:6px;padding:22px 26px 16px;box-shadow:0 12px 40px rgba(0,0,0,.35);font:22px/1.35 "Segoe Script","Bradley Hand","Snell Roundhand","Brush Script MT",cursive;opacity:0;pointer-events:none;transition:opacity .6s,transform .6s;z-index:20;cursor:pointer}
-#gymhud{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(18,22,20,.62);backdrop-filter:blur(8px);color:#fff;border-radius:12px;padding:7px 14px;font:13px/1.45 system-ui,sans-serif;text-align:center;pointer-events:none;z-index:5}#gymhud b{font-weight:600}#gymhud .sub{opacity:.7;font-size:12px}#gymhud .watch{font-size:12px;opacity:.9;font-variant-numeric:tabular-nums}#coachcap{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:rgba(255,255,255,.9);color:#1d3a2a;border-left:4px solid #2f7d4f;border-radius:8px;padding:8px 14px;font:600 14px system-ui,sans-serif;pointer-events:none;z-index:5}
+#storycap{position:absolute;left:50%;top:14px;transform:translateX(-50%) translateY(-8px);background:rgba(12,12,16,.6);backdrop-filter:blur(8px);color:#fff;border-radius:12px;padding:8px 18px;font:600 15px/1.4 system-ui,sans-serif;letter-spacing:.02em;pointer-events:none;z-index:5;opacity:0;transition:opacity .6s,transform .6s}#storycap.on{opacity:1;transform:translateX(-50%)}.subh{margin:10px 0 2px;font-size:12px;opacity:.7;font-weight:600}#gymhud{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(18,22,20,.62);backdrop-filter:blur(8px);color:#fff;border-radius:12px;padding:7px 14px;font:13px/1.45 system-ui,sans-serif;text-align:center;pointer-events:none;z-index:5}#gymhud b{font-weight:600}#gymhud .sub{opacity:.7;font-size:12px}#gymhud .watch{font-size:12px;opacity:.9;font-variant-numeric:tabular-nums}#coachcap{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:rgba(255,255,255,.9);color:#1d3a2a;border-left:4px solid #2f7d4f;border-radius:8px;padding:8px 14px;font:600 14px system-ui,sans-serif;pointer-events:none;z-index:5}
 #lovenote.on{opacity:1;pointer-events:auto;transform:translate(-50%,0) rotate(-2deg)}#lovenote b{display:block;text-align:right;font-weight:400;font-size:18px;margin-top:10px;color:#c23a5c}
 #photobar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(20,20,24,.72);backdrop-filter:blur(8px);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;z-index:21;max-width:92%}
 #photobar .chip{color:#fff;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.25)}#photobar .chip.on{background:#fff;color:#111}
@@ -102,7 +102,7 @@ h3{margin:0;font-size:16px;font-weight:600}
 .btn.danger{color:var(--danger)}
 footer{display:flex;gap:6px;padding:10px 16px;border-top:1px solid var(--line);flex-wrap:wrap}
 footer .btn{flex:1}
-#shotbox{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;z-index:6}#shotbox .panel{background:var(--bg);border-radius:16px;padding:18px;width:min(720px,100%);display:grid;gap:10px}#shotbox img{width:100%;max-height:65vh;object-fit:contain;border-radius:10px;background:var(--chip)}a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;z-index:6}.modal[hidden]{display:none}.modal .panel{background:var(--bg);border-radius:16px;padding:18px;width:min(720px,100%);display:grid;gap:10px}#recvid{width:100%;max-height:60vh;border-radius:10px;background:#000}#sharecode,#sharelink{width:100%;font:12px ui-monospace,monospace;word-break:break-all}.pill.rec{background:#d8344a;color:#fff}#shotbox{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;z-index:6}#shotbox .panel{background:var(--bg);border-radius:16px;padding:18px;width:min(720px,100%);display:grid;gap:10px}#shotbox img{width:100%;max-height:65vh;object-fit:contain;border-radius:10px;background:var(--chip)}a.btn{text-decoration:none;display:inline-flex;align-items:center}
 #loadbox{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px;z-index:5}
 #loadbox .panel{background:var(--bg);border-radius:16px;padding:18px;width:min(520px,100%);display:grid;gap:10px}
 #loadbox textarea{width:100%;height:160px;border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.4 ui-monospace,monospace;background:var(--chip);color:var(--ink)}
@@ -304,6 +304,11 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <label class="ctl" title="A night club: a stage with a dance pole, a lit dance floor, a bar and booths, moving lights"><input type="checkbox" id="clubtog"> Club</label>
       <label class="ctl" title="An open-air swimming pool on a sunny day: lanes, starting blocks, a springboard, loungers and umbrellas"><input type="checkbox" id="pooltog"> Swimming pool</label>
       <label class="ctl" title="An open park: a big lawn to walk and run anywhere, a running track and an outdoor gym"><input type="checkbox" id="gymtog"> Park gym</label>
+      <button class="pill" id="storybtn" aria-pressed="false" title="A day in her life that plays on its own: morning in the bedroom, a run in the park, the pool, dinner and the night (Esc to stop)">Story mode: a day in her life</button>
+      <h3 class="subh">Pet</h3>
+      <label class="ctl" title="A puppy or a kitten that follows her, plays fetch and naps (on the bed in the bedroom). Click it to pet it."><select id="petsel"><option value="">No pet</option><option value="puppy">Puppy</option><option value="kitten">Kitten</option></select></label>
+      <label class="ctl petonly" hidden>Colour <select id="petcol"><option value="golden">Golden</option><option value="chocolate">Chocolate</option><option value="black">Black</option><option value="snow">Snow white</option><option value="ginger">Ginger</option><option value="grey">Grey</option></select></label>
+      <div class="chips petonly" hidden><button class="pill" id="petcome">Come here</button><button class="pill" id="petfetch">Play fetch</button><button class="pill" id="petnap">Nap</button></div>
       <div class="gymonly acts" id="gymacts" hidden>
         <span class="acth">Equipment</span>
         <button class="pill" data-gym="pullup">Pull-ups</button><button class="pill" data-gym="dips">Dips</button><button class="pill" data-gym="boxing">Punching bag</button><button class="pill" data-gym="curls">Dumbbell curls</button>
@@ -455,7 +460,8 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <label class="ctl" title="Power-up, transformation and hit sounds"><input type="checkbox" id="sndtog" checked> Sound</label>
       <label class="ctl">Volume <input type="range" id="sndvol" min="0" max="1" step="0.01" value="0.6"><output id="sndvol-o">60%</output></label>
       <label class="ctl" title="Wear the base layer or take it off completely"><input type="checkbox" id="baseon" checked> Base layer</label>
-      <label class="ctl">Wind <input type="range" id="wind" min="0" max="1.5" step="0.01" value="0"><output id="wind-o">0%</output></label>
+      <label class="ctl" title="Gusts of wind that come and go, lifting skirts, dresses and her hair"><input type="checkbox" id="breeze"> Breeze</label>
+      <label class="ctl">Wind strength <input type="range" id="wind" min="0" max="1.5" step="0.01" value="0"><output id="wind-o">0%</output></label>
       <label class="ctl physonly" hidden><input type="checkbox" id="hold" checked style="width:20px;height:20px"> Hold upright</label>
       <label class="ctl physonly" hidden>Muscle strength <input type="range" id="stiff" min="0" max="1" step="0.01" value="0.55"><output id="stiff-o">55%</output></label>
       <label class="ctl physonly" hidden>Gravity <input type="range" id="grav" min="0" max="2" step="0.01" value="1"><output id="grav-o">100%</output></label>
@@ -481,6 +487,7 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <label class="pill tiltck" title="Her mood: how she stands, the little things she does every few seconds and what she says"><input type="checkbox" id="moodtog"> Mood</label>
       <select class="pill" id="moodkind" aria-label="Her mood"><option value="flirty">Flirty</option><option value="sweet">Sweet</option><option value="playful">Playful</option><option value="sleepy">Sleepy</option></select>
       <button class="pill" id="capture" title="Save a picture of the view">Capture</button>
+      <button class="pill" id="recbtn" title="Record a short video of the view, with her voice and music (30 s at most)" aria-pressed="false">Record</button>
       <button class="pill" id="photobtn" title="Photo mode: hide the panels, freeze her, pick a filter and save a picture (Esc to leave)" aria-pressed="false">Photo mode</button>
       <button class="pill" id="fullview" title="Frame her whole body (F)">Full view</button>
       <button class="pill" id="fullscreen" title="Full screen (Esc to leave)">Full screen</button>
@@ -516,10 +523,27 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
     <footer>
       <button class="btn" id="copy">Copy design</button>
       <button class="btn" id="paste">Load design</button>
+      <button class="btn" id="sharebtn" title="A short code or link for this look (without the drawing)">Share code</button>
       <button class="btn" id="randomchar">Random character</button>
       <button class="btn" id="reset">Reset all</button>
     </footer>
   </aside>
+</div>
+<div id="recbox" class="modal" hidden>
+  <div class="panel" role="dialog" aria-label="Recorded video">
+    <h3>Recorded video</h3>
+    <video id="recvid" controls playsinline loop></video>
+    <div class="btns"><button class="btn" id="recdl">Save video</button><button class="btn" id="recclose">Close</button></div>
+  </div>
+</div>
+<div id="sharebox" class="modal" hidden>
+  <div class="panel" role="dialog" aria-label="Share this look">
+    <h3>Share this look</h3>
+    <p class="note">Paste the code into Load design on any device, or send the link. Her shape, face, hair, makeup and clothes come along; a Draw-tab drawing does not (Copy design carries that).</p>
+    <textarea id="sharecode" readonly rows="3"></textarea>
+    <input id="sharelink" readonly>
+    <div class="btns"><button class="btn" id="sharecopy">Copy link</button><button class="btn" id="shareclose">Close</button></div>
+  </div>
 </div>
 <div id="shotbox" hidden>
   <div class="panel" role="dialog" aria-label="Captured image">
