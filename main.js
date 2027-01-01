@@ -9499,9 +9499,11 @@ function snakeRoamPath(R, Ls, route) {
   return [pts, ins];
 }
 // ---- steering it yourself: arrow keys, the buttons on the picture, or a click on the place it should go
-const STEER = {on: false, skin: new Skin(), c: null, nodes: [], pad: {x: 0, y: 0}, wear: '', root: null};
+const STEER = {on: false, skin: new Skin(), c: null, nodes: [], pad: {x: 0, y: 0}, wear: '', root: null, key: '', v: 0, move: false, cam: localStorage.getItem('bc_snakecam') !== '0', held: false, hold: 0, n: new THREE.Vector3(0, 0, 1), w: new THREE.Vector3(), wn: new THREE.Vector3(0, 1, 0), mark: null};
+const _stq = new THREE.Quaternion();
 function steerUI(on) { if (on && ANT.on) setAnt(false); if (!ANT.on) steerPad(on ? 'Snake' : ''); STEER.pad.x = STEER.pad.y = 0; if (on && G.float) { G.float = false; STEER.float = true; $('floattog').checked = false; } else if (!on && STEER.float) { STEER.float = false; G.float = true; $('floattog').checked = true; }
-  if (on) showHint('Arrow keys move the snake. Or click any place on her or the floor and it goes there.', 4200); }
+  $('snakecambox').hidden = !on; STEER.key = ''; STEER.v = 0; if (on && STEER.cam && !POV.on && camera.position.distanceTo(controls.target) > 1.9) zoom.goal = 1.7; // close enough to see where it goes
+  if (on) showHint('Hold an arrow key: the snake goes that way on the screen, Shift goes faster. Or click a place and it goes there.', 5200); }
 const steering = () => SNAKE.on && SNAKE.act === 'steer';
 function steerSkin() {
   const s = STEER.skin; s.set(SUB.geo, SUB.mesh.skeleton);
@@ -9520,14 +9522,54 @@ function steerPath(R, Ls, dt, u) {
   }
   { const dx = ROOT.x - X.root[0], dz = ROOT.z - X.root[1]; if (Math.hypot(dx, dz) > 0.4) { for (const n of X.nodes) if (n.v < 0) { n.p.x += dx; n.p.z += dz; } if (c.v < 0) { c.p.x += dx; c.p.z += dz; } } X.root = [ROOT.x, ROOT.z]; }
   const kx = (KEYS.arrowright ? 1 : 0) - (KEYS.arrowleft ? 1 : 0) + X.pad.x, ky = (KEYS.arrowup ? 1 : 0) - (KEYS.arrowdown ? 1 : 0) + X.pad.y; let want = null;
-  if (kx || ky) { const e = camera.matrixWorld.elements; want = V3().set(e[0], e[1], e[2]).multiplyScalar(kx).addScaledVector(V3().set(e[4], e[5], e[6]), ky).addScaledVector(V3().set(e[8], e[9], e[10]), -0.5 * ky); }
-  c.step(dt, want, 0.3 * u * SNAKE.spd, off);
+  const key = kx + ',' + ky, eyes = POV.on && POV.mode === 'snake';
+  if ((kx || ky) && eyes) { // through its own eyes: left and right turn it, up goes on, down stops
+    c.ride(); c.goal = null; if (kx) { c.h.applyAxisAngle(c.n, -kx * 1.9 * dt); c.hold(); } if (ky >= 0) want = c.h.clone();
+  } else if (kx || ky) {
+    // the way the arrow points on the screen, laid on the surface it is on. Where that surface is seen edge-on or from
+    // behind, the arrow means nothing there: it keeps going the way it was until the view has swung round to it
+    const e = camera.matrixWorld.elements, cam = V3().set(e[12], e[13], e[14]).sub(c.p).normalize(), face = c.n.dot(cam), fl = c.v < 0, turned = key !== X.key;
+    const w = V3().set(e[0], e[1], e[2]).multiplyScalar(kx).addScaledVector(V3().set(e[4], e[5], e[6]), ky).addScaledVector(V3().set(e[8], e[9], e[10]), fl ? -ky : -0.25 * ky); w.addScaledVector(c.n, -w.dot(c.n));
+    if (turned && !fl && face < -0.1 && kx && X.cam) { w.x -= 2 * kx * e[0]; w.y -= 2 * kx * e[1]; w.z -= 2 * kx * e[2]; w.addScaledVector(c.n, -w.dot(c.n)); } // it is on her far side: right as it will be once the view has come round
+    // the direction asked for is carried along the surface as it curves (X.w), and corrected by the screen where that is clear
+    if (!turned) X.w.applyQuaternion(_stq.setFromUnitVectors(X.wn, c.n)).addScaledVector(c.n, -X.w.dot(c.n));
+    const clear = fl ? 1 : Math.max(0, Math.min(1, (face - 0.25) / 0.35)) * Math.min(1, w.length() / 0.5);
+    if (w.lengthSq() > 1e-4) { w.normalize(); if (turned || X.w.lengthSq() < 0.01) X.w.copy(w); else if (w.dot(X.w) > -0.5 || clear > 0.9) X.w.lerp(w, clear * Math.min(1, dt * 8)); }
+    if (!fl && kx && !ky && Math.abs(c.n.y) < 0.7) X.w.y *= 1 - Math.min(1, dt * 7); // sideways stays level round her
+    X.w.addScaledVector(c.n, -X.w.dot(c.n)); if (X.w.lengthSq() < 0.01) X.w.copy(c.h); X.w.normalize(); X.wn.copy(c.n); want = X.w.clone();
+  }
+  X.key = key;
+  X.v += ((want || c.goal ? 1 : 0) - X.v) * Math.min(1, dt * (want || c.goal ? 7 : 20)); // it gets going softly
+  c.step(dt, want, 0.34 * u * SNAKE.spd * (KEYS.shift ? 2.2 : 1) * (0.25 + 0.75 * X.v), off); X.move = !!(want || c.goal); steerMark(R);
   const P = [c.p.clone()], I = [c.n.clone().negate()]; let len = 0, i = X.nodes.length - 1;
   const last = X.nodes[i]; if (!last || steerAt(last, V3(), V3()).distanceTo(c.p) > 0.4 * R) { X.nodes.push(steerNode(c.p, c.v, c.n)); }
   for (; i >= 0 && len < Ls * 1.02; i--) { const p = V3(), n = V3(); steerAt(X.nodes[i], p, n); const d = p.distanceTo(P[P.length - 1]); if (d < 1e-5) continue; len += d; P.push(p); I.push(n.negate()); }
   if (i > 0) X.nodes.splice(0, i);
   P.reverse(); I.reverse(); return [P, I];
 }
+// a ring on the place it was sent to
+function steerMark(R) {
+  const g = STEER.c?.goal, X = STEER; if (!g || !steering()) { if (X.mark) X.mark.visible = false; return; }
+  X.mark ??= (() => { const o = new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 40), new THREE.MeshBasicMaterial({color: '#ffffff', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false})); scene.add(o); return o; })();
+  const n = new THREE.Vector3(0, 1, 0); if (g.v >= 0) X.skin.at(g.v, X.mark.position, n); else X.mark.position.copy(g.p); X.mark.position.addScaledVector(n, 0.006);
+  X.mark.quaternion.setFromUnitVectors(_z1, n); X.mark.scale.setScalar(Math.max(0.018, 1.3 * R) * (1 + 0.12 * Math.sin(time * 6))); X.mark.visible = true;
+}
+const _z1 = new THREE.Vector3(0, 0, 1);
+// while you steer, the view goes with its head and swings round her to the side it is on, so it is never out of sight;
+// dragging the picture yourself always wins, for a moment after you let go too
+function steerCam(dt) {
+  const X = STEER, c = X.c; if (!X.mark || !steering()) { if (X.mark && !steering()) X.mark.visible = false; }
+  if (!steering() || !X.on || !X.cam || !c || POV.on || CAMH.on || CAMH.back || drag) return;
+  if (X.held) { X.hold = 1.2; return; } X.hold = Math.max(0, X.hold - dt); if (X.hold > 0) return;
+  const k = 1 - Math.exp(-dt * 3.2), d = _sf.copy(c.p).sub(controls.target).multiplyScalar(k); controls.target.add(d); camera.position.add(d);
+  X.n.lerp(c.n, 1 - Math.exp(-dt * 3.5)); if (!X.move) return;
+  if (c.v < 0) { const o = _su.copy(camera.position).sub(controls.target), l = o.length(), e = Math.asin(o.y / l); if (e < 0.5) { _sf.set(-o.z, 0, o.x).normalize(); o.applyAxisAngle(_sf, (0.5 - e) * (1 - Math.exp(-dt * 2))); if (o.y > l * Math.sin(e)) camera.position.copy(controls.target).add(o); } return; } // on the floor it is seen from above
+  const h = Math.hypot(X.n.x, X.n.z); if (h < 0.25) return;
+  const o = _su.copy(camera.position).sub(controls.target); let a = Math.atan2(X.n.x, X.n.z) - Math.atan2(o.x, o.z); a = Math.atan2(Math.sin(a), Math.cos(a));
+  const over = Math.sign(a) * Math.max(0, Math.abs(a) - 0.4); if (over) { o.applyAxisAngle(_y1, over * (1 - Math.exp(-dt * (Math.abs(a) > 1.3 ? 6 : 2.8))) * Math.min(1, h * 1.6)); camera.position.copy(controls.target).add(o); }
+}
+const _y1 = new THREE.Vector3(0, 1, 0);
+controls.addEventListener('start', () => { STEER.held = true; }); controls.addEventListener('end', () => { STEER.held = false; });
 // a piece of its body lying on her rides along with her skin
 function steerNode(p, v, n) { const s = STEER.skin; if (v < 0) return {v, p: p.clone()}; const q = new THREE.Vector3(); if (n) q.copy(n); else s.height(v, p, 0.05, q); s.xf(v); const r = s.r.clone().invert(); return {v, p: p.clone().sub(s.t).applyQuaternion(r), n: q.applyQuaternion(r)}; }
 function steerAt(k, p, n) { if (k.v < 0) { n.set(0, 1, 0); return p.copy(k.p); } const s = STEER.skin; s.xf(k.v); n.copy(k.n).applyQuaternion(s.r); return p.copy(k.p).applyQuaternion(s.r).add(s.t); }
@@ -9591,9 +9633,12 @@ function initAnt() {
 { let d0 = null; stage.addEventListener('pointerdown', e => { d0 = (steering() || ANT.on) && e.target === canvas && e.button === 0 ? [e.clientX, e.clientY] : null; }, true);
   stage.addEventListener('pointerup', e => { if (!d0) return; const m = Math.hypot(e.clientX - d0[0], e.clientY - d0[1]); d0 = null; if (m < 6 && (steering() || ANT.on)) { down = null; steerClick(e.clientX, e.clientY); } }, true);
   const pad = $('snakepad'); if (pad) { const set = (e, on) => { const b = e.target.closest?.('[data-sd]'); if (!on) { STEER.pad.x = STEER.pad.y = 0; return; } if (!b) return; e.preventDefault(); const [x, y] = b.dataset.sd.split(',').map(Number); STEER.pad.x = x; STEER.pad.y = y; if (!x && !y) { if (STEER.c) STEER.c.goal = null; if (ANT.c) ANT.c.goal = null; } };
-    pad.addEventListener('pointerdown', e => set(e, true)); for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, e => set(e, false)); } }
+    let held = false; pad.addEventListener('pointerdown', e => { held = true; e.target.releasePointerCapture?.(e.pointerId); set(e, true); }); for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, () => { held = false; });
+    addEventListener('pointermove', e => { if (!held) return; const b = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#snakepad [data-sd]'); if (b && b.dataset.sd !== '0,0') [STEER.pad.x, STEER.pad.y] = b.dataset.sd.split(',').map(Number); }); // sliding from one button to the next
+    const cb = $('snakecam'); cb.checked = STEER.cam; cb.addEventListener('change', () => { STEER.cam = cb.checked; localStorage.setItem('bc_snakecam', cb.checked ? '1' : '0'); }); for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, e => set(e, false)); } }
 function setSnake(on) {
   SNAKE.on = on; $('snaketog') && ($('snaketog').checked = on);
+  if (!on) $('snakecambox').hidden = true;
   for (const id of ['snaketypes', 'snakesizebox', 'snakespeedbox', 'snakeacts', 'snakepovbox']) if ($(id)) $(id).hidden = !on;
   if (!on && POV.on && POV.mode === 'snake') setPOV(false); if (!on) steerUI(false);
   if (on) {
@@ -9758,7 +9803,7 @@ function frame() {
   if (rig) { poseFingers(dt); softStep(dt); stepGaze(dt); }
   stepLife(dt); stepStudio(dt); U.uTime.value = performance.now() / 1000; updateHorns(); stepSnake(dt); stepAnt(dt); stepLife2(dt); stepBreeze(); stepGym(dt); stepGymX(dt); stepPoseDrag(); stepStory(dt);
   stepFocus(dt); stepZoom(dt); syncZoom();
-  followCam(dt);
+  followCam(dt); steerCam(dt);
   { // the camera may sink right down to the floor and look up, but never below it
     const d = camera.position.distanceTo(controls.target), c = (0.03 - controls.target.y) / Math.max(d, 1e-3);
     controls.maxPolarAngle = CAMH.on || CAMH.back ? Math.PI : Math.min(Math.PI * 0.85, Math.acos(Math.max(-1, Math.min(1, c)))); // not while the camera is with her (under the water too)
@@ -10942,6 +10987,7 @@ function stepSnakePOV(dt) {
   _sf.set(0, 0, 1).applyQuaternion(hd.quaternion).normalize(); _su.set(0, 1, 0).applyQuaternion(hd.quaternion).normalize();
   camera.position.copy(hd.position).addScaledVector(_su, sc * 0.75).addScaledVector(_sf, sc * 0.4);
   // looking half the way it is going and half at her, so she stays in view as it winds round her
+  if (steering()) _sf.addScaledVector(_su, -0.3).normalize(); // you steer: ahead and a little down, but never off into empty space
   if (bonesObj.chest) { const tb = bonesObj.chest.getWorldPosition(_pe1).sub(camera.position).normalize(); _sf.multiplyScalar(0.5).addScaledVector(tb, 0.5).normalize(); }
   const yaw = Math.atan2(_sf.x, _sf.z) + POV.yaw, pitch = Math.max(-1.45, Math.min(1.45, Math.asin(Math.max(-1, Math.min(1, _sf.y))) + POV.pitch));
   _pe2.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));

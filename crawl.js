@@ -68,7 +68,8 @@ export class Crawler {
       else { const a = g.v < 0 ? g.p : this.foot(g.F); u.copy(a).sub(this.p).setY(0); left = u.length() + (g.v < 0 ? 0 : 5); slide = g.v < 0; if (g.v < 0 && left < 0.02) { this.goal = null; u.set(0, 0, 0); } }
       if (left < g.best - 0.004) { g.best = left; g.t = 0; } else if ((g.t += dt) > 2) this.goal = null;
     } else if (want) { this.goal = null; u.copy(want); }
-    if (this.rail && g && this.goal && !want && !drop && this.v >= 0) return this.along(g.F, speed * dt, dt, off);
+    if (g && g.t > 0.45 && !this.rail) g.rail = true; // stuck on the way: keep to the route point by point
+    if ((this.rail || g?.rail) && g && this.goal && !want && !drop && this.v >= 0) return this.along(g.F, speed * dt, dt, off);
     u.addScaledVector(this.n, -u.dot(this.n)); const go = u.length() > 1e-4; if (!go) { this.hold(); return 0; } u.normalize(); u.addScaledVector(t3.crossVectors(this.n, u), (this.weave ?? 1) * (this.v < 0 ? 0.6 : 0.3) * Math.sin((this.d ??= 0) / (4.5 * off))).normalize(); // the slither
     // it turns smoothly; asked to go straight back, it swings round one side
     if (u.dot(this.h) < -0.6) u.addScaledVector(t3.crossVectors(this.n, this.h), this.side ??= 0.8).normalize(); else this.side = undefined;
