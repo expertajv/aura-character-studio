@@ -48,6 +48,7 @@ export const MH_P = {
   bustWidth: 0, bustTear: 0, bustTilt: 0, bustDrop: 0, gluteUpper: 0, gluteGap: 0, hipRound: 0, hipHigh: 0, hipFlare: 0,
   soft: 0.6, bncBust: 0.5, bncGlute: 0.5, bncBelly: 0.5, bncThigh: 0.5, sagBust: 0.3, sagGlute: 0.3, sagBelly: 0.3};
 const BI = (dec, inc) => ({dec, inc});
+const EASED = {bustGap: 1.05, bustLift: 1.05, bustProj: 1.3};
 const LR = (dir, dec, inc) => BI([`${dir}/l-${dec}`, `${dir}/r-${dec}`], [`${dir}/l-${inc}`, `${dir}/r-${inc}`]);
 const MODS = {
   shoulders: BI('measure/measure-shoulder-dist-decr', 'measure/measure-shoulder-dist-incr'),
@@ -181,7 +182,9 @@ export function targetWeights(P) {
   }
   for (const [k, m] of Object.entries(MODS)) {
     const v = cl(P[k] ?? 0, -2, 2); if (!v) continue;
-    for (const n of [].concat(v < 0 ? m.dec : m.inc)) add(n, Math.abs(v));
+    // spacing, height and projection fold the body when pushed past their targets: full effect to 0.7, easing to a limit after
+    const a = Math.abs(v), q = EASED[k] && a > 0.7 ? 0.7 + (EASED[k] - 0.7) * (1 - Math.exp(-(a - 0.7) / (EASED[k] - 0.7))) : a;
+    for (const n of [].concat(v < 0 ? m.dec : m.inc)) add(n, q);
   }
   // resting sag: heavier, lower-hanging tissue (the springs add more as she moves)
   add('breast/breast-volume-vert-down', 0.5 * cl((P.sagBust ?? 0.3) - 0.3, -0.3, 0.7));
@@ -443,6 +446,8 @@ export function skinWeights(M, r) {
   // over a longer stretch of skin (the shader's dual-quaternion skinning then keeps its volume).
   const nbr = neighbours(M), J = [];
   for (const sd of ['L', 'R']) { J.push([SK['forearm_' + sd].t, 0.075 * s]); J.push([SK['shin_' + sd].t, 0.095 * s]); J.push([SK['upperArm_' + sd].t, 0.15 * s]); J.push([SK['thigh_' + sd].t, 0.14 * s]); }
+  // finger joints: on the inside of a bent finger the nearest bone switches at once, which showed as a hard band
+  for (const sd of ['L', 'R']) for (let f = 1; f <= 5; f++) for (const j of [2, 3]) if (SK[`f${f}${j}_${sd}`]) J.push([SK[`f${f}${j}_${sd}`].t, 0.019 * s]);
   const zone = [], fall = [];
   for (let v = 0; v < nb; v++) {
     let f = 0; for (const [c, R0] of J) { const d = Math.hypot(pos[3 * v] - c[0], pos[3 * v + 1] - c[1], pos[3 * v + 2] - c[2]); if (d < R0) { const q = 1 - d / R0; f = Math.max(f, q * q * (3 - 2 * q)); } }
@@ -544,22 +549,44 @@ function smoothCrotch(M, pos) {
   }
 }
 function smoothApex(M, pos) {
-  // smoothed over the whole bust, each shrinking step followed by a swelling one (Taubin), so fine relief goes and the
-  // size and shape stay, whatever the body: nothing depends on finding the apex
-  const nbr = neighbours(M), nb = M.nBody;
+  // only the few centimetres round the apex are rounded off, so the size and every slider's effect stay as set;
+  // a light shrink-and-swell (Taubin) pass over the rest then takes out fine ripples without flattening anything
+  const nbr = neighbours(M), nb = M.nBody, bi = [M.boneNames.indexOf('breast_L'), M.boneNames.indexOf('breast_R')];
+  const relax = (list, wt, lam) => {
+    const d = list.map(v => { const n = nbr[v]; let x = 0, y = 0, z = 0; for (const j of n) { x += pos[3 * j]; y += pos[3 * j + 1]; z += pos[3 * j + 2]; } const s = 1 / n.length; return [x * s - pos[3 * v], y * s - pos[3 * v + 1], z * s - pos[3 * v + 2]]; });
+    list.forEach((v, i) => { for (let k = 0; k < 3; k++) pos[3 * v + k] += d[i][k] * lam * wt[i]; });
+  };
+  const wOf = (v, t) => { let w = 0; for (let k = 0; k < 4; k++) if (t.includes(M.si[4 * v + k])) w += M.sw[4 * v + k]; return w; };
+  for (const b of bi) {
+    let apex = -1;
+    for (let v = 0; v < nb; v++) if (wOf(v, [b]) > 0.4 && (apex < 0 || pos[3 * v + 2] > pos[3 * apex + 2])) apex = v;
+    if (apex < 0) continue;
+    const c = [pos[3 * apex], pos[3 * apex + 1], pos[3 * apex + 2]], R0 = 0.05, list = [], wt = [];
+    for (let v = 0; v < nb; v++) {
+      const d = Math.hypot(pos[3 * v] - c[0], pos[3 * v + 1] - c[1], pos[3 * v + 2] - c[2]);
+      if (d < R0) { list.push(v); const f = 1 - d / R0; wt.push(f * f * (3 - 2 * f)); }
+    }
+    for (let it = 0; it < 26; it++) relax(list, wt, 0.6);
+  }
   if (!M.bustV) {
-    const bi = [M.boneNames.indexOf('breast_L'), M.boneNames.indexOf('breast_R')], list = [], wt = [];
-    for (let v = 0; v < nb; v++) { let w = 0; for (let k = 0; k < 4; k++) if (bi.includes(M.si[4 * v + k])) w += M.sw[4 * v + k]; const q = Math.max(0, Math.min(1, (w - 0.3) / 0.4)); if (q > 0) { list.push(v); wt.push(q * q * (3 - 2 * q)); } }
-    // the finest part of the mesh (the very front): stretched flat across afterwards
-    const B = M.base, el = list.map(v => { const n = [...nbr[v]]; return n.reduce((t, j) => t + Math.hypot(B[3 * v] - B[3 * j], B[3 * v + 1] - B[3 * j + 1], B[3 * v + 2] - B[3 * j + 2]), 0) / n.length; }), md = [...el].sort((x, y) => x - y)[el.length >> 1];
-    let tip = new Map(list.map((v, i) => [v, el[i] < 0.6 * md ? 1 : 0]));
-    for (let k = 0; k < 3; k++) { const t2 = new Map(tip); for (const v of list) { const n = [...nbr[v]], mx = Math.max(...n.map(j => tip.get(j) ?? 0)); t2.set(v, Math.max(tip.get(v), mx - 0.25)); } tip = t2; }
-    M.bustV = {list, wt, tip: list.map((v, i) => tip.get(v) * wt[i]), nb: list.map(v => [...nbr[v]])};
+    const list = [], wt = [];
+    for (let v = 0; v < nb; v++) { const q = Math.max(0, Math.min(1, (wOf(v, bi) - 0.15) / 0.55)); if (q > 0) { list.push(v); wt.push(q * q * (3 - 2 * q)); } }
+    M.bustV = {list, wt};
   }
-  const {list, wt, tip, nb: N} = M.bustV, L = new Float32Array(list.length * 3);
-  for (let it = 0; it < 300; it++) {
-    const last = it >= 200, lam = last ? 0.6 : it % 2 ? -0.512 : 0.5;
-    N.forEach((n, i) => { let x = 0, y = 0, z = 0; for (const j of n) { x += pos[3 * j]; y += pos[3 * j + 1]; z += pos[3 * j + 2]; } const v = list[i], s = 1 / n.length; L[3 * i] = x * s - pos[3 * v]; L[3 * i + 1] = y * s - pos[3 * v + 1]; L[3 * i + 2] = z * s - pos[3 * v + 2]; });
-    list.forEach((v, i) => { const w = lam * (last ? tip[i] : wt[i]); for (let k = 0; k < 3; k++) pos[3 * v + k] += L[3 * i + k] * w; });
+  // the fold where the bust meets the ribs: a soft fillet all the way round instead of a hard, jagged edge
+  if (!M.bustE) {
+    const on = new Float32Array(nb); for (let v = 0; v < nb; v++) on[v] = wOf(v, bi);
+    for (let k = 0; k < 5; k++) { const o = on.slice(); for (let v = 0; v < nb; v++) { let t = 0; for (const j of nbr[v]) t += o[j]; on[v] = 0.4 * o[v] + 0.6 * t / nbr[v].length; } }
+    const list = [], wt = []; for (let v = 0; v < nb; v++) { const q = 4 * on[v] * (1 - on[v]); if (q > 0.08) { list.push(v); wt.push(Math.min(1, 1.2 * q)); } }
+    M.bustE = {list, wt};
   }
+  // (it is only ever filled outwards, so the bust itself keeps its size and roundness)
+  for (let it = 0; it < 10; it++) {
+    const Nn = new Map(M.bustE.list.map(v => [v, [0, 0, 0]])), I = M.idx;
+    M.bustE.tri ??= (() => { const t = []; for (let k = 0; k < I.length; k += 3) if (Nn.has(I[k]) || Nn.has(I[k + 1]) || Nn.has(I[k + 2])) t.push(k); return t; })();
+    for (const k of M.bustE.tri) { const P = [0, 1, 2].map(q => { const v = 3 * I[k + q]; return [pos[v], pos[v + 1], pos[v + 2]]; }), c = V.cross(V.sub(P[1], P[0]), V.sub(P[2], P[0])); for (let q = 0; q < 3; q++) { const n = Nn.get(I[k + q]); if (n) { n[0] += c[0]; n[1] += c[1]; n[2] += c[2]; } } }
+    const d = M.bustE.list.map(v => { const n = nbr[v], s = 1 / n.length; let x = 0, y = 0, z = 0; for (const j of n) { x += pos[3 * j]; y += pos[3 * j + 1]; z += pos[3 * j + 2]; } const l = [x * s - pos[3 * v], y * s - pos[3 * v + 1], z * s - pos[3 * v + 2]]; return V.dot(l, Nn.get(v)) > 0 ? l : null; });
+    M.bustE.list.forEach((v, i) => { if (d[i]) for (let k = 0; k < 3; k++) pos[3 * v + k] += d[i][k] * 0.6 * M.bustE.wt[i]; });
+  }
+  for (let it = 0; it < 40; it++) relax(M.bustV.list, M.bustV.wt, it % 2 ? -0.52 : 0.5);
 }

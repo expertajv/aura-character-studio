@@ -61,14 +61,15 @@ export class Crawler {
   send(v, p) { let src = [v]; if (v < 0) { const s = this.s, y = []; let lo = 1e9; for (let i = 0; i < s.n; i++) if (s.ok[i]) { const h = s.at(i, t1).y; y[i] = h; if (h < lo) lo = h; } const at = Math.max(lo, this.fl); src = []; for (const i in y) if (Math.abs(y[i] - at) < 0.015) src.push(+i); } this.goal = {v, p: p.clone(), F: this.s.field(src), t: 0, best: 1e9}; }
   // want: the way to go, as a direction in the room; off: how high its middle rides; returns how far it went
   step(dt, want, speed, off) {
-    const s = this.s, rad = Math.max(0.02, 1.5 * off), g = this.goal, u = V(); this.ride(); let drop = false, slide = false;
+    const s = this.s, rad = this.rad ?? Math.max(0.02, 1.5 * off), g = this.goal, u = V(); this.ride(); let drop = false, slide = false;
     if (g && !want) { let left; // finding its own way
       if (this.v >= 0) { const look = Math.max(0.05, 2.2 * off); let c = this.v, e = s.at(c, t3).distanceTo(this.p); for (let i = 0; i < 80 && g.F[c] > 0; i++) { let b = c; for (let k = s.off[c]; k < s.off[c + 1]; k++) if (g.F[s.nb[k]] < g.F[b]) b = s.nb[k]; if (b === c) break; c = b; if (s.at(c, t3).distanceTo(this.p) > look + 0.5 * e) break; }
         u.copy(s.at(c, t3)).sub(this.p); left = g.F[this.v] + (g.v < 0 ? 5 : 0); if (g.v >= 0 && g.F[this.v] < Math.max(0.012, 1.1 * off)) { this.goal = null; u.set(0, 0, 0); } else if (g.v < 0 && g.F[this.v] < 0.05 + off) { drop = true; u.copy(g.p).sub(this.p).setY(-0.1); } }
       else { const a = g.v < 0 ? g.p : this.foot(g.F); u.copy(a).sub(this.p).setY(0); left = u.length() + (g.v < 0 ? 0 : 5); slide = g.v < 0; if (g.v < 0 && left < 0.02) { this.goal = null; u.set(0, 0, 0); } }
       if (left < g.best - 0.004) { g.best = left; g.t = 0; } else if ((g.t += dt) > 2) this.goal = null;
     } else if (want) { this.goal = null; u.copy(want); }
-    u.addScaledVector(this.n, -u.dot(this.n)); const go = u.length() > 1e-4; if (!go) { this.hold(); return 0; } u.normalize(); u.addScaledVector(t3.crossVectors(this.n, u), (this.v < 0 ? 0.6 : 0.3) * Math.sin((this.d ??= 0) / (4.5 * off))).normalize(); // the slither
+    if (this.rail && g && this.goal && !want && !drop && this.v >= 0) return this.along(g.F, speed * dt, dt, off);
+    u.addScaledVector(this.n, -u.dot(this.n)); const go = u.length() > 1e-4; if (!go) { this.hold(); return 0; } u.normalize(); u.addScaledVector(t3.crossVectors(this.n, u), (this.weave ?? 1) * (this.v < 0 ? 0.6 : 0.3) * Math.sin((this.d ??= 0) / (4.5 * off))).normalize(); // the slither
     // it turns smoothly; asked to go straight back, it swings round one side
     if (u.dot(this.h) < -0.6) u.addScaledVector(t3.crossVectors(this.n, this.h), this.side ??= 0.8).normalize(); else this.side = undefined;
     this.h.lerp(u, Math.min(1, dt * Math.max(2.2, speed / (2.2 * off)))).addScaledVector(this.n, -this.h.dot(this.n)).normalize();
@@ -89,6 +90,19 @@ export class Crawler {
         else { this.v = v; this.n.lerp(sN, 0.5).normalize(); this.h.y += 1; this.h.addScaledVector(this.n, -this.h.dot(this.n)).normalize(); break; } }
     }
     this.hold(); const l = was.distanceTo(this.p); this.d += l; return l;
+  }
+  // a tiny one finding its way keeps to its route from point to point of the skin: where an arm rests against the body
+  // the two surfaces press together, and feeling for the nearest skin there left it stuck between them
+  along(F, go, dt, off) {
+    const s = this.s, down = c => { let b = c; for (let k = s.off[c]; k < s.off[c + 1]; k++) if (F[s.nb[k]] < F[b]) b = s.nb[k]; return b; };
+    const was = t4.copy(this.p); let left = go, c = this.v;
+    for (let i = 0; i < 40 && left > 1e-6; i++) {
+      c = this.v; for (let k = 0; k < 2; k++) c = down(c);
+      s.at(c, t3, sN); t3.addScaledVector(sN, off).sub(this.p); const l = t3.length(), q = Math.min(l, left); if (l > 1e-6) { this.p.addScaledVector(t3, q / l); this.h.lerp(t1.copy(t3).divideScalar(l), Math.min(1, dt * 14 * q / go)); } left -= q;
+      if (q >= 0.5 * l) { const b = down(this.v); if (b === this.v) break; this.v = b; }
+    }
+    s.at(this.v, t3, sN); this.n.lerp(sN, Math.min(1, dt * 14)).normalize(); this.h.addScaledVector(this.n, -this.h.dot(this.n)); if (this.h.lengthSq() < 1e-6) this.h.set(this.n.y, this.n.z, this.n.x).addScaledVector(this.n, -this.h.dot(this.n)); this.h.normalize();
+    this.hold(); const l = was.distanceTo(this.p); this.d = (this.d ?? 0) + l; return l;
   }
   foot(F) { let b = null, bd = 1e9; for (const v of this.seeds) { const p = this.s.at(v, V()); const d = F[v] + p.distanceTo(this.p) + 4 * Math.max(0, p.y - this.fl - 0.05); if (d < bd) { bd = d; b = p; } } return b ?? this.p; }
 }

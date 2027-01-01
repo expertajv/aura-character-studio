@@ -12,6 +12,7 @@ import * as MHB from './mhbody.js';
 import * as WG from './clothes.js';
 import {TAILS, rootR, Tail} from './tail.js';
 import {Skin, Crawler} from './crawl.js';
+import {Ant} from './ant.js';
 
 {
 const $ = id => document.getElementById(id);
@@ -174,9 +175,9 @@ const U = {uSel: {value: -1}, uBump: {value: 0.00007}, uSss: {value: 1}, uChT: {
   uMaskK: {value: 0}, uMaskC: {value: new THREE.Color('#9fcfae')}, uToe: {value: new THREE.Vector4(0, 0, -9, -9)}, uNailK: {value: new THREE.Vector2()}, uNailC: {value: new THREE.Color('#c41a3b')}, uLotion: {value: 0}, uHeadI: {value: -9},
   uTime: {value: 0}, uHitP: {value: new THREE.Vector3()}, uHitC: {value: new THREE.Color()}, uHitK: {value: 0}, uHitR: {value: 0.06}, uHitL: {value: 4},
   uSkR: {value: 0}, uSkCC: {value: 0}, uMot: {value: 1}, uVel: {value: 0}, uMole: {value: Array.from({length: 16}, () => new THREE.Vector4(0, -9, 0, 0))}, uMoleN: {value: 0},
-  uT0: {value: null}, uT1: {value: null}, uT2: {value: null}, uT3: {value: null}, uTatN: {value: 0},
-  uTC: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 1))}, uTU: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(1, 0, 0, 1))},
-  uTV: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 1, 0, 0))}, uTN: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, 0))},
+  uTA: {value: null}, uTG: {value: 2}, uTatN: {value: 0},
+  ...Object.fromEntries([['uTC', [0, 0, 0, 1]], ['uTU', [1, 0, 0, 1]], ['uTV', [0, 1, 0, 0]], ['uTN', [0, 0, 1, 0]]].map(([k, v]) => [k, {value: Array.from({length: 16}, () => new THREE.Vector4(...v))}])),
+  uPalmO: {value: new THREE.Vector4(0, -9, 0, 1)}, uPalmD: {value: new THREE.Vector3(0, 1, 0)}, uPalmX: {value: new THREE.Vector3(1, 0, 0)},
   uPaint: {value: null}, uPMin: {value: new THREE.Vector3(-0.46, -0.02, -0.26)}, uPSize: {value: new THREE.Vector3(0.918, 2.04, 0.618)},
   uLm0: {value: new THREE.Vector4(0, 1.4, 0, 0.3)}, uLm1: {value: new THREE.Vector4(0.16, 1.42, 0, 1)}, uLm2: {value: new THREE.Vector4(0.12, 0.92, 0, 9)},
   uLm3: {value: new THREE.Vector4(0.09, 0.45, 0.02, 0)}, uDet: {value: PERF.on ? 0 : QUAL.ultra ? 1.5 : 1}, uPore: {value: 0.5}, uFlush: {value: 0}, uFrk: {value: 0}, uFrkZ: {value: 0}, uEye: {value: new THREE.Vector4(0.03, 1.6, 0.08, 0.012)}, uTan: {value: 0}, uTanS: {value: 0}, uWet: {value: 0}, uMkA: {value: new THREE.Vector4()}, uBrowM: {value: new THREE.Matrix4()}, uBrowP: {value: new THREE.Vector4()}, uBrowQ: {value: new THREE.Vector4()}, uBrowC: {value: new THREE.Color()}, uBrowS: {value: -1}, uMkB: {value: new THREE.Vector4()}, uMkT: {value: new THREE.Vector4(1.22, 0.42, -0.06, 0.1)}, uMkS: {value: new THREE.Color()}, uMkL: {value: new THREE.Color()}, uMkBl: {value: new THREE.Color()}, uMkH: {value: new THREE.Color()}, uMkC: {value: new THREE.Color()}, uMkP: {value: new THREE.Color()}, uLm4: {value: new THREE.Vector4(0.2, 1.05, -0.02, 0)}, uLm5: {value: new THREE.Vector4(0.09, 0.75, -9, 0)}};
@@ -184,16 +185,13 @@ const TATGL = `
 // image tattoos: each is laid on the rest-pose body from a point and the skin's direction there, flat or wrapped round
 // a cylinder (an arm, a leg, the waist) so it curves with the body; only skin facing its way takes it, so it never
 // shows through on the far side. C: centre, width. U: right, height. V: up, wrap radius (0 flat). N: out, opacity (+2 ink)
-uniform sampler2D uT0;
-uniform sampler2D uT1;
-uniform sampler2D uT2;
-uniform sampler2D uT3;
+uniform sampler2D uTA; // all the pictures, side by side on one sheet of uTG by uTG
+uniform float uTG;
 uniform float uTatN;
-uniform vec4 uTC[4];
-uniform vec4 uTU[4];
-uniform vec4 uTV[4];
-uniform vec4 uTN[4];
-varying vec3 vON;
+uniform vec4 uTC[16];
+uniform vec4 uTU[16];
+uniform vec4 uTV[16];
+uniform vec4 uTN[16];
 vec2 tatUV(vec4 C, vec4 Uu, vec4 V, vec4 N, out float k) {
   vec3 d = vOP - C.xyz, dir; float du = dot(d, Uu.xyz), dv = dot(d, V.xyz), dn = dot(d, N.xyz), R = V.w, x;
   if (R > 0.0) { float h = R + dn; x = R * atan(du, h); dir = normalize(Uu.xyz * du + N.xyz * h);
@@ -202,10 +200,13 @@ vec2 tatUV(vec4 C, vec4 Uu, vec4 V, vec4 N, out float k) {
   k *= smoothstep(0.02, 0.3, dot(normalize(vON), dir));
   return vec2(x / C.w + 0.5, dv / Uu.w + 0.5);
 }
-void tatOne(inout vec3 col, sampler2D tx, vec4 C, vec4 Uu, vec4 V, vec4 N) {
-  float k; vec2 uv = tatUV(C, Uu, V, N, k);
+void tatOne(inout vec3 col, float id, vec4 C, vec4 Uu, vec4 V, vec4 N) {
+  float k; vec2 uv = tatUV(C, Uu, V, N, k), gx = dFdx(uv), gy = dFdy(uv);
   if (k <= 0.0 || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return;
-  vec4 t = texture(tx, uv); float md = floor(N.w * 0.5 + 0.001), a = t.a * (N.w - 2.0 * md) * k; vec3 c = t.rgb, b;
+  // each picture has a clear margin on the sheet, and is never blurred past it
+  float lim = min(1.0, 0.03 / max(max(length(gx), length(gy)), 1e-6)), sc = 0.9375 / uTG;
+  vec2 cell = vec2(mod(id, uTG), floor(id / uTG + 0.001)); vec4 t = textureGrad(uTA, (cell + 0.03125 + 0.9375 * uv) / uTG, gx * sc * lim, gy * sc * lim);
+  t.rgb = t.a > 0.0 ? mix(t.rgb / 12.92, pow((t.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, t.rgb)) : t.rgb; float md = floor(N.w * 0.5 + 0.001), a = t.a * (N.w - 2.0 * md) * k; vec3 c = t.rgb, b;
   if (md < 0.5) b = c;                                                   // normal
   else if (md < 1.5) b = col * c * 0.92;                                 // ink (multiply)
   else if (md < 2.5) b = 1.0 - (1.0 - col) * (1.0 - c);                  // screen: light ink
@@ -217,10 +218,7 @@ void tatOne(inout vec3 col, sampler2D tx, vec4 C, vec4 Uu, vec4 V, vec4 N) {
   col = mix(col, b, a);
 }
 void tattoos(inout vec3 col) {
-  if (uTatN < 0.5) return; tatOne(col, uT0, uTC[0], uTU[0], uTV[0], uTN[0]);
-  if (uTatN < 1.5) return; tatOne(col, uT1, uTC[1], uTU[1], uTV[1], uTN[1]);
-  if (uTatN < 2.5) return; tatOne(col, uT2, uTC[2], uTU[2], uTV[2], uTN[2]);
-  if (uTatN < 3.5) return; tatOne(col, uT3, uTC[3], uTU[3], uTV[3], uTN[3]);
+  for (int i = 0; i < 16; i++) { if (float(i) > uTatN - 0.5) break; tatOne(col, float(i), uTC[i], uTU[i], uTV[i], uTN[i]); }
 }
 `;
 const NOISE = `
@@ -235,7 +233,9 @@ float skinLines(vec3 p, float px){
   float f = 1.0 - smoothstep(0.25, 0.7, px * 2400.0); if (f <= 0.0) return 0.0;
   const float w = 0.9; vec3 d1 = normalize(vec3(cos(w), 0.6, sin(w))), d2 = normalize(vec3(-sin(w), -0.45, cos(w)));
   float a = abs(sin(dot(p, d1) * 2400.0 + vn(p * 900.0) * 2.5)), b = abs(sin(dot(p, d2) * 2050.0 + vn(p * 700.0 + 2.0) * 2.5));
-  return (sqrt(sqrt(a)) + sqrt(sqrt(b)) - 2.0) * 0.5 * f;
+  // the bottoms of the grooves are rounded: knife-sharp, they broke up into dots seen from an ant's height
+  float near = smoothstep(0.0, 0.12, px * 2400.0), e = mix(0.06, 0.004, near);
+  return (sqrt(sqrt(a * a + e)) + sqrt(sqrt(b * b + e)) - 2.0) * mix(0.35, 0.5, near) * f;
 }
 `;
 const PAMPER = `
@@ -369,6 +369,7 @@ void wearClothes(inout vec3 col){
 const LAND = `
 uniform vec4 uLm0; uniform vec4 uLm1; uniform vec4 uLm2; uniform vec4 uLm3; uniform vec4 uLm4; uniform vec4 uLm5;
 float gLH = 0.0, gAO = 0.0, gRed = 0.0;
+uniform vec4 uPalmO; uniform vec3 uPalmD; uniform vec3 uPalmX; varying vec3 vON;
 float g2(float d, float w){ return exp(-(d*d)/(w*w)); }
 void landmarks(vec3 p){
   vec3 a = vec3(abs(p.x), p.y, p.z); float u = uLm1.w, lean = uLm0.w, h = 0.0;
@@ -410,7 +411,15 @@ void landmarks(vec3 p){
   // the elbow: the bony point, with the loose skin's creases across it
   { vec3 e = (a - uLm4.xyz) / u; float bk = 1.0 - smoothstep(-0.012, 0.012, e.z), d = length(e / vec3(0.017, 0.02, 0.05));
     float pt = (1.0 - smoothstep(0.3, 1.5, d)) * bk; h += 0.0016*u * pt;
-    h -= 0.00022*u * pt * smoothstep(0.55, 0.95, abs(sin(e.y * 620.0 + 2.5 * vn(a * 120.0)))); }
+    h -= 0.00009*u * pt * smoothstep(0.6, 1.0, abs(sin(e.y * 760.0 + 5.0 * vn(a * 70.0)))) * smoothstep(0.35, 0.7, vn(a * 110.0 + 4.0)); }
+  // her palm: the heart, head and life lines, and the finer creases between them
+  { vec3 q = a - uPalmO.xyz; float s = dot(q, uPalmD) / uPalmO.w, t = dot(q, uPalmX) / uPalmO.w;
+    if (s > -0.05 && s < 1.1 && abs(t) < 0.6) {
+      vec3 pn = cross(uPalmD, uPalmX), n = normalize(vec3(vOP.x < 0.0 ? -vON.x : vON.x, vON.yz)); float f = smoothstep(0.25, 0.6, dot(n, pn)); t += 0.02 * (vn(a * 90.0) - 0.5);
+      float k = g2(s - 0.7 - 0.24 * pow(clamp((t + 0.42) / 0.56, 0.0, 1.0), 2.0), 0.014) * smoothstep(-0.44, -0.34, t) * (1.0 - smoothstep(0.05, 0.15, t));
+      k = max(k, 0.9 * g2(s - 0.47 - 0.2 * smoothstep(-0.32, 0.4, t), 0.013) * smoothstep(-0.34, -0.18, t) * (1.0 - smoothstep(0.34, 0.42, t)));
+      float y = (s - 0.2) / 0.47; k = max(k, g2(t - 0.42 + 0.36 * sqrt(max(0.0, 1.0 - y * y)), 0.015) * smoothstep(0.02, 0.14, s) * (1.0 - smoothstep(0.6, 0.67, s)));
+      h -= 0.00022*u * k * f; gAO += 0.1 * k * f; gRed += 0.5 * k * f; } }
   gLH = h;
 }
 `;
@@ -691,6 +700,8 @@ function skinMat(clothOn, Uo = U) {
   m.onBeforeCompile = sh => {
     for (const k in Uo) sh.uniforms[k] = Uo[k];
     sh.uniforms.uClothOn = {value: clothOn ? 1 : 0};
+    // her hands are thinner than the offset that keeps shadows off curved skin: with all of it, light leaked through her fingers in bands
+    sh.vertexShader = 'uniform vec4 uPalmO; uniform vec3 uPalmD;\n' + sh.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replaceAll('directionalLightShadow[ i ].shadowNormalBias', '(directionalLightShadow[ i ].shadowNormalBias * mix(0.14, 1.0, smoothstep(1.2, 1.7, distance(vec3(abs(position.x), position.yz), uPalmO.xyz + uPalmD * uPalmO.w) / uPalmO.w)))'));
     sh.vertexShader = 'attribute vec3 lau;\nuniform float uLaugh;\nattribute vec3 pou;\nattribute vec3 ywn;\nuniform float uPout;\nuniform float uYawn;\nattribute vec3 pta;\nattribute vec3 ptb;\nuniform vec2 uPT;\nattribute vec2 jig;\nuniform vec3 uJigL;\nuniform vec3 uJigR;\nattribute float bid;\nattribute float hw;\nattribute float zone;\nattribute float cut;\nvarying float vBid;\nvarying float vHw;\nvarying float vArm;\nvarying float vCut;\nvarying vec3 vOP;\nvarying vec3 vON;\n' +
       sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvON = normal;\ntransformed += jig.x * uJigL + jig.y * uJigR + lau * uLaugh + pou * uPout + ywn * uYawn + pta * uPT.x + ptb * uPT.y;\nvBid = bid; vHw = hw; vArm = zone; vCut = cut; vOP = position;');
     // cut: the hidden end of a head, hand or foot mesh, under the body's skin past the band it shares with it
@@ -1279,6 +1290,7 @@ function rigUniforms() {
   U.uLm3.value.set(Math.abs(kn[0]), kn[1], kn[2] + 0.02 * u0, 0);
   U.uLm4.value.set(Math.abs(eb[0]), eb[1], eb[2] - 0.015 * u0, 0);
   U.uLm5.value.set(Math.abs(th[0]), th[1] - 0.07 * u0, pv[2] - 0.03 * u0, 0);
+  if (SK.f31_L && SK.f21_L && SK.f51_L) { const V = n => new THREE.Vector3(...SK[n].t), o = V('hand_L'), d = V('f31_L').sub(o), L = d.length(); d.divideScalar(L); const x = V('f21_L').sub(V('f51_L')); x.addScaledVector(d, -x.dot(d)).normalize(); U.uPalmO.value.set(o.x, o.y, o.z, L); U.uPalmD.value.copy(d); U.uPalmX.value.copy(x); }
 }
 
 let lastM = null;
@@ -1610,13 +1622,13 @@ function braidPush(px, py, pz, cols, r) {
   _bp[0] = px; _bp[1] = py; _bp[2] = pz;
 }
 const _bm = new THREE.Matrix4(), _bv = new THREE.Vector3(), _bY = new THREE.Vector3(0, 1, 0);
-const _ring = Array.from({length: 8}, (_, j) => [Math.cos(2 * Math.PI * j / 7), Math.sin(2 * Math.PI * j / 7)]), _xyz = [['x', 0], ['y', 1], ['z', 2]];
+const _ring = Array.from({length: 15}, (_, j) => [Math.cos(2 * Math.PI * j / 14), Math.sin(2 * Math.PI * j / 14)]), _xyz = [['x', 0], ['y', 1], ['z', 2]];
 class Braid {
   // bo: her bones; parent: what the mesh hangs in (it is drawn in that space); path: from the start of the braid down
   // to where it leaves her nape, each point in the head's frame (h) and the neck's (n), carried by the neck by w; hw: half width
   constructor(bo, parent, path, hw, color, pony = BRAID.pony) {
     this.bo = bo; this.bone = bo.head; this.parent = parent; this.len = 0.5; this.L = -1; this.setPath(path, hw); this.pony = !!pony;
-    const K = this.K = this.pony ? 9 : 3, NS = this.NS = 90, RS = this.RS = 7, nv = K * NS * (RS + 1), idx = [];
+    const K = this.K = this.pony ? 9 : 3, NS = this.NS = 120, RS = this.RS = 14, nv = K * NS * (RS + 1), idx = [];
     this.pos = new Float32Array(nv * 3); this.nor = new Float32Array(nv * 3); this.ao = new Float32Array(nv * 3); this.uv = new Float32Array(nv * 2);
     for (let k = 0; k < K; k++) for (let i = 0; i < NS; i++) for (let j = 0; j <= RS; j++) {
       const v = (k * NS + i) * (RS + 1) + j; this.uv[2 * v] = j / RS * 2 + k * 0.37;
@@ -1749,7 +1761,7 @@ class Braid {
       }
       for (let i = 0; i < NS; i++) {
         const s = Lt * i / (NS - 1), a = Math.max(0, i - 1), b = Math.min(NS - 1, i + 1);
-        const rt = pony ? (k === 0 ? 0.62 : 0.5) * pR(s) * (s < La ? 1 : 1 - 0.35 * Math.pow(Math.max(0, (s - La) / Math.max(1e-3, Lt - La)), 2)) + 0.0006 : s <= sT ? 0.47 * hw * (s < La ? 0.42 + 0.58 * sm(s / La) : 1 - (1 - wT) * (s - La) / Math.max(1e-3, sT - La))
+        const rt = pony ? (k === 0 ? 0.62 : 0.5) * pR(s) * (s < La ? 1 : 1 - 0.35 * Math.pow(Math.max(0, (s - La) / Math.max(1e-3, Lt - La)), 2)) + 0.0006 : s <= sT ? 0.47 * hw * (0.1 + 0.9 * sm(s / 0.03)) * (s < La ? 0.42 + 0.58 * sm(s / La) : 1 - (1 - wT) * (s - La) / Math.max(1e-3, sT - La))
           : 0.47 * hw * wT * Math.pow(Math.max(0, 1 - (s - sT) / tuft), 0.8) * (1 + 0.35 * Math.sin(Math.PI * Math.min(1, (s - sT) / tuft * 1.6)));
         let tx = Sk[3 * b] - Sk[3 * a], ty = Sk[3 * b + 1] - Sk[3 * a + 1], tz = Sk[3 * b + 2] - Sk[3 * a + 2]; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
         let wx2 = Wd[3 * i], wy2 = Wd[3 * i + 1], wz2 = Wd[3 * i + 2]; const dw = wx2 * tx + wy2 * ty + wz2 * tz; wx2 -= tx * dw; wy2 -= ty * dw; wz2 -= tz * dw;
@@ -1807,7 +1819,7 @@ function buildBraid() {
   const NP = pony ? 4 : 11;
   for (let k = 0; k < NP; k++) {
     // (the ponytail comes straight out of the back of her crown: from inside the head through the scalp to the tie)
-    const t = k / (NP - 1), th = pony ? thP - 0.035 * k : th0 + (th1 - th0) * t, r = pony ? R(thP) + [-0.034, -0.012, 0.004, 0.015][k] * u : R(th) + 0.0035 + 0.5 * hw * (0.42 + 0.58 * t * t * (3 - 2 * t));
+    const t = k / (NP - 1), th = pony ? thP - 0.035 * k : th0 + (th1 - th0) * t, r = pony ? R(thP) + [-0.034, -0.012, 0.004, 0.015][k] * u : R(th) + (k ? 0.0035 : -0.006 * u) + 0.5 * hw * (0.42 + 0.58 * t * t * (3 - 2 * t));
     const q = ap(BX, [0, c[1] + r * Math.cos(th), c[2] - r * Math.sin(th)]);
     const b0 = Math.min(NB - 1, Math.max(0, Math.floor((th - T0) / (T1 - T0) * NB))); let vv = -1;
     for (let o = 0; o < NB && vv < 0; o++) vv = b0 + o < NB && rv[b0 + o] >= 0 ? rv[b0 + o] : b0 - o >= 0 && rv[b0 - o] >= 0 ? rv[b0 - o] : -1;
@@ -6253,7 +6265,7 @@ let paintT = 0;
 const DRAWCOL = ['#e0457b', '#b3122e', '#1d1d22', '#f1eee8', '#1f4fd1', '#0f7a6a', '#e8b32a', '#7a4ad8', '#5a3a28'];
 
 // ---------------- image tattoos ----------------
-// Up to four pictures (PNG with a transparent background works best) laid on her skin: place one by clicking or
+// Up to 16 pictures (PNG with a transparent background works best) laid on her skin: place one by clicking or
 // dragging on her, then size, turn, fade and wrap it. Ink blends it into the skin like a real tattoo (white turns
 // clear); Normal lays the picture over the skin as it is. Saved in this browser.
 // ready-made tattoo designs, drawn here in fine ink lines (a few in colour) on a clear background:
@@ -6375,8 +6387,19 @@ function tatSync() {
     const {n, u, v} = tatAxes(t), w = t.size, h = t.size * t.asp;
     U.uTC.value[i].set(t.p[0], t.p[1], t.p[2], w); U.uTU.value[i].set(u.x, u.y, u.z, h);
     U.uTV.value[i].set(v.x, v.y, v.z, t.wrap > 0.02 ? 1 / (t.wrap * 28) : 0); U.uTN.value[i].set(n.x, n.y, n.z, t.op + 2 * (t.blend ?? (t.ink === false ? 0 : 1)));
-    U['uT' + i].value = t.tex;
   });
+  tatSheet(L);
+}
+// the pictures on her are drawn onto one sheet (a picture only again when it changed), so there can be many of them
+const TATMAX = 16, TSH = {rt: null, n: 0, key: []};
+function tatSheet(L) {
+  if (!L.length) return; const n = L.length <= 4 ? 2 : L.length <= 9 ? 3 : 4, cell = PERF.on ? 512 : 1024;
+  if (!TSH.cam) { TSH.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); TSH.mat = new THREE.ShaderMaterial({uniforms: {t: {value: null}}, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false, vertexShader: 'varying vec2 q; void main(){ q = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'varying vec2 q; uniform sampler2D t; void main(){ vec2 p = (q - 0.03125) / 0.9375; vec4 c = texture2D(t, clamp(p, 0.002, 0.998)); vec2 e = step(vec2(0.0), p) * step(p, vec2(1.0)); gl_FragColor = vec4(c.rgb, c.a * e.x * e.y); }'}); TSH.sc = new THREE.Scene(); TSH.sc.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), TSH.mat)); TSH.sc.children[0].frustumCulled = false; }
+  if (TSH.n !== n || TSH.cell !== cell) { TSH.rt?.dispose(); TSH.rt = new THREE.WebGLRenderTarget(n * cell, n * cell, {generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, anisotropy: 4}); TSH.n = n; TSH.cell = cell; TSH.key = []; U.uTA.value = TSH.rt.texture; U.uTG.value = n; }
+  const was = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false;
+  L.forEach((t, i) => { const k = t.tex.uuid + '|' + t.tex.version; if (TSH.key[i] === k) return; TSH.key[i] = k; TSH.mat.uniforms.t.value = t.tex; TSH.rt.viewport.set(i % n * cell, Math.floor(i / n) * cell, cell, cell); TSH.rt.scissor.copy(TSH.rt.viewport); TSH.rt.scissorTest = true; renderer.setRenderTarget(TSH.rt); renderer.render(TSH.sc, TSH.cam); });
+  renderer.setRenderTarget(was); renderer.autoClear = ac;
 }
 // how round the body is where it lands: the way through to the far side of the same arm, leg or waist
 function tatWrapAt(p, n) {
@@ -6416,7 +6439,7 @@ function tatBrush(hit) {
     const m = TAT.mcv ??= document.createElement('canvas'); m.width = t.cv.width; m.height = t.cv.height; const mg = m.getContext('2d');
     mg.drawImage(t.orig, 0, 0, m.width, m.height); mg.globalCompositeOperation = 'destination-in'; mg.fillStyle = grd; mg.beginPath(); mg.arc(x, y, r, 0, Math.PI * 2); mg.fill();
     g.drawImage(m, 0, 0); }
-  g.restore(); t.tex.needsUpdate = true; t.dirty = true;
+  g.restore(); t.tex.needsUpdate = true; t.dirty = true; tatSync();
 }
 function tatStart(ev) {
   if (!TAT.place || world || ev.button !== 0) return false;
@@ -6436,7 +6459,7 @@ function tatImage(url) { return new Promise(res => { const im = new Image(); im.
 async function tatMakeTex(url, origUrl) {
   const im = await tatImage(url), oi = origUrl && origUrl !== url ? await tatImage(origUrl) : im; if (!im) return null;
   const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; cv.getContext('2d').drawImage(im, 0, 0);
-  const tex = new THREE.CanvasTexture(cv); Object.assign(tex, {colorSpace: THREE.SRGBColorSpace, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, flipY: true});
+  const tex = new THREE.CanvasTexture(cv); Object.assign(tex, {colorSpace: THREE.NoColorSpace, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, flipY: true});
   return {cv, tex, orig: oi || im, asp: im.height / im.width};
 }
 // the picture is shrunk to 1024 pixels at most
@@ -6446,14 +6469,14 @@ function tatShrink(file, max) {
     cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); res(cv.toDataURL('image/png')); }; im.onerror = () => res(null); im.src = r.result; }; r.readAsDataURL(file); });
 }
 async function tatAddURL(url, o = {}) {
-  if (TAT.list.length >= 4) { showHint('Four images at most: remove one first.', 2500); return; }
+  if (TAT.list.length >= TATMAX) { showHint(TATMAX + ' images at most: remove one first.', 2500); return; }
   const tt = await tatMakeTex(url); if (!tt) return;
   TAT.list.push({url, ourl: url, ...tt, p: null, n: null, size: 0.12, rot: 0, op: 0.9, wrap: 0.3, autoWrap: true, blend: 1, flip: false, ...o});
   TAT.sel = TAT.list.length - 1; TAT.place = true; TAT.tool = 'place'; if (draw.on) { draw.on = false; buildDrawSync?.(); }
   showHint('Click or drag on her to place the image.', 3000); tatPanel(); tatSave();
 }
 async function tatAdd(file) {
-  if (TAT.list.length >= 4) { showHint('Four images at most: remove one first.', 2500); return; }
+  if (TAT.list.length >= TATMAX) { showHint(TATMAX + ' images at most: remove one first.', 2500); return; }
   const url = await tatShrink(file, 1024); if (!url) { showHint('That file could not be read as an image.', 2500); return; }
   await tatAddURL(url);
 }
@@ -6494,7 +6517,7 @@ function tatTx(mode, fn) {
 async function tatLoad() {
   let L = null; try { L = (await tatTx('readonly', st => st.get('list')))?.v ?? null; } catch (e) { console.error(e); }
   if (!L) { try { L = JSON.parse(localStorage.getItem(TATKEY) || '[]'); } catch { L = []; } }
-  for (const t of L.slice(0, 4)) { const tt = await tatMakeTex(t.url, t.ourl); if (tt) TAT.list.push({...t, ourl: t.ourl ?? t.url, blend: t.blend ?? (t.ink === false ? 0 : 1), ...tt}); }
+  for (const t of L.slice(0, TATMAX)) { const tt = await tatMakeTex(t.url, t.ourl); if (tt) TAT.list.push({...t, ourl: t.ourl ?? t.url, blend: t.blend ?? (t.ink === false ? 0 : 1), ...tt}); }
   TAT.sel = TAT.list.length ? 0 : -1; tatSync(); tatPanel();
 }
 const TATBLEND = ['Normal', 'Ink', 'Light ink', 'Overlay', 'Soft light', 'Colour', 'Darken', 'Glow'];
@@ -6503,7 +6526,7 @@ function tatPanel() {
   const cm = v => Math.round(v * 100) + ' cm', mm = v => Math.round(v * 1000) + ' mm', pc = v => Math.round(v * 100) + '%', dg = v => Math.round(v) + '°', t = TAT.list[TAT.sel];
   const on = (k, v) => `class="chip${v ? ' on' : ''}" aria-pressed="${!!v}" data-tat="${k}"`, tl = TAT.place ? TAT.tool : '';
   box.innerHTML = `<div class="chips" role="group" aria-label="Images">${TAT.list.map((x, i) => `<button class="chip${i === TAT.sel ? ' on' : ''}" data-tsel="${i}" aria-pressed="${i === TAT.sel}"><img src="${x.url}" alt="" style="height:18px;width:18px;object-fit:contain;vertical-align:middle"> ${i + 1}</button>`).join('')}` +
-    `<label class="chip" style="cursor:pointer">+ Add image<input type="file" id="tatfile" accept="image/png,image/webp,image/jpeg,image/gif" hidden></label><button ${on('lib', TAT.lib)}>Designs</button></div>` +
+    `<label class="chip" style="cursor:pointer">+ Add images<input type="file" id="tatfile" accept="image/png,image/webp,image/jpeg,image/gif" multiple hidden></label><button ${on('lib', TAT.lib)}>Designs</button></div>` +
     (TAT.lib ? `<div class="tatlib" style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:6px 0">${TATLIB.map((d, i) => `<button class="chip" data-tlib="${i}" title="${esc(d[0])}" style="padding:2px;height:auto"><img src="${tatLibURL(i, 96)}" alt="${esc(d[0])}" style="width:100%;aspect-ratio:1;object-fit:contain;background:#e9d6c8;border-radius:6px"></button>`).join('')}</div>` : '') +
     (t ? `<div class="chips" role="group" aria-label="Tool"><button ${on('place', tl === 'place')}>${tl === 'place' ? 'Placing: click on her' : 'Place'}</button><button ${on('erase', tl === 'erase')}>Erase brush</button><button ${on('restore', tl === 'restore')}>Restore brush</button></div>` +
       `<div class="row"><label for="tat-blend"><span>Blend</span></label><select id="tat-blend">${TATBLEND.map((n, i) => `<option value="${i}"${i === t.blend ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` +
@@ -6516,11 +6539,11 @@ function tatPanel() {
 }
 function tatUI() {
   const sec = document.createElement('div');
-  sec.innerHTML = '<h2>Image tattoos</h2><p class="note">Add a picture or pick one of the designs, then click or drag on her to place it. Remove background turns a plain background clear in one click; the erase brush rubs out any part on her body, the restore brush brings it back. It stays on her skin in every pose, wraps round her arms, legs and waist, and goes under clothes. Up to four.</p><div id="tatbox"></div>';
+  sec.innerHTML = '<h2>Image tattoos</h2><p class="note">Add a picture or pick one of the designs, then click or drag on her to place it. Remove background turns a plain background clear in one click; the erase brush rubs out any part on her body, the restore brush brings it back. It stays on her skin in every pose, wraps round her arms, legs and waist, and goes under clothes. Up to 16.</p><div id="tatbox"></div>';
   $('tab-draw').appendChild(sec);
   const box = $('tatbox');
   box.addEventListener('change', e => {
-    if (e.target.id === 'tatfile' && e.target.files[0]) { tatAdd(e.target.files[0]); e.target.value = ''; }
+    if (e.target.id === 'tatfile' && e.target.files[0]) { const F = [...e.target.files]; e.target.value = ''; (async () => { const at = TAT.list.length; for (const f of F.slice(0, Math.max(1, TATMAX - at))) await tatAdd(f); if (F.length > 1 && TAT.list.length > at) { TAT.sel = at; tatPanel(); showHint(F.length > TATMAX - at ? 'Only ' + (TATMAX - at) + ' of them fitted: 16 images at most.' : 'Place them one at a time: pick a number, then click on her.', 3500); } })(); }
     if (e.target.id === 'tat-blend') { const t = TAT.list[TAT.sel]; if (t) { t.blend = +e.target.value; tatSync(); tatSave(); } }
   });
   box.addEventListener('click', e => {
@@ -7279,7 +7302,7 @@ function setGym(on) {
   ROOT.x = 0; ROOT.z = on ? 4 : 0; ACT.yaw = 0; ACT.fy = 0; ACT.at = null; AUTOW.on = false; fol.x = ROOT.x; fol.z = ROOT.z; fol.vx = fol.vz = 0;
   document.querySelectorAll('.gymonly').forEach(e => e.hidden = !on);
   Object.assign(key.shadow.camera, on ? {left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 0.3, far: 18} : {left: -2, right: 2, top: 2.6, bottom: -1, near: 0.5, far: 12}); key.shadow.camera.updateProjectionMatrix();
-  key.shadow.radius = on ? 2 : 1;
+  key.shadow.radius = on ? 2 : 1; key.shadow.normalBias = on ? 0.1 : 0.05; key.shadow.bias = on ? -0.0009 : -0.0003; // the wide outdoor shadow is coarser: more room, or it stripes her skin
   if (on) { GYM.envOld ??= scene.environment; scene.environment = GYM.env; poolLights(); fill.groundColor?.set('#8aa070'); applyTheme(); controls.target.set(0, 0.95, 2.2); camera.position.set(2.6, 2.0, 8.4); controls.update(); showHint('The park gym: walk with W A S D (Shift to run). Walk up to the equipment and press E, or pick an exercise in the panel', 4500); }
   else { if (GYM.envOld) scene.environment = GYM.envOld; for (const d of GYM.db) d.visible = false; applyLight(false); }
   if ($('gymtog')) $('gymtog').checked = on;
@@ -9477,7 +9500,7 @@ function snakeRoamPath(R, Ls, route) {
 }
 // ---- steering it yourself: arrow keys, the buttons on the picture, or a click on the place it should go
 const STEER = {on: false, skin: new Skin(), c: null, nodes: [], pad: {x: 0, y: 0}, wear: '', root: null};
-function steerUI(on) { const b = $('snakepad'); if (b) b.hidden = !on; STEER.pad.x = STEER.pad.y = 0; if (on && G.float) { G.float = false; STEER.float = true; $('floattog').checked = false; } else if (!on && STEER.float) { STEER.float = false; G.float = true; $('floattog').checked = true; }
+function steerUI(on) { if (on && ANT.on) setAnt(false); if (!ANT.on) steerPad(on ? 'Snake' : ''); STEER.pad.x = STEER.pad.y = 0; if (on && G.float) { G.float = false; STEER.float = true; $('floattog').checked = false; } else if (!on && STEER.float) { STEER.float = false; G.float = true; $('floattog').checked = true; }
   if (on) showHint('Arrow keys move the snake. Or click any place on her or the floor and it goes there.', 4200); }
 const steering = () => SNAKE.on && SNAKE.act === 'steer';
 function steerSkin() {
@@ -9509,14 +9532,65 @@ function steerPath(R, Ls, dt, u) {
 function steerNode(p, v, n) { const s = STEER.skin; if (v < 0) return {v, p: p.clone()}; const q = new THREE.Vector3(); if (n) q.copy(n); else s.height(v, p, 0.05, q); s.xf(v); const r = s.r.clone().invert(); return {v, p: p.clone().sub(s.t).applyQuaternion(r), n: q.applyQuaternion(r)}; }
 function steerAt(k, p, n) { if (k.v < 0) { n.set(0, 1, 0); return p.copy(k.p); } const s = STEER.skin; s.xf(k.v); n.copy(k.n).applyQuaternion(s.r); return p.copy(k.p).applyQuaternion(s.r).add(s.t); }
 function steerClick(x, y) {
-  if (!STEER.on) return; const s = steerSkin(), b = canvas.getBoundingClientRect(), nx = (x - b.left) / b.width * 2 - 1, ny = 1 - (y - b.top) / b.height * 2, p = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Vector3(), lim = 14 / b.height * 2; let bv = -1, bd = 1e9;
+  const C = ANT.on ? ANT.c : STEER.on ? STEER.c : null; if (!C) return; const s = steerSkin(), b = canvas.getBoundingClientRect(), nx = (x - b.left) / b.width * 2 - 1, ny = 1 - (y - b.top) / b.height * 2, p = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Vector3(), lim = 14 / b.height * 2; let bv = -1, bd = 1e9;
   for (let v = 0; v < s.n; v++) { if (!s.ok[v]) continue; s.at(v, p, n); const d = p.distanceTo(camera.position); if (d > bd || q.copy(camera.position).sub(p).dot(n) < 0) continue; q.copy(p).project(camera); if (Math.hypot((q.x - nx) * b.width / b.height, q.y - ny) < lim) { bd = d; bv = v; } }
-  if (bv >= 0) STEER.c.send(bv, s.at(bv, p)); else { q.set(nx, ny, 0.5).unproject(camera).sub(camera.position).normalize(); const t = (groundY() - camera.position.y) / q.y; if (q.y > -0.02 || t > 12) return; p.copy(camera.position).addScaledVector(q, t); STEER.c.send(-1, p); }
+  if (bv >= 0) C.send(bv, s.at(bv, p)); else { q.set(nx, ny, 0.5).unproject(camera).sub(camera.position).normalize(); const t = (groundY() - camera.position.y) / q.y; if (q.y > -0.02 || t > 12) return; p.copy(camera.position).addScaledVector(q, t); C.send(-1, p); }
   showHint(bv >= 0 ? 'On its way' : 'Going there over the floor', 1200);
 }
-{ let d0 = null; stage.addEventListener('pointerdown', e => { d0 = steering() && e.target === canvas && e.button === 0 ? [e.clientX, e.clientY] : null; }, true);
-  stage.addEventListener('pointerup', e => { if (!d0) return; const m = Math.hypot(e.clientX - d0[0], e.clientY - d0[1]); d0 = null; if (m < 6 && steering()) { down = null; steerClick(e.clientX, e.clientY); } }, true);
-  const pad = $('snakepad'); if (pad) { const set = (e, on) => { const b = e.target.closest?.('[data-sd]'); if (!on) { STEER.pad.x = STEER.pad.y = 0; return; } if (!b) return; e.preventDefault(); const [x, y] = b.dataset.sd.split(',').map(Number); STEER.pad.x = x; STEER.pad.y = y; if (!x && !y && STEER.c) STEER.c.goal = null; };
+// ---------------- ant ride: you are a tiny ant exploring her ----------------
+// It walks anywhere over her skin, hair and clothes or over the floor while she goes on moving; you ride just behind it.
+const ANT = {on: false, o: null, c: null, size: 0.008, spd: 1, eye: false, d: 1, n: new THREE.Vector3(0, 1, 0), h: new THREE.Vector3(0, 0, 1), seen: new Set(), at: '', base: null};
+const ANTPL = [['head', 'her head'], ['neck', 'her neck'], ['chest', 'her upper body'], ['abdomen', 'her waist'], ['pelvis', 'her hips'], ['upperArm', 'upper arm'], ['forearm', 'forearm'], ['hand', 'hand'], ['f', 'fingers'], ['thigh', 'thigh'], ['shin', 'lower leg'], ['foot', 'foot']];
+const ANTALL = 2 + 3 + 7 * 2 + 1; // every place there is, the floor too
+function antPlace(c) {
+  if (c.v < 0) return 'the floor'; const s = STEER.skin; let b = 0, bw = -1; for (let k = 0; k < 4; k++) if (s.sw[4 * c.v + k] > bw) { bw = s.sw[4 * c.v + k]; b = s.si[4 * c.v + k]; }
+  let n = A.BONES[b] || ''; n = {breast_L: 'chest', breast_R: 'chest', belly: 'abdomen', glute_L: 'pelvis', glute_R: 'pelvis'}[n] ?? n; const e = ANTPL.find(x => A.isFinger(n) ? x[0] === 'f' : n.split('_')[0] === x[0]); if (!e) return '';
+  return n.endsWith('_L') ? 'her left ' + e[1] : n.endsWith('_R') ? 'her right ' + e[1] : e[1];
+}
+function setAnt(on) {
+  if (on === ANT.on || (on && (!SUB.geo || !bonesObj.head))) { $('anttog').checked = ANT.on; return; }
+  ANT.on = on; $('anttog').checked = on; $('antbox').hidden = !on; $('anthud').hidden = !on;
+  if (on) {
+    if (steering()) snakeAct('climb'); if (POV.on) setPOV(false);
+    if (['none', 'nano', 'micro'].includes(S.p.base)) { ANT.base = S.p.base; S.p.base = 'sport'; paint(); syncBodyTab?.(); } // up this close she wears her sports set
+    ANT.o ??= new Ant(scene); ANT.o.g.visible = true; const s = steerSkin(), c = ANT.c = new Crawler(s), V3 = () => new THREE.Vector3(); c.weave = 0; c.rad = 0.009; c.rail = true; c.fl = groundY();
+    const a = bonesObj.upperArm_L.getWorldPosition(V3()), b = bonesObj.neck.getWorldPosition(V3()), p = a.clone().lerp(b, 0.25); p.y += 0.07; const v = s.nearest(p, 1), q = s.at(v, V3()), off = 0.1 * ANT.size;
+    c.v = v; c.p.copy(q); c.h.copy(a).sub(b).normalize(); s.height(v, q, 0.009, c.n); c.h.addScaledVector(c.n, -c.h.dot(c.n)).normalize(); c.p.addScaledVector(c.n, off); c.hold();
+    c.seeds = ['foot_L', 'foot_R', 'shin_L', 'shin_R', 'hand_L', 'hand_R', 'pelvis', 'chest', 'head'].filter(b => bonesObj[b]).map(b => s.nearest(bonesObj[b].getWorldPosition(V3()), 5));
+    ANT.n.copy(c.n); ANT.h.copy(c.h); ANT.seen.clear(); ANT.at = ''; ANT.d = 1; setPOV(true, 'ant'); steerPad('Ant');
+  } else { if (ANT.o) ANT.o.g.visible = false; if (POV.on && POV.mode === 'ant') setPOV(false); steerPad(''); if (ANT.base) { if (S.p.base === 'sport') S.p.base = ANT.base; ANT.base = null; paint(); syncBodyTab?.(); } }
+}
+function steerPad(name) { const b = $('snakepad'); b.hidden = !name; if (name) b.querySelector('span').textContent = name; STEER.pad.x = STEER.pad.y = 0; }
+function stepAnt(dt) {
+  if (!ANT.on) return; const c = ANT.c, s = steerSkin(), L = ANT.size, off = 0.1 * L, X = STEER.pad; c.s = s; c.water = ACT.at === 'water'; c.fl = groundY(); c.lim = c.fl > 0.05 ? [ROOT.x, ROOT.z, ACT.at === 'stage' || ACT.at === 'pole' ? 1.5 : 0.75] : null;
+  if (S.p.base === 'none') { S.p.base = 'sport'; paint(); }
+  const t = (KEYS.arrowright ? 1 : 0) - (KEYS.arrowleft ? 1 : 0) + X.x, f = (KEYS.arrowup ? 1 : 0) + Math.max(0, X.y), b = KEYS.arrowdown || X.y < 0;
+  let want = null; if (t || b) { c.goal = null; c.rh.applyAxisAngle(c.rn, -(t || 1) * (b && !t ? 3.4 : 2.1) * dt); } // turning on the spot, or right round
+  if (f) { c.ride(); want = c.h.clone(); }
+  let went = 0; const sp = L * 7 * ANT.spd * (KEYS.shift ? 2.2 : 1), N = Math.max(1, Math.min(4, Math.ceil(sp * dt / 0.003))); for (let i = 0; i < N; i++) went += c.step(dt / N, want && i ? c.h.clone() : want, sp, off);
+  const g = new THREE.Vector3().copy(c.p).addScaledVector(c.n, -off); ANT.o.step(dt, g, c.h, c.n, L, went);
+  const at = antPlace(c); if (at && at !== ANT.at) { ANT.at = at; ANT.seen.add(at); $('anthud').textContent = `On ${at} · ${ANT.seen.size} of ${ANTALL} places explored`; }
+}
+// riding along: behind and above the ant (or out of its eyes), its ground always down, however she holds herself
+function stepAntPOV(dt) {
+  if (!ANT.on) { setPOV(false); return; } const c = ANT.c, L = ANT.size, k = POV.init ? Math.min(1, dt * 9) : 1; POV.init = true;
+  ANT.n.lerp(c.n, k).normalize(); ANT.h.lerp(c.h, Math.min(1, k * 0.8)).addScaledVector(ANT.n, -ANT.h.dot(ANT.n)); if (ANT.h.lengthSq() < 1e-4) ANT.h.copy(c.h); ANT.h.normalize();
+  const n = ANT.n, h = _sf.copy(ANT.h).applyAxisAngle(n, POV.yaw), up = Math.max(-0.1, Math.min(1.45, 0.42 - POV.pitch)), look = new THREE.Vector3(); ANT.o.g.visible = !ANT.eye;
+  if (ANT.eye) { camera.position.copy(c.p).addScaledVector(n, 0.32 * L).addScaledVector(ANT.h, 0.3 * L); look.copy(camera.position).addScaledVector(h, Math.cos(POV.pitch - 0.12)).addScaledVector(n, Math.sin(POV.pitch - 0.12)); }
+  else { const D = 4.2 * L * ANT.d; camera.position.copy(c.p).addScaledVector(h, -D * Math.cos(up)).addScaledVector(n, D * Math.sin(up) + 0.3 * L); look.copy(c.p).addScaledVector(h, 1.1 * L * ANT.d).addScaledVector(n, 0.25 * L); }
+  // never under her skin or the floor
+  if (c.v >= 0) { const s = STEER.skin; ANT.cv = s.near(ANT.cv >= 0 ? ANT.cv : c.v, camera.position); for (let i = 0; i < 2; i++) { const H = s.height(ANT.cv, camera.position, 0.009, _su), d = camera.position.distanceTo(s.at(ANT.cv, _pe2)); if (d < 0.06 && H < 0.5 * L) camera.position.addScaledVector(_su, 0.5 * L - H); } } else ANT.cv = -1;
+  if (!c.water) camera.position.y = Math.max(camera.position.y, c.fl + 0.25 * L);
+  _pm4.lookAt(camera.position, look, n); camera.quaternion.setFromRotationMatrix(_pm4);
+}
+function initAnt() {
+  const pc = v => Math.round(v * 100) + '%', set = (id, f, o) => $(id).addEventListener('input', e => { f(+e.target.value); $(id + '-o').textContent = o(+e.target.value); });
+  $('anttog').addEventListener('change', e => setAnt(e.target.checked)); set('antsize', v => { ANT.size = v / 1000; }, v => v + ' mm'); set('antspeed', v => { ANT.spd = v; }, pc);
+  $('anteye').addEventListener('click', () => { ANT.eye = !ANT.eye; $('anteye').classList.toggle('on', ANT.eye); $('anteye').setAttribute('aria-pressed', ANT.eye); });
+}
+{ let d0 = null; stage.addEventListener('pointerdown', e => { d0 = (steering() || ANT.on) && e.target === canvas && e.button === 0 ? [e.clientX, e.clientY] : null; }, true);
+  stage.addEventListener('pointerup', e => { if (!d0) return; const m = Math.hypot(e.clientX - d0[0], e.clientY - d0[1]); d0 = null; if (m < 6 && (steering() || ANT.on)) { down = null; steerClick(e.clientX, e.clientY); } }, true);
+  const pad = $('snakepad'); if (pad) { const set = (e, on) => { const b = e.target.closest?.('[data-sd]'); if (!on) { STEER.pad.x = STEER.pad.y = 0; return; } if (!b) return; e.preventDefault(); const [x, y] = b.dataset.sd.split(',').map(Number); STEER.pad.x = x; STEER.pad.y = y; if (!x && !y) { if (STEER.c) STEER.c.goal = null; if (ANT.c) ANT.c.goal = null; } };
     pad.addEventListener('pointerdown', e => set(e, true)); for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, e => set(e, false)); } }
 function setSnake(on) {
   SNAKE.on = on; $('snaketog') && ($('snaketog').checked = on);
@@ -9682,7 +9756,7 @@ function frame() {
   if (world) { computePose(dt); world.step(HSTEP, dt, 6); syncBones(); }
   else if (rig) applyPose(dt);
   if (rig) { poseFingers(dt); softStep(dt); stepGaze(dt); }
-  stepLife(dt); stepStudio(dt); U.uTime.value = performance.now() / 1000; updateHorns(); stepSnake(dt); stepLife2(dt); stepBreeze(); stepGym(dt); stepGymX(dt); stepPoseDrag(); stepPet(dt); stepStory(dt);
+  stepLife(dt); stepStudio(dt); U.uTime.value = performance.now() / 1000; updateHorns(); stepSnake(dt); stepAnt(dt); stepLife2(dt); stepBreeze(); stepGym(dt); stepGymX(dt); stepPoseDrag(); stepPet(dt); stepStory(dt);
   stepFocus(dt); stepZoom(dt); syncZoom();
   followCam(dt);
   { // the camera may sink right down to the floor and look up, but never below it
@@ -11007,6 +11081,7 @@ const _pe1 = new THREE.Vector3(), _pe2 = new THREE.Vector3(), _pf = new THREE.Ve
 function setPOV(on, mode = 'her') {
   if (!SK) return;
   if (on && mode === 'snake' && !SNAKE.on) return;
+  if (ANT.on && mode !== 'ant' && (on || POV.mode === 'ant')) { setAnt(false); if (!on) return; }
   if (on && POV.on) { // switching between her eyes and the snake's
     if (mode === POV.mode) return;
     POV.mode = mode; POV.yaw = POV.pitch = 0; POV.init = false; if (SNAKE.head) SNAKE.head.visible = mode !== 'snake'; hairRoot.visible = true; if (hornGrp) hornGrp.visible = true; povButtons();
@@ -11019,6 +11094,7 @@ function setPOV(on, mode = 'her') {
   else { const s = POV.saved; if (s) { camera.position.copy(s.p); controls.target.copy(s.t); camera.fov = s.fov; } camera.near = 0.02; controls.enabled = true; hairRoot.visible = true; if (hornGrp) hornGrp.visible = true; }
   camera.updateProjectionMatrix();
   if (on && mode === 'snake') { camera.near = 0.004; camera.updateProjectionMatrix(); showHint("Snake's view: drag to look round, scroll to change the view, press it again to leave", 2600); return; }
+  if (on && mode === 'ant') { camera.near = 0.0012; camera.updateProjectionMatrix(); showHint('Arrow keys walk and turn, Shift runs. Or click a place to go there. Drag to look, scroll to zoom.', 6500); return; }
   showHint(on ? 'First-person view: drag to look round, scroll to change the view, V to leave' : 'Back to the orbit view', 2200);
 }
 function povButtons() {
@@ -11043,6 +11119,7 @@ function stepSnakePOV(dt) {
 }
 function stepPOV(dt) {
   if (POV.on && POV.mode === 'snake') { stepSnakePOV(dt); return; }
+  if (POV.on && POV.mode === 'ant') { stepAntPOV(dt); return; }
   if (!POV.on || !eyes.length || !bonesObj.head) return;
   const u = SK.pelvis.u;
   _pe1.set(0, 0, 0); for (const e of eyes) _pe1.add(e.getWorldPosition(_pe2)); _pe1.divideScalar(eyes.length);
@@ -11100,7 +11177,7 @@ function useNearest() {
 }
 function stepKeys(dt) {
   if (!SK || world) return;
-  const ar = !steering(), f = (KEYS.w || ar && KEYS.arrowup ? 1 : 0) - (KEYS.s || ar && KEYS.arrowdown ? 1 : 0), t = (KEYS.a || ar && KEYS.arrowleft ? 1 : 0) - (KEYS.d || ar && KEYS.arrowright ? 1 : 0); // while you steer the snake, the arrows are its
+  const ar = !steering() && !ANT.on, f = (KEYS.w || ar && KEYS.arrowup ? 1 : 0) - (KEYS.s || ar && KEYS.arrowdown ? 1 : 0), t = (KEYS.a || ar && KEYS.arrowleft ? 1 : 0) - (KEYS.d || ar && KEYS.arrowright ? 1 : 0); // while you steer the snake, the arrows are its
   if (poolOn() && ACT.at === 'water') { swimKeys(dt, f, t); return; }
   const u = SK.pelvis.u, jumping = G.motion === 'jump' && time - (MSTART.jump ?? 0) < 1.8;
   if (f || t) { if (ACT.cur || ACT.at) actCancel(); ACT.q = []; AUTOW.on = false; }
@@ -11147,8 +11224,8 @@ addEventListener('blur', () => { for (const k in KEYS) KEYS[k] = false; });
 stage.addEventListener('pointerdown', e => { if (!POV.on || e.target !== canvas) return; e.stopImmediatePropagation(); POV.drag = {x: e.clientX, y: e.clientY}; canvas.setPointerCapture(e.pointerId); }, true);
 stage.addEventListener('pointermove', e => { if (!POV.on) return; if (POV.drag) { POV.yaw -= (e.clientX - POV.drag.x) * 0.005; POV.pitch = Math.max(-1.3, Math.min(1.3, POV.pitch - (e.clientY - POV.drag.y) * 0.005)); POV.drag = {x: e.clientX, y: e.clientY}; } e.stopImmediatePropagation(); }, true);
 stage.addEventListener('pointerup', e => { if (!POV.on) return; POV.drag = null; e.stopImmediatePropagation(); }, true);
-stage.addEventListener('wheel', e => { if (!POV.on || e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation(); POV.fov = Math.max(40, Math.min(100, POV.fov + Math.sign(e.deltaY) * 4)); camera.fov = POV.fov; camera.updateProjectionMatrix(); }, {capture: true, passive: false});
-function initPOV() { $('povbtn')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'her'), 'her')); $('snakepov')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'snake'), 'snake')); $('keyhelp')?.addEventListener('click', () => $('keys').hidden = !$('keys').hidden); }
+stage.addEventListener('wheel', e => { if (!POV.on || e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation(); if (POV.mode === 'ant' && !ANT.eye) { ANT.d = Math.max(0.5, Math.min(12, ANT.d * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); return; } POV.fov = Math.max(40, Math.min(100, POV.fov + Math.sign(e.deltaY) * 4)); camera.fov = POV.fov; camera.updateProjectionMatrix(); }, {capture: true, passive: false});
+function initPOV() { initAnt(); $('povbtn')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'her'), 'her')); $('snakepov')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'snake'), 'snake')); $('keyhelp')?.addEventListener('click', () => $('keys').hidden = !$('keys').hidden); }
 
 // ---- the steamed-up mirror: a film of condensation over the vanity mirror's glass, drawn into a small canvas
 // (white is fog). Her hand wipes it clear where it touches the glass; it fogs over again slowly, faster while the
@@ -12268,7 +12345,7 @@ const nFrames = n => new Promise(r => { const f = () => (--n <= 0 ? r() : reques
 function cloneU() {
   const o = {};
   for (const k in U) { const v = U[k].value; o[k] = {value: v && typeof v.clone === 'function' && !v.isTexture ? v.clone() : v}; }
-  if (o.uSel) o.uSel.value = -1; if (o.uHitK) o.uHitK.value = 0; o.uJigL?.value.set(0, 0, 0); o.uJigR?.value.set(0, 0, 0); if (o.uPaint) o.uPaint.value = null; for (const k of ['uT0', 'uT1', 'uT2', 'uT3', 'uTC', 'uTU', 'uTV', 'uTN']) o[k] = U[k]; o.uTatN = {value: 0}; o.uMole = U.uMole; o.uMoleN = {value: 0};
+  if (o.uSel) o.uSel.value = -1; if (o.uHitK) o.uHitK.value = 0; o.uJigL?.value.set(0, 0, 0); o.uJigR?.value.set(0, 0, 0); if (o.uPaint) o.uPaint.value = null; for (const k of ['uTA', 'uTG', 'uTC', 'uTU', 'uTV', 'uTN']) o[k] = U[k]; o.uTatN = {value: 0}; o.uMole = U.uMole; o.uMoleN = {value: 0};
   o.uHide?.value.set(0, 0, 0); // look-alikes wear neither garment
   o.uTime = U.uTime; if (U.uWet) o.uWet = {value: 0}; if (o.uLaugh) o.uLaugh.value = 0; if (o.uPout) o.uPout.value = 0; if (o.uYawn) o.uYawn.value = 0;
   return o;
@@ -12711,7 +12788,7 @@ function setPool(on) {
   POOL.on = on; if (POOL.grp) POOL.grp.visible = on; localStorage.setItem('bc_pool', on ? '1' : '0');
   document.querySelectorAll('.poolonly').forEach(e => e.hidden = !on);
   Object.assign(key.shadow.camera, on ? {left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 0.3, far: 18} : {left: -2, right: 2, top: 2.6, bottom: -1, near: 0.5, far: 12}); key.shadow.camera.updateProjectionMatrix();
-  key.shadow.radius = on ? 2 : 1; key.shadow.normalBias = on ? 0.06 : 0.05;
+  key.shadow.radius = on ? 2 : 1; key.shadow.normalBias = on ? 0.1 : 0.05; key.shadow.bias = on ? -0.0009 : -0.0003;
   if (on) { POOL.envOld ??= scene.environment; scene.environment = POOL.env; poolLights(); applyTheme(); controls.target.set(1.0, 0.9, 3.4); camera.position.set(3.6, 2.2, 8.6); controls.update(); }
   else { if (POOL.envOld) scene.environment = POOL.envOld; POOL.race = null; WET.k = 0; fill.groundColor.set('#6a5a50'); applyLight(false); }
   if ($('pooltog')) $('pooltog').checked = on;
