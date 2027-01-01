@@ -56,6 +56,11 @@ h2{font-size:13px;font-weight:600;color:var(--mute);margin:18px 0 8px}
 .row label{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:500}
 output{color:var(--mute);font-variant-numeric:tabular-nums}
 .row input[type=range]{width:100%;accent-color:var(--acc);height:30px;margin:0 0 6px}
+#lovenote{position:absolute;left:50%;bottom:10%;transform:translate(-50%,10px) rotate(-2deg);max-width:340px;background:#fffaf0;color:#5a2a3a;border-radius:6px;padding:22px 26px 16px;box-shadow:0 12px 40px rgba(0,0,0,.35);font:22px/1.35 "Segoe Script","Bradley Hand","Snell Roundhand","Brush Script MT",cursive;opacity:0;pointer-events:none;transition:opacity .6s,transform .6s;z-index:20;cursor:pointer}
+#lovenote.on{opacity:1;pointer-events:auto;transform:translate(-50%,0) rotate(-2deg)}#lovenote b{display:block;text-align:right;font-weight:400;font-size:18px;margin-top:10px;color:#c23a5c}
+#photobar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(20,20,24,.72);backdrop-filter:blur(8px);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;z-index:21;max-width:92%}
+#photobar .chip{color:#fff;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.25)}#photobar .chip.on{background:#fff;color:#111}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(0,0,0,.55) 100%);z-index:5}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:8px 14px;font-weight:500;font-size:14px;min-height:40px}
 .chip:hover{border-color:var(--acc)}
@@ -283,15 +288,37 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
           <button data-mot="ychild" data-cat="yoga" aria-pressed="false" hidden>Child's pose</button>
           <button data-mot="ylotus" data-cat="yoga" aria-pressed="false" hidden>Lotus meditation</button>
         </div>
+      <h2>Her</h2>
+      <div class="stack">
+      <label class="ctl" title="Her head turns to look at you, with a shy glance away now and then"><input type="checkbox" id="gazetog"> Eye contact</label>
+      <label class="ctl" title="Click her while she stands about: she answers (her hair, her hand, a tickle...)"><input type="checkbox" id="reacttog"> Reacts when you click her</label>
+      <label class="ctl" title="Close to her face in a move with you, hear her heartbeat and her breathing"><input type="checkbox" id="hearttog"> Heartbeat and breath up close</label>
+      </div>
+      <h2>Music</h2>
+      <div class="stack"><div class="chips" id="musbtns"></div>
+      <label class="ctl">Music volume <input type="range" id="musvol" min="0" max="1" step="0.01" value="0.5" aria-label="Music volume"></label></div>
       <h2>Scene</h2>
       <div class="stack">
       <label class="ctl" title="A bedroom round her: bed, sofa, carpet, full-length mirror and a window"><input type="checkbox" id="bedtog"> Bedroom</label>
       <label class="ctl" title="A night club: a stage with a dance pole, a lit dance floor, a bar and booths, moving lights"><input type="checkbox" id="clubtog"> Club</label>
       <label class="ctl" title="An open-air swimming pool on a sunny day: lanes, starting blocks, a springboard, loungers and umbrellas"><input type="checkbox" id="pooltog"> Swimming pool</label>
+      <label class="ctl" title="An open park: a big lawn to walk and run anywhere, a running track and an outdoor gym"><input type="checkbox" id="gymtog"> Park gym</label>
+      <div class="gymonly acts" id="gymacts" hidden>
+        <span class="acth">Equipment</span>
+        <button class="pill" data-gym="pullup">Pull-ups</button><button class="pill" data-gym="dips">Dips</button><button class="pill" data-gym="boxing">Punching bag</button><button class="pill" data-gym="curls">Dumbbell curls</button>
+        <span class="acth">On the mats</span>
+        <button class="pill" data-gym="squat">Squats</button><button class="pill" data-gym="lunge">Lunges</button><button class="pill" data-gym="pushup">Push-ups</button><button class="pill" data-gym="crunch">Crunches</button><button class="pill" data-gym="jjack">Jumping jacks</button><button class="pill" data-gym="yplank">Plank hold</button><button class="pill" data-gym="skip">Skipping rope</button><button class="pill" data-gym="yflow">Yoga flow</button>
+        <span class="acth">Track</span>
+        <button class="pill" data-gym="laps" title="Three laps round the running track">Run laps</button>
+      </div>
       <div class="bedonly acts" id="bedacts" hidden>
         <label class="ctl" title="The bedroom and the bathroom made one suite: a dressing passage past the sofa, and the bathroom behind a glass wall with a sliding door"><input type="checkbox" id="suitetog" checked> Suite with the bathroom next door</label>
         <span class="acth suiteonly" hidden>Suite routines</span>
         <button class="pill suiteonly" data-bed="rnight" hidden title="A bath, drying off with a towel, the lamps off, and to sleep">Night routine</button><button class="pill suiteonly" data-bed="rmorning" hidden title="Waking up, washing her face at the basin, the mirror, and the wardrobe">Morning routine</button>
+        <span class="acth">Moments</span>
+        <button class="pill" data-mom="dinner" title="Candles on the coffee table, the lamps off; she sits across from you, raises her glass and smiles">Candlelit dinner</button><button class="pill" data-mom="rain" title="Rain outside; she draws a heart on the misted glass and leans back against you">Rainy window</button><button class="pill" data-mom="stars" title="Lamps off, star lights and shooting stars on the ceiling, lying on the bed beside you">Stargazing</button><button class="pill" data-mom="note" title="She draws you a heart and hands you a little note">Love note</button>
+        <span class="acth">Outside the window</span>
+        <div class="chips" id="outT"></div><div class="chips" id="outW"></div>
         <span class="acth">TV</span>
         <button class="pill" data-bed="tv">TV on / off</button><button class="pill" data-bed="tvch">Change channel</button><button class="pill" data-bed="watchtv">Watch TV on the sofa</button>
         <span class="acth">With her friend</span>
@@ -434,8 +461,10 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <label class="pill tiltck" title="Loop the pelvic tilt slider from one end to the other"><input type="checkbox" id="tiltloop"> Tilt loop</label>
       <label class="pill tiltck" title="Her voice: spoken lines, whispers, giggles and laughs (uses the sound volume)"><input type="checkbox" id="voicetog"> Her voice</label>
       <label class="pill tiltck" title="She keeps talking to you: flirty whispers, teasing and sweet lines, every few seconds (needs Her voice on)"><input type="checkbox" id="talktog"> Flirty talk</label>
-      <label class="pill tiltck" title="Flirty mood: a soft smile and sway, a kiss, a giggle or a twirl every few seconds while she stands, and clingier talk"><input type="checkbox" id="moodtog"> Flirty mood</label>
+      <label class="pill tiltck" title="Her mood: how she stands, the little things she does every few seconds and what she says"><input type="checkbox" id="moodtog"> Mood</label>
+      <select class="pill" id="moodkind" aria-label="Her mood"><option value="flirty">Flirty</option><option value="sweet">Sweet</option><option value="playful">Playful</option><option value="sleepy">Sleepy</option></select>
       <button class="pill" id="capture" title="Save a picture of the view">Capture</button>
+      <button class="pill" id="photobtn" title="Photo mode: hide the panels, freeze her, pick a filter and save a picture (Esc to leave)" aria-pressed="false">Photo mode</button>
       <button class="pill" id="fullview" title="Frame her whole body (F)">Full view</button>
       <button class="pill" id="fullscreen" title="Full screen (Esc to leave)">Full screen</button>
       <button class="pill" id="povbtn" title="See through her eyes (V)" aria-pressed="false">POV</button>
