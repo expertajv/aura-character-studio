@@ -9,6 +9,7 @@ import * as CANNON from 'cannon-es';
 import {inv, ap, rot, rotT, add, sub, mul, norm, rng, dot, len} from './sdf.js';
 import * as A from './anatomy.js';
 import * as MHB from './mhbody.js';
+import {Skirt, bodyRadius} from './cloth.js';
 
 {
 const $ = id => document.getElementById(id);
@@ -132,7 +133,7 @@ probe.style.cssText = 'position:absolute;width:0;height:0;color:var(--stage)';
 document.body.append(probe);
 function applyTheme() {
   if (clubOn()) { scene.background = new THREE.Color('#050307'); scene.fog = new THREE.Fog('#0a0610', 6, 19); return; }
-  if (gymOn() && GYM.sky) { scene.background = GYM.sky; scene.fog = new THREE.Fog('#d6e8f3', 35, 120); return; }
+  if (gymOn() && GYM.sky) { scene.background = GYM.sky; scene.fog = new THREE.Fog(GX2.tsky?.fog ?? '#d6e8f3', 35, 120); return; }
   if (poolOn() && POOL.sky) { scene.background = POOL.sky; scene.fog = new THREE.Fog('#d6e8f3', 30, 95); return; }
   const c = new THREE.Color(typeof LT !== 'undefined' && LT.bg ? LT.bg : getComputedStyle(probe).color);
   scene.background = c;
@@ -560,6 +561,8 @@ const BUMP = `
   vec3 sp = -vViewPosition; vec3 sx = dFdx(sp), sy = dFdy(sp);
   float fade = 1.0 - smoothstep(0.6, 2.4, length(vViewPosition));
   vec2 dh = vec2(dFdx(hh), dFdy(hh)) * uBump * fade;
+  dh *= 1.0 - 0.85 * gCw;
+  { float px = length(fwidth(vOP)), kf = gCw * (1.0 - smoothstep(0.0004, 0.0012, px)); float kn = abs(sin(vOP.x * 2200.0 + 0.6 * sin(vOP.y * 700.0))) * abs(sin(vOP.y * 2600.0)); dh += vec2(dFdx(kn), dFdy(kn)) * 0.00005 * kf; }
   float lh = (gLH + gDropH * (1.0 - smoothstep(0.6, 1.8, length(vViewPosition)))) * (1.0 - gCw); dh += vec2(dFdx(lh), dFdy(lh));
   vec3 R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1) * faceDirection;
   vec3 gg = sign(det) * (dh.x * R1 + dh.y * R2); normal = normalize(abs(det) * normal - gg); }
@@ -1156,7 +1159,7 @@ function mhUpdate(full) {
       ...['browY', 'browAngle', 'browStyle', 'browThick', 'browLen', 'browArch', 'browDens', 'eyeY', 'eyeGap', 'eyeSize', 'headW', 'headL', 'foreH', 'face', 'faceAmt'].map(k => S.p[k])].join('|');
     if (hk !== hairKey) { hairKey = hk; buildStrands(); paint(); }
     else if (['mkLip', 'mkShadow', 'mkLiner', 'mkBlush', 'mkHi', 'mkCont'].some(k => S.p[k] > 0.001)) paint();
-    toeTips(); measureLimbs(r.pos);
+    toeTips(); measureLimbs(r.pos); for (const k of GKEYS) dropGarment(k); buildGarments();
   }
   for (const s of strands) s.bone = bonesObj[s.a.bone];
 }
@@ -1427,7 +1430,7 @@ function buildStrands() {
 // head, held to it and filling out as it gathers the hair, to the lower curve of the skull; from there it hangs free:
 // a chain of points with gravity, wind and collisions with her head, neck, shoulders, back and arms, drawn as three
 // bundles woven over and under each other and closed with a tie above a small loose tuft. Copies of her get the same.
-const BRAID = {main: null, cap: null, capMat: null, path: null, hw: 0.017, tex: null, tieGeo: null, tieMat: null, hide: false};
+const BRAID = {main: null, cap: null, capMat: null, path: null, hw: 0.017, tex: null, tieGeo: null, tieMat: null, hide: false, pony: false};
 const braidLenM = v => 0.12 + 0.68 * Math.min(1, Math.max(0, v ?? 0.55));
 const braidTxt = v => Math.round(braidLenM(+v) * 100) + ' cm';
 function braidTex() {
@@ -1509,11 +1512,11 @@ const _ring = Array.from({length: 8}, (_, j) => [Math.cos(2 * Math.PI * j / 7), 
 class Braid {
   // bo: her bones; parent: what the mesh hangs in (it is drawn in that space); path: from the start of the braid down
   // to where it leaves her nape, each point in the head's frame (h) and the neck's (n), carried by the neck by w; hw: half width
-  constructor(bo, parent, path, hw, color) {
-    this.bo = bo; this.bone = bo.head; this.parent = parent; this.len = 0.5; this.L = -1; this.setPath(path, hw);
-    const NS = this.NS = 90, RS = this.RS = 7, nv = 3 * NS * (RS + 1), idx = [];
+  constructor(bo, parent, path, hw, color, pony = BRAID.pony) {
+    this.bo = bo; this.bone = bo.head; this.parent = parent; this.len = 0.5; this.L = -1; this.setPath(path, hw); this.pony = !!pony;
+    const K = this.K = this.pony ? 9 : 3, NS = this.NS = 90, RS = this.RS = 7, nv = K * NS * (RS + 1), idx = [];
     this.pos = new Float32Array(nv * 3); this.nor = new Float32Array(nv * 3); this.ao = new Float32Array(nv * 3); this.uv = new Float32Array(nv * 2);
-    for (let k = 0; k < 3; k++) for (let i = 0; i < NS; i++) for (let j = 0; j <= RS; j++) {
+    for (let k = 0; k < K; k++) for (let i = 0; i < NS; i++) for (let j = 0; j <= RS; j++) {
       const v = (k * NS + i) * (RS + 1) + j; this.uv[2 * v] = j / RS * 2 + k * 0.37;
       if (i + 1 < NS && j < RS) { const b = v + RS + 1; idx.push(v, v + 1, b, v + 1, b + 1, b); }
     }
@@ -1577,7 +1580,7 @@ class Braid {
         const j = 3 * i, j0 = j - 3;
         // a braid is springy: each point leans toward the straight line through the two before it, firmest at her head
         const ax = i === 1 ? A[na - 2].x : P[j0 - 3], ay = i === 1 ? A[na - 2].y : P[j0 - 2], az = i === 1 ? A[na - 2].z : P[j0 - 1];
-        const ux = P[j0] - ax, uy = P[j0 + 1] - ay, uz = P[j0 + 2] - az, ul = Math.hypot(ux, uy, uz) || 1, kb = i === 1 ? 0.25 : 0.03 + 0.06 * (1 - i / n);
+        const ux = P[j0] - ax, uy = P[j0 + 1] - ay, uz = P[j0 + 2] - az, ul = Math.hypot(ux, uy, uz) || 1, kb = this.pony ? (i === 1 ? 0.5 : i === 2 ? 0.2 : 0.02 + 0.05 * (1 - i / n)) : i === 1 ? 0.25 : 0.03 + 0.06 * (1 - i / n);
         let px = P[j] + (P[j0] + ux / ul * seg - P[j]) * kb, py = P[j + 1] + (P[j0 + 1] + uy / ul * seg - P[j + 1]) * kb, pz = P[j + 2] + (P[j0 + 2] + uz / ul * seg - P[j + 2]) * kb;
         // its length (follow the leader; the leader takes back part of the correction as velocity)
         const ex = px - P[j0], ey = py - P[j0 + 1], ez = pz - P[j0 + 2], f = seg / (Math.hypot(ex, ey, ez) || 1e-9);
@@ -1620,13 +1623,18 @@ class Braid {
       Dd[3 * i] = ty * wz - tz * wy; Dd[3 * i + 1] = tz * wx - tx * wz; Dd[3 * i + 2] = tx * wy - ty * wx;
     }
     const pitch = 5.2 * hw, tuft = Math.min(0.055, 0.22 * Math.max(0.02, Lt - La)), sT = Lt - tuft, wT = 0.78, sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-    const pos = this.pos, nor = this.nor, ao = this.ao, uv = this.uv, Sk = this.Sk;
-    for (let k = 0; k < 3; k++) {
+    const pos = this.pos, nor = this.nor, ao = this.ao, uv = this.uv, Sk = this.Sk, K = this.K, pony = this.pony;
+    // a ponytail: the hair gathered in a tie high on the back of her head, then a full tail of locks that swells out
+    // past the tie and tapers to soft, slightly parted tips
+    const pR = s => { const f = Math.max(0, (s - La) / Math.max(1e-3, Lt - La)); return s < La ? 0.38 * hw : hw * (0.5 + 0.75 * sm(f / 0.16)) * (1 - 0.8 * Math.pow(f, 1.4)); };
+    for (let k = 0; k < K; k++) {
       // the centre of this strand all the way down: it crosses over and under the other two (a figure of eight
       // across the braid), gathers in at the tie and then splays a little into the tuft
       for (let i = 0; i < NS; i++) {
         const s = Lt * i / (NS - 1); let o1, o2;
-        if (s <= sT) {
+        if (pony) { const f = Math.max(0, (s - La) / Math.max(1e-3, Lt - La)), a = TAU * k / K + 0.5 * f + 0.25 * Math.sin(k * 2.3 + f * 4), R0 = pR(s), d = (k === 0 ? 0 : 0.62 * R0) * (1 + 0.5 * sm((f - 0.8) / 0.2) + 0.12 * Math.sin(k * 1.7 + f * 6));
+          o1 = Math.cos(a) * d; o2 = Math.sin(a) * d * 0.75; }
+        else if (s <= sT) {
           const wf = s < La ? 0.42 + 0.58 * sm(s / La) : 1 - (1 - wT) * (s - La) / Math.max(1e-3, sT - La), ga = 1 - 0.55 * sm((s - sT + 0.4 * pitch) / (0.4 * pitch)), ph = TAU * s / pitch + TAU * k / 3;
           o1 = 0.62 * hw * wf * ga * Math.sin(ph); o2 = 0.3 * hw * wf * ga * Math.sin(2 * ph);
         } else {
@@ -1637,7 +1645,7 @@ class Braid {
       }
       for (let i = 0; i < NS; i++) {
         const s = Lt * i / (NS - 1), a = Math.max(0, i - 1), b = Math.min(NS - 1, i + 1);
-        const rt = s <= sT ? 0.47 * hw * (s < La ? 0.42 + 0.58 * sm(s / La) : 1 - (1 - wT) * (s - La) / Math.max(1e-3, sT - La))
+        const rt = pony ? (k === 0 ? 0.62 : 0.5) * pR(s) * (s < La ? 1 : 1 - 0.35 * Math.pow(Math.max(0, (s - La) / Math.max(1e-3, Lt - La)), 2)) + 0.0006 : s <= sT ? 0.47 * hw * (s < La ? 0.42 + 0.58 * sm(s / La) : 1 - (1 - wT) * (s - La) / Math.max(1e-3, sT - La))
           : 0.47 * hw * wT * Math.pow(Math.max(0, 1 - (s - sT) / tuft), 0.8) * (1 + 0.35 * Math.sin(Math.PI * Math.min(1, (s - sT) / tuft * 1.6)));
         let tx = Sk[3 * b] - Sk[3 * a], ty = Sk[3 * b + 1] - Sk[3 * a + 1], tz = Sk[3 * b + 2] - Sk[3 * a + 2]; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
         let wx2 = Wd[3 * i], wy2 = Wd[3 * i + 1], wz2 = Wd[3 * i + 2]; const dw = wx2 * tx + wy2 * ty + wz2 * tz; wx2 -= tx * dw; wy2 -= ty * dw; wz2 -= tz * dw;
@@ -1658,14 +1666,15 @@ class Braid {
     }
     const G2 = this.mesh.geometry.attributes; G2.position.needsUpdate = G2.normal.needsUpdate = G2.color.needsUpdate = G2.uv.needsUpdate = true;
     // the tie, round the gathered strands
-    const iT = Math.min(NS - 1, Math.round(sT / Lt * (NS - 1))), rT = 0.62 * hw;
+    const iT = Math.min(NS - 1, Math.round((pony ? La : sT) / Lt * (NS - 1))), rT = pony ? 0.5 * hw : 0.62 * hw;
     this.tie.position.set(C[3 * iT], C[3 * iT + 1], C[3 * iT + 2]); this.tie.quaternion.setFromUnitVectors(_bY, _bv.set(T[3 * iT], T[3 * iT + 1], T[3 * iT + 2]));
-    this.tie.scale.set(rT, 0.009, rT);
+    this.tie.scale.set(rT, pony ? 0.014 : 0.009, rT);
   }
   dispose() { this.parent.remove(this.mesh, this.tie); this.mesh.geometry.dispose(); this.mat.dispose(); }
 }
 // her scalp shell and braid, fitted to her head: the profile of the back of her skull along the middle gives the
 // braid's path, and every scalp vertex gets how much hair covers it and its direction from the skull's centre
+function syncHairStyle() { document.querySelectorAll('[data-hstyle]').forEach(b => { const on = b.dataset.hstyle === (S.p.hairStyle || 'braid'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
 function buildBraid() {
   const ce = cache.body;
   if (!ce || !act.head || !bonesObj.head) { if (BRAID.cap) BRAID.cap.visible = false; if (BRAID.main) BRAID.main.mesh.visible = BRAID.main.tie.visible = false; return; }
@@ -1688,8 +1697,10 @@ function buildBraid() {
   const R = th => { const f = Math.min(NB - 1.001, Math.max(0, (th - T0) / (T1 - T0) * NB - 0.5)), i = Math.floor(f); return rs[i] + (rs[i + 1] - rs[i]) * (f - i); };
   // the path, 2 mm of shell plus half the braid off the skin; low on the nape the neck carries it as it does the skin there
   const hw = 0.017 * u, path = [], BX = boneX(HV), iH = restInv('head'), iN = restInv('neck'), si = ce.geo.attributes.skinIndex.array, sw = ce.geo.attributes.skinWeight.array, v3 = new THREE.Vector3();
-  for (let k = 0; k < 11; k++) {
-    const t = k / 10, th = th0 + (th1 - th0) * t, r = R(th) + 0.0035 + 0.5 * hw * (0.42 + 0.58 * t * t * (3 - 2 * t));
+  const pony = BRAID.pony = S.p.hairStyle === 'pony', NP = pony ? 6 : 11, thE = pony ? 1.3 : th1;
+  for (let k = 0; k < NP; k++) {
+    // (the ponytail: six points up over the crown to the tie, the last lifted off the head where the hair gathers)
+    const t = k / (NP - 1), th = th0 + (thE - th0) * t, r = pony ? R(th) + 0.0035 + 0.38 * hw + (k === NP - 1 ? 0.028 * u : k === NP - 2 ? 0.006 * u : 0) : R(th) + 0.0035 + 0.5 * hw * (0.42 + 0.58 * t * t * (3 - 2 * t));
     const q = ap(BX, [0, c[1] + r * Math.cos(th), c[2] - r * Math.sin(th)]);
     const b0 = Math.min(NB - 1, Math.max(0, Math.floor((th - T0) / (T1 - T0) * NB))); let vv = -1;
     for (let o = 0; o < NB && vv < 0; o++) vv = b0 + o < NB && rv[b0 + o] >= 0 ? rv[b0 + o] : b0 - o >= 0 && rv[b0 - o] >= 0 ? rv[b0 - o] : -1;
@@ -1716,7 +1727,8 @@ function buildBraid() {
   g.setDrawRange(0, m); g.index.needsUpdate = true;
   g.attributes.cw.array.set(cw); g.attributes.cw.needsUpdate = true; g.attributes.cd.array.set(cd); g.attributes.cd.needsUpdate = true; g.attributes.hp.array.set(hp); g.attributes.hp.needsUpdate = true;
   BRAID.path = path; BRAID.hw = hw; BRAID.cap.visible = true;
-  if (BRAID.main) BRAID.main.setPath(path, hw); else BRAID.main = new Braid(bonesObj, hairRoot, path, hw);
+  if (BRAID.main && BRAID.main.pony !== pony) { const L = BRAID.main.len; BRAID.main.dispose(); BRAID.main = null; }
+  if (BRAID.main) BRAID.main.setPath(path, hw); else BRAID.main = new Braid(bonesObj, hairRoot, path, hw, undefined, pony);
   BRAID.main.mesh.visible = BRAID.main.tie.visible = true;
 }
 // ---------------- body colliders (for the braid) ----------------
@@ -1783,6 +1795,212 @@ function ellAround(b, test, grow) {
   return any ? {bone: b, c: [0, 1, 2].map(k => (lo[k] + hi[k]) / 2), r: [0, 1, 2].map(k => (hi[k] - lo[k]) / 2 * grow + 0.005)} : null;
 }
 // thin ellipsoid slices stacked along bone b's y axis, each as wide as the body at its own height,
+// Garments simulated as fabric: skirts hang from the hips, tops from the bust line down (above the bust a top is
+// painted on the skin, where real fabric clings anyway). Each is a tube of cloth (cloth.js) pinned to one bone.
+// skirts: length as a fraction of hip to ankle, how much the hem flares, and how loose the fabric sits
+const SKIRTS = {skirt_micro: [0.25, 0.09, 0.014], skirt_mini: [0.42, 0.09, 0.014], skirt_midi: [0.78, 0.09, 0.014], skirt_long: [0.97, 0.09, 0.014],
+  skirt_pleated: [0.36, 0.32, 0.016], skirt_pencil: [0.5, 0.06, 0.024], skirt_aline: [0.55, 0.2, 0.015], skirt_tutu: [0.4, 0.55, 0.02],
+  skirt_wrap: [0.62, 0.14, 0.015], skirt_skater: [0.36, 0.42, 0.015]};
+const SKIRT_LEN = Object.fromEntries(Object.entries(SKIRTS).map(([k, v]) => [k, v[0]]));
+// dresses hang from the bust like a top, to the knee or the ankle, and need no bottom
+const DRESS = {dress_slip: 'knee', dress_maxi: 'ankle', sundress: 'midi', gown: 'floor'};
+const TOP_SIM = {tank: 'long', tee: 'long', long: 'long', halter: 'long', offshoulder: 'long', dress_slip: 'dress', dress_maxi: 'dress', wrap: 'long', hoodie: 'long', blouse: 'long', cami: 'long', sundress: 'dress', gown: 'dress'};
+const FULL_TOP = new Set(['dress_slip', 'dress_maxi', 'bodycon', 'sundress', 'gown']); // dresses: picking one clears the bottom
+const GARM = {top: null, bottom: null, legL: null, legR: null};
+// loose trousers: each leg is its own tube of fabric hanging from the upper thigh; [pad, flare] (flare may depend on height)
+const LEGS = {cargo: [0.022, -0.09], palazzo: [0.03, 0.14], joggers: [0.018, 'cuff'], flares: [0.012, 'bell']};
+const GKEYS = ['top', 'bottom', 'legL', 'legR'];
+// fabrics: how it shines and how it moves. rough/sheen/sheenR for the look; damp, light (weight) and aero (air) for the motion
+const FABRICS = {cotton: {n: 'Cotton', rough: 0.86, sheen: 0.3, sr: 0.8, damp: 0.985, light: 1, aero: 0.4},
+  linen: {n: 'Linen', rough: 0.92, sheen: 0.22, sr: 0.85, damp: 0.982, light: 0.95, aero: 0.6},
+  silk: {n: 'Silk', rough: 0.36, sheen: 0.95, sr: 0.35, damp: 0.993, light: 0.75, aero: 1.4},
+  satin: {n: 'Satin', rough: 0.26, sheen: 1, sr: 0.22, damp: 0.99, light: 0.85, aero: 1},
+  chiffon: {n: 'Chiffon', rough: 0.6, sheen: 0.6, sr: 0.5, damp: 0.994, light: 0.55, aero: 2, sheer: 0.9},
+  knit: {n: 'Knit', rough: 0.95, sheen: 0.5, sr: 0.95, damp: 0.978, light: 1.2, aero: 0.2},
+  denim: {n: 'Denim', rough: 0.95, sheen: 0.12, sr: 0.9, damp: 0.97, light: 1.5, aero: 0},
+  leather: {n: 'Leather', rough: 0.42, sheen: 0.1, sr: 0.5, damp: 0.965, light: 1.7, aero: 0}};
+const fabric = () => FABRICS[S.p.fabric] ?? FABRICS.cotton;
+// fit: 0 close, 0.5 regular, 1 loose. It scales how far the fabric stands off the body and adds flare
+const fitPad = p => p * (0.45 + 2.2 * (S.p.fit ?? 0.5)), fitFl = () => ((S.p.fit ?? 0.5) - 0.5) * 0.14;
+// thin ellipsoid slices stacked along bone b's y axis, each as wide as the body at its own height,
+// so the fabric follows the waist in and the hips out instead of ballooning around one big ellipsoid
+function ellSlabs(b, test, grow, step = 0.03) {
+  const pos = cache.body.m.pos, nb = MH.nBody, inv = restInv(b), v3 = new THREE.Vector3(), bins = new Map();
+  for (let v = 0; v < nb; v++) {
+    if (!test(v)) continue;
+    v3.set(pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]).applyMatrix4(inv);
+    const k = Math.round(v3.y / step); let B = bins.get(k);
+    if (!B) bins.set(k, B = {x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9});
+    B.x0 = Math.min(B.x0, v3.x); B.x1 = Math.max(B.x1, v3.x); B.z0 = Math.min(B.z0, v3.z); B.z1 = Math.max(B.z1, v3.z);
+  }
+  const out = [];
+  for (const [k, B] of bins) {
+    if (B.x1 - B.x0 < 0.02) continue;
+    out.push({bone: b, c: [(B.x0 + B.x1) / 2, k * step, (B.z0 + B.z1) / 2], r: [(B.x1 - B.x0) / 2 * grow + 0.004, step * 1.3, (B.z1 - B.z0) / 2 * grow + 0.004]});
+  }
+  return out;
+}
+// a tube of cloth from height top down to hem, at least pad outside the body, pinned to bone
+function makeTube(bone, top, hem, firstPad, pad, flare, only) {
+  const pos = cache.body.m.pos, dom = cache.body.info.dom, nb = MH.nBody;
+  const arms = new Set(['upperArm', 'forearm', 'hand'].flatMap(t => ['_L', '_R'].map(sd => A.BONES.indexOf(t + sd))));
+  const skip = only ? v => !only.has(dom[v]) : v => arms.has(dom[v]);
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (let v = 0; v < nb; v++) {
+    const y = pos[3 * v + 1]; if (y < top - 0.02 || y > top + 0.02 || skip(v)) continue;
+    x0 = Math.min(x0, pos[3 * v]); x1 = Math.max(x1, pos[3 * v]); z0 = Math.min(z0, pos[3 * v + 2]); z1 = Math.max(z1, pos[3 * v + 2]);
+  }
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, bins = 48, rows = Math.max(3, Math.round((top - hem) / 0.03)), rings = [];
+  let prev = null;
+  for (let i = 0; i <= rows; i++) {
+    const y = top - (top - hem) * i / rows, reach = bodyRadius(pos, nb, skip, cx, cz, y - 0.02, y + 0.02, bins), r = new Float32Array(bins);
+    for (let j = 0; j < bins; j++) {
+      const need = reach[j] + (i ? pad : firstPad);
+      r[j] = prev ? Math.max(prev[j] + (typeof flare === 'function' ? flare(y) : flare) * (top - hem) / rows, need) : need;
+    }
+    const sm = new Float32Array(bins);
+    for (let j = 0; j < bins; j++) sm[j] = i === 0 ? (r[j] * 2 + r[(j + 1) % bins] + r[(j + bins - 1) % bins]) / 4 : Math.max(r[j], (r[(j + 1) % bins] + r[(j + bins - 1) % bins] + r[(j + 2) % bins] + r[(j + bins - 2) % bins]) / 4);
+    rings.push({y, r: sm}); prev = sm;
+  }
+  const sim = new Skirt(rings, bins), inv = restInv(bone), v3 = new THREE.Vector3(), L = sim.local;
+  for (let k = 0; k < L.length; k += 3) { v3.set(L[k] + cx, L[k + 1], L[k + 2] + cz).applyMatrix4(inv); L[k] = v3.x; L[k + 1] = v3.y; L[k + 2] = v3.z; }
+  return sim;
+}
+function dropGarment(k) {
+  const g = GARM[k]; if (!g) return;
+  scene.remove(g.mesh); g.mesh.geometry.dispose(); g.mat.dispose(); GARM[k] = null;
+}
+function buildGarments() {
+  if (!MH || !SK || !cache.body) return;
+  if (S.p.clothSim === false) { for (const k of GKEYS) dropGarment(k); U.uSim.value.set(0, 0); return; }
+  const shapeKey = [hairKey, S.p.mWeight, S.p.hips, S.p.glutes, S.p.thighs, S.p.hipWidth, S.p.thighGap, S.p.cup, S.p.bust, S.p.waist, S.p.belly, S.p.fabric, S.p.fit].join('|');
+  const u = SK.pelvis.u ?? 1, dom = cache.body.info.dom, brW = cache.body.info.brW, pos = cache.body.m.pos, nb = MH.nBody;
+  const skirtTop = SK.pelvis.t[1] + 0.085 * u;
+  // bottom: skirts
+  const bk = SKIRT_LEN[S.p.bottom] ? S.p.bottom + '|' + shapeKey : '';
+  if ((GARM.bottom?.key ?? '') !== bk) {
+    dropGarment('bottom');
+    if (bk) {
+      const ank = (SK.foot_L.t[1] + SK.foot_R.t[1]) / 2, hem = skirtTop - (skirtTop - ank) * SKIRT_LEN[S.p.bottom];
+      const pb = A.BONES.indexOf('pelvis');
+      GARM.bottom = {key: bk, bone: 'pelvis', col: 'botCol', sim: makeTube('pelvis', skirtTop, hem, 0.0015, fitPad(SKIRTS[S.p.bottom][2]), SKIRTS[S.p.bottom][1] + fitFl()),
+        ells: ellSlabs('pelvis', v => dom[v] === pb, 1.07),
+        caps: [['forearm_L', 'hand_L', 1], ['forearm_R', 'hand_R', 1], ['thigh_L', 'shin_L'], ['shin_L', 'foot_L'], ['thigh_R', 'shin_R'], ['shin_R', 'foot_R']]};
+      GARM.bottom.sim.shellRows = 5;
+    }
+  }
+  // loose trousers: one simulated tube per leg, from the upper thigh to the ankle; the painted waistband covers the rest
+  const lk = LEGS[S.p.bottom] ? S.p.bottom + '|' + shapeKey : '';
+  if ((GARM.legL?.key ?? '') !== lk) {
+    dropGarment('legL'); dropGarment('legR');
+    if (lk) {
+      const [pad, fl] = LEGS[S.p.bottom];
+      for (const sd of ['L', 'R']) {
+        const only = new Set(['thigh_', 'shin_', 'foot_'].map(t => A.BONES.indexOf(t + sd)));
+        const top = SK['thigh_' + sd].t[1] - 0.13 * u, ank = SK['foot_' + sd].t[1], hem = ank + 0.015 * u;
+        const kn = SK['shin_' + sd].t[1];
+        const flare = fl === 'cuff' ? y => (y < ank + 0.1 * u ? -0.5 : -0.06) : fl === 'bell' ? y => (y > kn ? -0.16 : -0.16 + 0.5 * Math.min(1, (kn - y) / (kn - ank))) : fl;
+        GARM['leg' + sd] = {key: lk, bone: 'thigh_' + sd, col: 'botCol', fade: true, sim: makeTube('thigh_' + sd, top, hem, pad * 0.6, fitPad(pad), typeof flare === 'function' ? y => flare(y) + fitFl() : flare + fitFl(), only), ells: [],
+          caps: [['thigh_L', 'shin_L'], ['shin_L', 'foot_L'], ['thigh_R', 'shin_R'], ['shin_R', 'foot_R'], ['forearm_L', 'hand_L', 1], ['forearm_R', 'hand_R', 1]]};
+      }
+    }
+  }
+  // top: from the bust line down to its hem (tucked over a skirt's waistband)
+  const tk = TOP_SIM[S.p.top] ? [S.p.top, shapeKey, S.p.bottom].join('|') : '';
+  if ((GARM.top?.key ?? '') !== tk) {
+    dropGarment('top');
+    if (tk) {
+      let apex = -1e9, ay = 0;
+      for (let v = 0; v < nb; v++) if (brW[v] > 0.4 && pos[3 * v + 2] > apex) { apex = pos[3 * v + 2]; ay = pos[3 * v + 1]; }
+      const kind = TOP_SIM[S.p.top], top = ay + (kind === 'band' ? 0.065 : 0.06) * u;
+      let hem = kind === 'band' ? ay - 0.065 * u : kind === 'short' ? top - 0.1 * u : SK.pelvis.t[1] + 0.03 * u;
+      const dress = DRESS[S.p.top];
+      const kneeY = (SK.shin_L.t[1] + SK.shin_R.t[1]) / 2, ankY = (SK.foot_L.t[1] + SK.foot_R.t[1]) / 2;
+      if (dress) hem = dress === 'knee' ? kneeY + 0.04 * u : dress === 'midi' ? kneeY * 0.45 + ankY * 0.55 + 0.04 * u : dress === 'floor' ? ankY - 0.02 * u : ankY + 0.07 * u;
+      // the gown: fitted to the hips, then a full, wide skirt of light fabric to the floor
+      const hipY = SK.pelvis.t[1] + 0.04 * u, flare = dress ? y => (y > hipY ? -0.25 : dress === 'knee' ? 0.12 : dress === 'midi' ? 0.17 : dress === 'floor' ? 0.34 : 0.1) : () => -0.25;
+      if (SKIRT_LEN[S.p.bottom]) hem = Math.max(hem, skirtTop + 0.006); // ends just above the waistband; the painted top fills the rest
+      const ab = A.BONES.indexOf('abdomen'), pb = A.BONES.indexOf('pelvis');
+      GARM.top = {key: tk, bone: 'chest', col: 'topCol', sim: makeTube('chest', top, hem, 0.0035, fitPad(dress === 'floor' ? 0.02 : dress ? 0.015 : 0.012), y => flare(y) + fitFl()),
+        ells: [...ellSlabs('abdomen', v => dom[v] === ab, 1.04), ...ellSlabs('pelvis', v => dom[v] === pb, 1.03),
+          ellAround('breast_L', v => brW[v] > 0.5 && pos[3 * v] > 0, 1.16), ellAround('breast_R', v => brW[v] > 0.5 && pos[3 * v] < 0, 1.16)].filter(Boolean),
+        // forearms and hands push the fabric inward (see 'in' in cloth.js), so it stays between hand and hip
+        caps: [['forearm_L', 'hand_L', 1], ['forearm_R', 'hand_R', 1], ...(dress ? [['thigh_L', 'shin_L'], ['shin_L', 'foot_L'], ['thigh_R', 'shin_R'], ['shin_R', 'foot_R']] : [])]};
+    }
+  }
+  { const f = fabric(); for (const k of GKEYS) if (GARM[k] && !GARM[k].fab) { GARM[k].fab = 1; Object.assign(GARM[k].sim, {aero: f.aero, damp: f.damp, light: f.light}); } }
+  for (const k of GKEYS) {
+    const g = GARM[k]; if (!g || g.mesh) continue;
+    const f = fabric();
+    g.mat = new THREE.MeshPhysicalMaterial({roughness: f.rough, sheen: f.sheen, sheenRoughness: f.sr, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1});
+    if (f.sheer) Object.assign(g.mat, {transparent: true, opacity: f.sheer});
+    // drawn from a copy with the first column repeated at the end, so the fabric has a seam
+    const geo = new THREE.BufferGeometry(), W = g.sim.W, Hh = g.sim.H, W1 = W + 1, uv = new Float32Array(W1 * Hh * 2), ix = [];
+    g.posR = new Float32Array(W1 * Hh * 3);
+    for (let i = 0; i < Hh; i++) for (let j = 0; j < W1; j++) { uv[2 * (i * W1 + j)] = j / W; uv[2 * (i * W1 + j) + 1] = 1 - i / (Hh - 1); }
+    for (let i = 0; i + 1 < Hh; i++) for (let j = 0; j < W; j++) { const a = i * W1 + j, b = a + 1, c = a + W1, d = c + 1; ix.push(a, c, b, b, c, d); }
+    geo.setAttribute('position', new THREE.BufferAttribute(g.posR, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(ix);
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
+    // a fine woven grain and a darker stitched hem, so it reads as cloth and not as plastic
+    const weave = S.p.fabric === 'leather' ? 0 : S.p.fabric === 'denim' ? 1 : S.p.fabric === 'knit' ? 0.7 : 0.35;
+    g.mat.onBeforeCompile = sh => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+{ float wx = sin(vUv.x * ${(W * 14).toFixed(1)}) * sin(vUv.y * ${(Hh * 14).toFixed(1)}); diffuseColor.rgb *= 1.0 - ${(0.05 * weave).toFixed(3)} * (0.5 + 0.5 * wx);
+  float hem = 1.0 - smoothstep(0.0, ${(1.6 / Hh).toFixed(4)}, vUv.y); diffuseColor.rgb *= 1.0 - 0.18 * hem; }`);
+    };
+    g.mat.defines = {USE_UV: ''};
+    if (k === 'top' || g.fade) {
+      const n = W1 * Hh, col = new Float32Array(n * 4).fill(1);
+      for (let v = 0; v < n; v++) { const row = Math.floor(v / W1); col[4 * v + 3] = row === 0 ? 0 : row === 1 ? 0.55 : 1; } // fades over the upper chest, fully opaque from the bust down
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+      Object.assign(g.mat, {vertexColors: true, transparent: true, depthWrite: true});
+    }
+    g.mesh = new THREE.Mesh(geo, g.mat); g.mesh.castShadow = true; g.mesh.receiveShadow = true; g.mesh.frustumCulled = false;
+    g.mesh.userData.group = 'cloth';
+    scene.add(g.mesh);
+  }
+  U.uSim.value.set(GARM.top ? 1 : 0, GARM.bottom ? 1 : 0);
+}
+const _cgp = new THREE.Vector3(), _cgq = new THREE.Vector3(), _cgmi = new THREE.Matrix4();
+function stepGarments(dt) {
+  const w = G.wind * 4, wind = [w * (0.8 + 0.3 * Math.sin(time * 1.1)), 0, w * 0.3 * Math.cos(time * 0.8)];
+  for (const k of GKEYS) {
+    const g = GARM[k]; if (!g) continue;
+    g.mat.color.set(S.p[g.col]);
+    const cols = [];
+    const ctr = bonesObj.pelvis.getWorldPosition(new THREE.Vector3());
+    for (const [a, b, inward] of g.caps) {
+      if (!act[a] || !LIMB_R[a]) continue;
+      const leg = a.startsWith('thigh') || a.startsWith('shin'), pa = bonesObj[a].getWorldPosition(_cgp), pb = bonesObj[b].getWorldPosition(_cgq);
+      // the top of the thigh is buried in the hip: starting the capsule there at full width pushed skirts and dresses
+      // out into a bell, so it starts a third of the way down, at the thigh's own width there
+      let ra = LIMB_R[a][0] + (leg ? 0.008 : 0.01);
+      if (a.startsWith('thigh')) { pa.lerp(pb, 0.2); ra = g.fade && k !== 'top' ? LIMB_R[a][0] * 0.6 + LIMB_R[a][1] * 0.4 + 0.008 : LIMB_R[a][0] * 0.8 + LIMB_R[a][1] * 0.2 + 0.02; } // trouser legs hug the thigh closer
+      if (inward) pb.lerp(pa, -0.6); // reach past the wrist to cover the hand
+      let aw = null;
+      if ((k === 'legL' || k === 'legR') && leg && !a.endsWith(k.slice(-1))) { // the other leg of a pair of trousers
+        const own = bonesObj['thigh_' + k.slice(-1)].position, oth = bonesObj['thigh_' + (k === 'legL' ? 'R' : 'L')].position;
+        const hx = own.x - oth.x, hz = own.z - oth.z, hl = Math.hypot(hx, hz) || 1; aw = [hx / hl, hz / hl];
+      }
+      cols.push({a: pa.toArray(), b: pb.toArray(), ra, rb: LIMB_R[a][1] + (leg ? 0.016 : 0.008), in: inward ? [ctr.x, ctr.z] : null, aw});
+    }
+    for (const el of g.ells) {
+      const mw = bonesObj[el.bone].matrixWorld;
+      cols.push({c: el.c, r: el.r, M: mw.elements, Mi: _cgmi.copy(mw).invert().elements.slice()});
+    }
+    const e = bonesObj[g.bone].matrixWorld.elements, P = g.sim.P;
+    // a jump in position (a reset or a drop) restarts the fabric where she is instead of flinging it
+    if (g.sim.init && Math.hypot(e[12] - P[0], e[13] - P[1], e[14] - P[2]) > 0.8) g.sim.init = false;
+    g.sim.sub = PERF.on ? 2 : 3;
+    g.sim.step(Math.min(dt, 1 / 30), e, cols, G.grav, wind);
+    { const W = g.sim.W, W1 = W + 1, Hh = g.sim.H, R2 = g.posR;
+      for (let i = 0; i < Hh; i++) { R2.set(P.subarray(3 * i * W, 3 * (i + 1) * W), 3 * i * W1); R2[3 * (i * W1 + W)] = P[3 * i * W]; R2[3 * (i * W1 + W) + 1] = P[3 * i * W + 1]; R2[3 * (i * W1 + W) + 2] = P[3 * i * W + 2]; } }
+    g.mesh.geometry.attributes.position.needsUpdate = true;
+    g.mesh.geometry.computeVertexNormals();
+  }
+}
 // so the fabric follows the waist in and the hips out instead of ballooning around one big ellipsoid
 function hairBounds(cols) {
   for (const c of cols) {
@@ -1830,6 +2048,7 @@ function paint() {
   matSk.color.copy(sk); matRg.color.copy(sk); matHF.color.copy(sk); U.uCloth.value.set(S.p.cloth); U.uC1.value.set(S.p.topCol); U.uC2.value.set(S.p.botCol);
   U.uWear.value.set(A.wearId('base', S.p.base), A.wearId('top', S.p.top), A.wearId('bottom', S.p.bottom));
   U.uKeep.value = S.p.baseUnder === 'show' ? 1 : 0; applySkin(); applyMakeup();
+  buildGarments();
   U.uBrowC.value.set(S.p.hair).multiplyScalar(Math.max(0.15, 0.95 - 0.35 * (S.p.browDark - 1)));
   const rr = [0.6 * hr.r / Math.max(sk.r, 1e-3), 0.6 * hr.g / Math.max(sk.g, 1e-3), 0.6 * hr.b / Math.max(sk.b, 1e-3)].map(v => Math.min(v, 4));
   for (const g in cache) {
@@ -6527,7 +6746,8 @@ function musTick() {
       if (s === 0 || s === 10) musHit(t, 'kick'); if (s === 4 || s === 12) musHit(t, 'snare'); if (s % 2 === 0) musHit(t, 'hat');
       if (s === 0 || s === 7) for (const m of ch) musNote(t + 0.02 * Math.random(), m, sp * 7, 'triangle', 0.035, 0.005);
       if (s === 0 || s === 8) musNote(t, ch[0] - 12, sp * 6, 'sine', 0.12, 0.01);
-    } else {
+    } else if (MUS.tr === 'workout') musWorkout(t, s, ch, sp);
+    else {
       if ([0, 3, 6, 10, 12].includes(s)) musHit(t, 'clave'); musHit(t, 'shaker');
       if (s === 0 || s === 6 || s === 8 || s === 14) musNote(t, ch[s === 6 || s === 14 ? 1 : 0] - 12, sp * 3, 'sine', 0.13, 0.01);
       if (s % 2 === 1) musNote(t, ch[(s >> 1) % ch.length] + 12, sp * 2.5, 'sawtooth', 0.012, 0.003);
@@ -6761,6 +6981,7 @@ function gymGo(k) {
   AUTOW.on = false;
   if (k === 'laps') { const P = GYM_LAP, i0 = P.reduce((b, p, i) => Math.hypot(p[0] - ROOT.x, p[1] - ROOT.z) < Math.hypot(P[b][0] - ROOT.x, P[b][1] - ROOT.z) ? i : b, 0), q = [];
     for (let n = 0; n < P.length * 3; n++) q.push({walk: P[(i0 + n) % P.length], run: true}); q.push({play: 'idle', t: 0.1}); ACT.q = q; ACT.cur = null; return; }
+  if (GXM.includes(k) && gymGoX(k)) return;
   const sk = Object.keys(GYM_ST).find(s => GYM_ST[s].ex.includes(k)); if (!sk) return;
   const S = GYM_ST[sk];
   ACT.q = [{walk: S.at}, {face: S.face}, {fn: () => { ACT.at = 'gym'; if (sk === 'bar' || sk === 'dip') gymFit(); if (VOICE.on && Math.random() < 0.5) cue(['say:Let\'s go!', 'say:Watch this.', 'say:Count for me?', 'giggle'][Math.random() * 4 | 0]); }}, {play: k}];
@@ -6823,7 +7044,7 @@ Object.assign(MOTIONS, {
     return {br: 0.6, gnd: 1, flr: 1, off: [0, 0, 0], laugh: 0.1, r: GX(A, B, k)};
   },
   jjack(t) { // jumping jacks: arms swinging up over her head as the feet jump apart, and back together
-    const lt = pT('jjack', t), th = TAU * lt / 0.95, k = 0.5 - 0.5 * Math.cos(th), hop = Math.abs(Math.sin(th));
+    const lt = pT('jjack', t), th = TAU * lt / gB(0.95), k = 0.5 - 0.5 * Math.cos(th), hop = Math.abs(Math.sin(th));
     const A = {upperArm_L: [0, 0, 0.12], upperArm_R: [0, 0, -0.12]};
     const B = {upperArm_L: [0, 0, 2.75], upperArm_R: [0, 0, -2.75], forearm_L: [-0.1, 0, 0], forearm_R: [-0.1, 0, 0], thigh_L: [0, 0, 0.3], thigh_R: [0, 0, -0.3], foot_L: [0, 0, -0.3], foot_R: [0, 0, 0.3], head: [-0.05, 0, 0]};
     return {br: 0.4 * Math.sin(th), air: 0.08 * hop, off: [0, 0, 0], laugh: 0.35, r: GX(A, B, k)};
@@ -6872,6 +7093,730 @@ const GYM_BLK = (() => { const b = [], B = (x, z, hx, hz) => b.push([x - hx, x +
   B(s.rack.at[0], s.rack.at[1] - 0.72, 0.72, 0.2); // the dumbbell rack
   for (const [x, z] of [[-6.5, 4.2], [6.5, 4.2], [0, 9.6]]) B(x, z, 0.82, 0.24); // benches
   return b; })();
+
+// =========================== more in the park gym ===========================
+// More equipment round the rubber floor (treadmill, exercise bike, battle ropes, monkey bars, bench press, squat
+// rack, kettlebells, balance beam, plyo box, resistance bands, cable machine); workouts that count: reps and sets
+// she counts aloud, tiring as she goes, resting between sets, whole plans and a fitness watch; games on the open
+// lawn: sprint races against two look-alike friends, warm-up drills, a ball and a frisbee, tug of war; and the
+// park itself: time of day with lamps at night, drizzle and falling leaves, people working out and a coach, a gym
+// outfit with a headband and trainers, and a workout track the jumping keeps time with.
+const GX2 = {speed: +(localStorage.getItem('bc_gspd') ?? 1), wt: localStorage.getItem('bc_gwt') || 'mid', tod: localStorage.getItem('bc_gtod') || 'midday', wx: localStorage.getItem('bc_gwx') || 'clear',
+  people: localStorage.getItem('bc_gppl') !== '0', count: localStorage.getItem('bc_gcnt') !== '0', built: false, fit: null, ph: 0, boxH: 0.45, tread: null, belt: null, bike: null, pedal: null, seat: null,
+  ropes: [], anchor: null, mbY: 2.3, mbars: null, benchTop: null, bar1: null, bar2: null, kb: null, kbRest: null, band: null, band2: null, cables: [], lamps: [], lampL: [], rain: null, leaves: null, skies: {}};
+const GBEAT = 60 / 128;
+const gB = d => MUS.on && MUS.tr === 'workout' ? GBEAT * Math.max(1, Math.round(d / GBEAT)) : d; // a rep stretched to whole beats of the workout track
+Object.assign(GYM_ST, {
+  tread: {at: [-6.0, 2.3], face: 0, ex: ['treadrun'], name: 'the treadmill'},
+  bike: {at: [-4.5, 2.3], face: 0, ex: ['bikeride'], name: 'the exercise bike'},
+  band: {at: [-2.7, 1.9], face: 0, ex: ['bandwalk', 'bandpull'], name: 'the resistance bands'},
+  kb: {at: [3.0, 2.3], face: 0, ex: ['kbswing', 'goblet'], name: 'the kettlebells'},
+  ropes: {at: [5.4, 1.9], face: 0, ex: ['ropes'], name: 'the battle ropes'},
+  monkey: {at: [-6.3, -4.0], face: 0, ex: ['monkey'], name: 'the monkey bars'},
+  cable: {at: [6.2, 0.1], face: Math.PI, ex: ['cablerow', 'cablepress'], name: 'the cable machine'},
+  bench: {at: [3.4, -3.5], face: 0, ex: ['bench'], name: 'the bench press'},
+  srack: {at: [5.9, -3.3], face: 0, ex: ['bsquat'], name: 'the squat rack'},
+  plyo: {at: [0.4, 4.6], face: 0, ex: ['boxjump', 'stepup'], name: 'the plyo box'},
+  beam: {at: [-3.6, 4.6], face: Math.PI / 2, ex: ['beam'], name: 'the balance beam'}});
+Object.assign(GYM_EX, {treadrun: 'Treadmill', bikeride: 'Exercise bike', bandwalk: 'Band side-walks', bandpull: 'Band pull-aparts', kbswing: 'Kettlebell swings', goblet: 'Goblet squats', ropes: 'Battle ropes',
+  monkey: 'Monkey bars', cablerow: 'Cable rows', cablepress: 'Cable chest press', bench: 'Bench press', bsquat: 'Barbell squats', boxjump: 'Box jumps', stepup: 'Step-ups', beam: 'Balance beam',
+  highknees: 'High knees', buttkicks: 'Butt kicks', gshuffle: 'Side shuffle', cartwheel: 'Cartwheels'});
+const GDRILL = ['highknees', 'buttkicks', 'gshuffle', 'cartwheel'];
+// seconds per rep (for counting); the rest are timed
+const GREP = {squat: 2.6, lunge: 2.8, pushup: 2.2, crunch: 2.2, pullup: 2.8, dips: 2.4, curls: 2.2, boxing: 1.6, kbswing: 1.6, goblet: 2.8, bench: 2.6, bsquat: 2.8, boxjump: 3.2, stepup: 4,
+  bandpull: 2.0, cablerow: 2.4, cablepress: 2.4, jjack: 0.95};
+const gRep = k => k === 'jjack' ? gB(0.95) : GREP[k];
+const GWT = {light: 0.75, mid: 1, heavy: 1.3}; // plate sizes on the barbells and the kettlebell
+function buildGymX() {
+  const g = GYM.grp; GX2.built = true;
+  const M = (geo, mat, x, y, z, sh = true, p = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = sh; m.receiveShadow = true; p.add(m); return m; };
+  const steel = new THREE.MeshStandardMaterial({color: '#d8dde2', metalness: 0.85, roughness: 0.3}), paint = new THREE.MeshStandardMaterial({color: '#2f7d4f', metalness: 0.3, roughness: 0.45});
+  const dark = new THREE.MeshStandardMaterial({color: '#23262b', roughness: 0.55, metalness: 0.2}), iron = new THREE.MeshStandardMaterial({color: '#26282c', metalness: 0.6, roughness: 0.4});
+  const pad = new THREE.MeshPhysicalMaterial({color: '#1d1f24', roughness: 0.5, clearcoat: 0.4});
+  const post = (x, z, h, r = 0.045, mat = paint, p = g) => M(new THREE.CylinderGeometry(r, r, h, 14), mat, x, h / 2, z, true, p);
+  // treadmill: a deck with a moving belt, side rails and a console in front of her
+  { const [x, z] = GYM_ST.tread.at, t = new THREE.Group(); t.position.set(x, 0, z); g.add(t); GX2.tread = t;
+    M(new RoundedBoxGeometry(0.8, 0.16, 1.9, 2, 0.03), dark, 0, 0.08, -0.15, true, t);
+    const belt = cvTex(64, 256, (c, w, h) => { c.fillStyle = '#17181b'; c.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) { c.fillStyle = 'rgba(255,255,255,0.05)'; c.fillRect(0, y, w, 2); } }, 1, 4);
+    GX2.belt = belt; M(new THREE.PlaneGeometry(0.56, 1.8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({map: belt, roughness: 0.9}), 0, 0.163, -0.15, false, t);
+    for (const s of [-1, 1]) { const u = M(new THREE.CylinderGeometry(0.025, 0.025, 1.15, 10), steel, s * 0.36, 0.6, 0.62, true, t); u.rotation.x = -0.2;
+      const r = M(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 10), steel, s * 0.36, 1.08, 0.35, true, t); r.rotation.x = Math.PI / 2; }
+    const con = M(new RoundedBoxGeometry(0.78, 0.32, 0.08, 2, 0.02), dark, 0, 1.22, 0.72, true, t); con.rotation.x = 0.5;
+    const scr = cvTex(256, 96, (c, w, h) => { c.fillStyle = '#0b1a14'; c.fillRect(0, 0, w, h); c.fillStyle = '#5dffb0'; c.font = 'bold 40px monospace'; c.fillText('GO', 100, 62); }, 1, 1);
+    M(new THREE.PlaneGeometry(0.4, 0.15), new THREE.MeshBasicMaterial({map: scr}), 0, 1.24, 0.675, false, t).rotation.set(Math.PI + 0.5, 0, Math.PI); }
+  // exercise bike: a frame, a flywheel, pedals on a crank, a saddle set to her hips and bars in front
+  { const [x, z] = GYM_ST.bike.at, b = new THREE.Group(); b.position.set(x, 0, z); g.add(b); GX2.bike = b;
+    M(new THREE.BoxGeometry(0.5, 0.05, 0.08), dark, 0, 0.03, -0.35, true, b); M(new THREE.BoxGeometry(0.5, 0.05, 0.08), dark, 0, 0.03, 0.55, true, b);
+    const spine = M(new THREE.BoxGeometry(0.07, 0.07, 1.0), paint, 0, 0.3, 0.1, true, b); spine.rotation.x = 0.35;
+    const fly = M(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 32), steel, 0, 0.36, 0.5, true, b); fly.rotation.z = Math.PI / 2;
+    const stem = M(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 10), paint, 0, 0.55, 0.55, true, b); stem.rotation.x = -0.25;
+    const hb = M(new THREE.CylinderGeometry(0.018, 0.018, 0.5, 10), pad, 0, 1.0, 0.68, true, b); hb.rotation.z = Math.PI / 2;
+    GX2.seat = new THREE.Group(); b.add(GX2.seat); GX2.seat.position.set(0, 0.86, -0.08);
+    M(new THREE.CylinderGeometry(0.025, 0.025, 0.8, 10), steel, 0, -0.4, 0, true, GX2.seat);
+    M(new RoundedBoxGeometry(0.2, 0.06, 0.28, 3, 0.025), pad, 0, 0.02, 0, true, GX2.seat);
+    GX2.pedal = new THREE.Group(); GX2.pedal.position.set(0, 0.3, 0.12); b.add(GX2.pedal);
+    for (const s of [-1, 1]) { const arm = M(new THREE.BoxGeometry(0.02, 0.17, 0.03), steel, s * 0.11, s * 0.085, 0, true, GX2.pedal); M(new THREE.BoxGeometry(0.1, 0.02, 0.06), dark, s * 0.16, s * 0.17, 0, true, GX2.pedal); } }
+  // battle ropes: two heavy ropes from her hands to a ring anchored on the grass in front of her
+  { const [x, z] = GYM_ST.ropes.at; GX2.anchor = new THREE.Vector3(x, 0.12, z + 3.4);
+    M(new THREE.BoxGeometry(0.3, 0.24, 0.3), iron, x, 0.12, z + 3.5); M(new THREE.TorusGeometry(0.07, 0.015, 8, 20), steel, x, 0.22, z + 3.35).rotation.y = Math.PI / 2;
+    const rm = new THREE.MeshStandardMaterial({color: '#2b2f38', roughness: 0.9});
+    for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.BufferGeometry(), rm); m.castShadow = true; m.frustumCulled = false; g.add(m); GX2.ropes.push(m); } }
+  // monkey bars: a ladder of rungs overhead along 3 m, set to her reach like the pull-up bar
+  { const [x, z] = GYM_ST.monkey.at, m = new THREE.Group(); m.position.set(x, 0, z); g.add(m); GX2.mbars = m;
+    for (const dz of [-0.25, 3.0]) for (const s of [-1, 1]) post(s * 0.32, dz, 2.6, 0.04, paint, m);
+    for (const s of [-1, 1]) { const r = M(new THREE.CylinderGeometry(0.03, 0.03, 3.25, 10), paint, s * 0.32, 2.3, 1.375, true, m); r.rotation.x = Math.PI / 2; GX2['mrail' + s] = r; }
+    GX2.rungs = []; for (let i = 0; i < 9; i++) { const r = M(new THREE.CylinderGeometry(0.018, 0.018, 0.64, 10), steel, 0, 2.3, -0.1 + i * 0.38, true, m); r.rotation.z = Math.PI / 2; GX2.rungs.push(r); } }
+  // cable machine: a tower with a weight stack; a cable runs from a pulley to each handle in her hands
+  { const [x, z] = GYM_ST.cable.at, tz = z - 0.75;
+    for (const s of [-1, 1]) post(x + s * 0.45, tz, 2.2, 0.05, paint);
+    M(new THREE.BoxGeometry(1.0, 0.08, 0.2), paint, x, 2.2, tz);
+    for (let i = 0; i < 10; i++) M(new THREE.BoxGeometry(0.3, 0.055, 0.14), i % 2 ? iron : dark, x, 0.1 + i * 0.06, tz - 0.06);
+    GX2.pulleys = [-1, 1].map(s => { const p = M(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 16), steel, x + s * 0.4, 1.05, tz + 0.05); p.rotation.x = Math.PI / 2; return p.position.clone(); });
+    const cm = new THREE.LineBasicMaterial({color: '#111'});
+    for (let i = 0; i < 2; i++) { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), cm); l.frustumCulled = false; g.add(l); GX2.cables.push(l); } }
+  // the bar for the bench and the squat rack: a steel bar with plates sized by the weight chosen
+  const barbell = () => { const b = new THREE.Group(); const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.9, 12), steel); sh.rotation.z = Math.PI / 2; b.add(sh);
+    b.plates = []; for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 28), iron); p.rotation.z = Math.PI / 2; p.position.x = s * 0.72; p.castShadow = true; b.add(p); b.plates.push(p); }
+    b.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(b); b.visible = false; return b; };
+  // bench press: a padded bench with uprights holding the bar at its head end
+  { const [x, z] = GYM_ST.bench.at, bz = z - 0.55; GX2.benchTop = M(new RoundedBoxGeometry(0.3, 0.07, 1.25, 3, 0.03), pad, x, 0.43, bz);
+    for (const dz of [-0.45, 0.45]) M(new THREE.BoxGeometry(0.06, 0.42, 0.06), steel, x, 0.21, bz + dz);
+    for (const s of [-1, 1]) { post(x + s * 0.55, bz - 0.55, 1.15, 0.035, paint); M(new THREE.BoxGeometry(0.06, 0.04, 0.08), steel, x + s * 0.55, 1.12, bz - 0.5); }
+    GX2.bar1 = barbell(); GX2.bar1.rest = new THREE.Vector3(x, 1.16, bz - 0.5); }
+  // squat rack: two uprights with hooks at her shoulder height
+  { const [x, z] = GYM_ST.srack.at, rz = z - 0.35;
+    for (const s of [-1, 1]) { post(x + s * 0.6, rz, 2.2, 0.045, paint); GX2['hook' + s] = M(new THREE.BoxGeometry(0.06, 0.04, 0.1), steel, x + s * 0.6, 1.35, rz + 0.06); }
+    M(new THREE.BoxGeometry(1.26, 0.06, 0.06), paint, x, 2.2, rz);
+    GX2.bar2 = barbell(); GX2.bar2.rest = new THREE.Vector3(x, 1.39, rz + 0.06); }
+  // kettlebells: a row of them on the floor; one comes up into her hands
+  { const [x, z] = GYM_ST.kb.at, kbm = () => { const k = new THREE.Group(); const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 16), iron); b.scale.y = 0.95; const h = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.013, 10, 24, Math.PI), iron); h.position.y = 0.075; k.add(b, h); k.traverse(o => { if (o.isMesh) o.castShadow = true; }); return k; };
+    GX2.kbRest = []; for (let i = 0; i < 4; i++) { const k = kbm(); k.scale.setScalar(0.75 + i * 0.15); k.position.set(x - 0.35 + i * 0.24, 0.085 * k.scale.x, z + 0.55); g.add(k); GX2.kbRest.push(k); }
+    GX2.kb = kbm(); GX2.kb.visible = false; scene.add(GX2.kb); }
+  // plyo box: a wooden box just in front of where she stands
+  { const [x, z] = GYM_ST.plyo.at, ply = new THREE.MeshStandardMaterial({color: '#c39a62', roughness: 0.75});
+    M(new RoundedBoxGeometry(0.75, GX2.boxH, 0.6, 2, 0.02), ply, x, GX2.boxH / 2, z + 0.62); }
+  // balance beam: a long low wooden beam on two feet
+  { const [x, z] = GYM_ST.beam.at, wood = new THREE.MeshStandardMaterial({color: '#d9b48a', roughness: 0.6});
+    M(new THREE.BoxGeometry(4.2, 0.1, 0.11), wood, x + 2.1 - 0.2, 0.15, z);
+    for (const dx of [0.1, 3.9]) M(new THREE.BoxGeometry(0.1, 0.1, 0.5), dark, x - 0.2 + dx, 0.05, z); }
+  // resistance bands: a loop round her knees for side-walks, a flat band in her hands for pull-aparts
+  { const bm = new THREE.MeshStandardMaterial({color: '#e0457b', roughness: 0.6});
+    GX2.band = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 8, 32), bm); GX2.band.visible = false; GX2.band.castShadow = true; scene.add(GX2.band);
+    GX2.band2 = new THREE.Mesh(new THREE.BufferGeometry(), bm); GX2.band2.visible = false; GX2.band2.frustumCulled = false; scene.add(GX2.band2);
+    const [x, z] = GYM_ST.band.at; for (let i = 0; i < 3; i++) M(new THREE.TorusGeometry(0.1, 0.012, 6, 20), new THREE.MeshStandardMaterial({color: ['#e0457b', '#4b8fe0', '#f2b531'][i], roughness: 0.6}), x - 0.6, 0.02, z + 0.5 + i * 0.05).rotation.x = Math.PI / 2; }
+  // lamp posts round the floor and the track, lit at night
+  { const lampM = new THREE.MeshStandardMaterial({color: '#fff6d8', emissive: '#000000', roughness: 0.4});
+    for (const [x, z] of [[-8, -5], [8, -5], [-8, 4.2], [8, 4.2], [0, -5.4], [4.2, 7.6]]) { post(x, z, 3.6, 0.05, dark); const h = M(new THREE.SphereGeometry(0.16, 16, 12), lampM, x, 3.7, z, false); GX2.lamps.push(h); }
+    GX2.lampM = lampM;
+    for (const [x, z] of [[-3, 0], [3, 2]]) { const L = new THREE.PointLight('#ffd9a0', 0, 16, 1.6); L.position.set(x, 3.4, z); g.add(L); GX2.lampL.push(L); } }
+  // the ball and the frisbee
+  { const bt = cvTex(256, 128, (c, w, h) => { c.fillStyle = '#f6f6f2'; c.fillRect(0, 0, w, h); c.fillStyle = '#1c1c1c'; for (let i = 0; i < 12; i++) { const px = (i % 6) * w / 6 + (i > 5 ? w / 12 : 0), py = i > 5 ? h * 0.72 : h * 0.28; c.beginPath(); for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; c.lineTo(px + Math.cos(a) * 14, py + Math.sin(a) * 14); } c.fill(); } }, 1, 1);
+    GBALL.m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 16), new THREE.MeshStandardMaterial({map: bt, roughness: 0.55})); GBALL.m.castShadow = true; GBALL.m.visible = false; g.add(GBALL.m);
+    GDISC.m = new THREE.Mesh(wLathe([[0, 0.012], [0.1, 0.01], [0.13, 0.0], [0.135, -0.012], [0.125, -0.02]], 32), new THREE.MeshStandardMaterial({color: '#ff6a3d', roughness: 0.4, side: THREE.DoubleSide})); GDISC.m.castShadow = true; GDISC.m.visible = false; g.add(GDISC.m); }
+  // the tug-of-war rope
+  { GTUG.rope = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({color: '#c9a870', roughness: 0.95})); GTUG.rope.castShadow = true; GTUG.rope.frustumCulled = false; GTUG.rope.visible = false; g.add(GTUG.rope);
+    GTUG.flag = M(new THREE.PlaneGeometry(0.12, 0.2), new THREE.MeshStandardMaterial({color: '#e33', side: THREE.DoubleSide}), 0, 0, 0, false); GTUG.flag.visible = false; }
+  // weather: drizzle round the camera, leaves drifting down round her
+  { const N = 900, pos = new Float32Array(N * 6), geo = new THREE.BufferGeometry(); GX2.rainP = [];
+    for (let i = 0; i < N; i++) GX2.rainP.push([(Math.random() - 0.5) * 16, Math.random() * 7, (Math.random() - 0.5) * 16]);
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); GX2.rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({color: '#cfd8e4', transparent: true, opacity: 0.55})); GX2.rain.frustumCulled = false; GX2.rain.visible = false; scene.add(GX2.rain);
+    const lg = new THREE.PlaneGeometry(0.07, 0.05); GX2.leaves = new THREE.InstancedMesh(lg, new THREE.MeshStandardMaterial({side: THREE.DoubleSide, roughness: 0.8}), 90); GX2.leaves.frustumCulled = false; GX2.leaves.visible = false;
+    GX2.leafP = []; const cols = ['#d9822b', '#c45a1c', '#e3b23c', '#8a9a3a', '#a8431e'];
+    for (let i = 0; i < 90; i++) { GX2.leafP.push({p: new THREE.Vector3((Math.random() - 0.5) * 14, Math.random() * 6, (Math.random() - 0.5) * 14), r: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), s: 0.5 + Math.random(), ph: Math.random() * 6}); GX2.leaves.setColorAt(i, new THREE.Color(cols[i % 5])); }
+    scene.add(GX2.leaves); }
+  gymWeight(GX2.wt);
+}
+function gymWeight(w) {
+  GX2.wt = w; localStorage.setItem('bc_gwt', w); const s = GWT[w] ?? 1;
+  for (const b of [GX2.bar1, GX2.bar2]) if (b) for (const p of b.plates) p.scale.set(s, 0.6 + 0.5 * s, s);
+  if (GX2.kb) GX2.kb.scale.setScalar(0.75 + 0.35 * (s - 0.75) / 0.55);
+  document.querySelectorAll('[data-gwt]').forEach(b => b.classList.toggle('on', b.dataset.gwt === w));
+}
+// ---- going to a station (or doing a drill where she is); returns true when it handled the exercise
+function gymGoX(k) {
+  if (GDRILL.includes(k)) {
+    if (k === 'cartwheel') { const y = ACT.yaw, rx = Math.cos(y), rz = -Math.sin(y), q = [{fn: () => { ACT.at = 'gym'; }}];
+      for (let i = 0; i < 3; i++) { const s = i % 2 ? -1 : 1, d = 1.5 * SK.pelvis.u * s; q.push({move: null, dx: d * rx, dz: d * rz, t: 1.5, motion: 'cartwheel'}, {play: 'idle', t: 0.6}); }
+      let x = ROOT.x, z = ROOT.z; for (const c of q) if (c.dx !== undefined) { x += c.dx; z += c.dz; c.move = [x, z]; }
+      ACT.q = q; ACT.cur = null; return true; }
+    ACT.q = [{fn: () => { ACT.at = 'gym'; }}, {play: k}]; ACT.cur = null; return true;
+  }
+  const sk = Object.keys(GYM_ST).find(s => GYM_ST[s].ex.includes(k)); if (!sk) return false;
+  const S = GYM_ST[sk], at = () => { ACT.at = 'gym'; gymCheer(); };
+  if (sk === 'monkey') { const [x, z] = S.at; ACT.q = [{walk: [x, z]}, {face: 0}, {fn: () => { at(); gymFit(); gymFitX(); }}, {move: [x, z + 2.75], t: 8.5, motion: 'monkey', ease: e => e}, {play: 'idle', t: 0.2}]; ACT.cur = null; return true; }
+  if (sk === 'beam') { const [x, z] = S.at; ACT.q = [{walk: [x - 0.35, z]}, {face: Math.PI / 2}, {fn: () => { at(); ACT.fy = 0.2; }}, {move: [x + 3.3, z], t: 11, motion: 'beam', ease: e => e}, {fn: () => { ACT.fy = 0; }}, {move: [x + 3.9, z], t: 0.6, motion: 'jump'}, {play: 'cheer', t: 2}, {play: 'idle', t: 0.1}]; ACT.cur = null; return true; }
+  const fy = sk === 'tread' ? 0.165 : 0;
+  ACT.q = [{walk: S.at}, {face: S.face}, {fn: () => { at(); ACT.fy = fy; if (sk === 'bike') GX2.seatFit = time + 0.6; }}, {play: k}];
+  ACT.cur = null; return true;
+}
+function gymCheer() { if (VOICE.on && Math.random() < 0.4) cue(['say:Let\'s go!', 'say:Watch this.', 'say:Count for me?', 'giggle'][Math.random() * 4 | 0]); }
+function gymFitX() { GX2.mbY = GYM.barY; for (const r of GX2.rungs) r.position.y = GX2.mbY; GX2.mrail1.position.y = GX2['mrail-1'].position.y = GX2.mbY + 0.02; }
+// ---- the workout: reps counted out loud, sets with rests between, plans strung from them, a fitness watch
+const GW = {q: [], it: null, set: 0, n: -1, t0: 0, hr: 72, cal: 0, steps: 0, GF: 0, name: '', lx: 0, lz: 0, breath: 0, coachAt: 0, restStage: 0};
+const GCOUNT = ['say:One.', 'say:Two.', 'say:Three.', 'say:Four.', 'say:Five.', 'say:Six.', 'say:Seven.', 'say:Eight.', 'say:Nine.', 'say:Ten.', 'say:Eleven.', 'say:Twelve.', 'say:Thirteen.', 'say:Fourteen.', 'say:Fifteen.', 'say:Sixteen.', 'say:Seventeen.', 'say:Eighteen.', 'say:Nineteen.', 'say:Twenty.'];
+const GPLANS = {
+  sets: null,
+  circuit: {name: 'Full workout', items: [{ex: 'jjack', reps: 20}, {ex: 'highknees', secs: 20}, {rest: 10, light: 1}, {ex: 'squat', reps: 12}, {rest: 15}, {ex: 'kbswing', reps: 12}, {rest: 15}, {ex: 'pushup', reps: 10}, {rest: 15}, {ex: 'ropes', secs: 30}, {rest: 15}, {ex: 'yflow', secs: 40, cool: 1}]},
+  hiit: {name: '10-minute HIIT', items: ['jjack', 'squat', 'highknees', 'boxing', 'boxjump', 'pushup', 'ropes', 'gshuffle', 'lunge', 'buttkicks'].flatMap((ex, i) => [{ex, secs: 40}, {rest: 20, light: i % 3 !== 2}])}};
+function gwStart(items, name) {
+  if (!GYM.on) return; GW.q = items.map(o => ({...o})); GW.name = name; GW.it = null; GW.n = -1; gwNext();
+  if (VOICE.on) cue(choose(['say:Ready? Let\'s do this.', 'say:Okay, coach. I\'m ready.']));
+}
+function gwSets(k) { // three sets of the exercise, rests between
+  const it = gRep(k) ? {ex: k, reps: k === 'jjack' ? 20 : k === 'boxjump' || k === 'stepup' ? 8 : 10} : {ex: k, secs: 30};
+  gwStart([it, {rest: 20}, {...it}, {rest: 20}, {...it}], '3 sets: ' + GYM_EX[k]);
+}
+function gwStop(msg) { GW.q = []; GW.it = null; gwHud(); if (msg) showHint(msg, 2500); }
+function gwNext() {
+  const it = GW.it = GW.q.shift() || null; GW.n = -1; GW.t0 = time; GW.restStage = 0;
+  if (!it) { if (GW.name) { showHint('Workout done! ' + GW.name, 3000); coachSay(choose(['Great work today!', 'That\'s a wrap. Well done!'])); if (VOICE.on) cue(choose(['say:Done! Phew.', 'say:That was a good one.', 'laugh'])); ACT.q = [{play: 'cheer', t: 2.5}, {play: 'idle', t: 0.1}]; ACT.cur = null; } GW.name = ''; return; }
+  if (it.ex) { GW.set++; gymGo(it.ex); if (it.cool) coachSay('Cool down. Slow breaths.'); else if (Math.random() < 0.6) coachSay(choose(['Go! Good form now.', 'Let\'s see it!', 'Strong start!', 'Keep your core tight!'])); }
+  else { actCancel(); GW.restStage = 0; if (Math.random() < 0.6) coachSay(choose(['Rest. Shake it out.', 'Good! Grab some water.', 'Breathe. Next one coming.'])); }
+}
+function gwTick(dt) {
+  const it = GW.it; if (!it) return;
+  if (it.ex) {
+    const k = it.ex, on = G.motion === k && (W[k] ?? 0) > 0.5; if (!on) { GW.t0 = time; return; }
+    const lt = time - (MSTART[k] ?? time), T = it.reps ? gRep(k) : 0;
+    if (it.reps) { const n = Math.floor((lt + 0.5 * T) / T); if (n > GW.n) { if (GW.n >= 0 && n > 0 && GX2.count && VOICE.on) cue(n === it.reps ? 'say:Last one!' : GCOUNT[Math.min(19, n - 1)]); GW.n = n; if (n === it.reps - 2) coachSay(choose(['Two more!', 'Almost there!'])); }
+      if (GW.n >= it.reps && lt % T > 0.85 * T) gwNext(); }
+    else if (time - GW.t0 > it.secs) gwNext();
+    else if (it.secs - (time - GW.t0) < 5.2 && !it.warned) { it.warned = 1; coachSay('Five seconds!'); }
+  } else { // the rest: shake out, a drink, wipe her brow, then hands on her knees until it is over
+    const r = time - GW.t0;
+    if (GW.restStage === 0) { GW.restStage = 1; ACT.q = it.light ? [{play: 'restknees', t: 99}] : [{play: 'shakeout', t: 2.4}, {play: 'gymdrink', t: 3.6}, {play: 'wipebrow', t: 2.4}, {play: 'restknees', t: 99}]; ACT.cur = null; if (VOICE.on && GW.GF > 0.4) cue(choose(['sigh', 'say:Phew.', 'say:I\'m sweating.'])); }
+    if (r > it.rest) gwNext();
+  }
+}
+// the coach's words: a caption at the bottom (and the look-alike coach claps)
+function coachSay(t) { if (!GX2.people || !GYM.on) return; const e = $('coachcap'); if (!e) return; e.textContent = 'Coach: ' + t; e.hidden = false; clearTimeout(coachSay.h); coachSay.h = setTimeout(() => e.hidden = true, 2600); GCREW.clap = time; }
+const GINT = {treadrun: 0.75, bikeride: 0.65, ropes: 1, monkey: 0.8, bench: 0.7, bsquat: 0.8, kbswing: 0.9, goblet: 0.7, beam: 0.3, boxjump: 0.95, stepup: 0.7, bandwalk: 0.5, bandpull: 0.4, cablerow: 0.55, cablepress: 0.55,
+  highknees: 0.9, buttkicks: 0.85, gshuffle: 0.8, cartwheel: 0.7, squat: 0.7, lunge: 0.65, pushup: 0.75, crunch: 0.5, jjack: 0.8, pullup: 0.9, dips: 0.8, boxing: 0.85, curls: 0.45, skip: 0.85, yplank: 0.5, yflow: 0.2,
+  run: 0.85, walk: 0.2, kick: 0.5, catchj: 0.6, throwd: 0.3, tugwar: 0.9, jump: 0.5, cheer: 0.3, restknees: 0.1, shakeout: 0.1, gymdrink: 0, wipebrow: 0};
+function gwBody(dt) {
+  const m = G.motion, I = GYM.on ? (GINT[m] ?? 0) * (m === 'treadrun' || m === 'bikeride' ? 0.6 + 0.4 * GX2.speed : 1) : 0;
+  // fatigue climbs while she works and eases when she rests: it slows her reps, brings up a sweat, speeds her breath
+  GW.GF = Math.max(0, Math.min(1, GW.GF + (I > 0.35 ? I * dt / 140 : -dt / 260)));
+  if (GW.GF > 0.05 && GREP[m] && (W[m] ?? 0) > 0.5 && MSTART[m] !== undefined) MSTART[m] += dt * 0.3 * GW.GF; // a slower rep: her clock for the move held back a little
+  if (GYM.on) WET.k = Math.max(WET.k, 0.55 * GW.GF);
+  if (SFX.on && SFX.ac && GW.GF > 0.45 && time > GW.breath) { const ac = SFX.ac; hbBreath(ac.currentTime, true); hbBreath(ac.currentTime + 0.7, false); GW.breath = time + 2.4 - 1.1 * GW.GF; }
+  // the watch: heart rate follows the effort, calories from it, steps from the ground she covers and her bouncing
+  const hrT = 72 + 95 * I + 25 * GW.GF; GW.hr += (hrT - GW.hr) * Math.min(1, dt / 6);
+  GW.cal += dt * (1.2 + 11 * I) / 60;
+  const dx = ROOT.x - GW.lx, dz = ROOT.z - GW.lz, d = Math.hypot(dx, dz); GW.lx = ROOT.x; GW.lz = ROOT.z;
+  if (d < 1) GW.steps += d / (0.72 * (SK?.pelvis.u ?? 1)); if (['treadrun', 'highknees', 'buttkicks', 'jjack', 'skip', 'gshuffle'].includes(m)) GW.steps += dt * (m === 'treadrun' ? 1.6 + GX2.speed * 1.4 : 2.6);
+}
+function gwHud() {
+  const e = $('gymhud'); if (!e) return; e.hidden = !GYM.on; if (!GYM.on) return;
+  const it = GW.it, fm = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  let a = '';
+  if (it?.ex) a = `<b>${GYM_EX[it.ex] ?? it.ex}</b> ` + (it.reps ? `${Math.max(0, Math.min(GW.n, it.reps))} / ${it.reps}` : fm(Math.max(0, it.secs - (time - GW.t0))));
+  else if (it) a = `<b>Rest</b> ${fm(Math.max(0, it.rest - (time - GW.t0)))}`;
+  if (it && GW.name) a += ` <span class="sub">${GW.name}${GW.q.length ? ' · ' + GW.q.filter(o => o.ex).length + ' to go' : ''}</span>`;
+  const w = `<span class="watch">♥ ${Math.round(GW.hr)} bpm · ${Math.round(GW.cal)} kcal · ${Math.round(GW.steps).toLocaleString()} steps${GW.GF > 0.15 ? ' · tired ' + Math.round(GW.GF * 100) + '%' : ''}</span>`;
+  const h = (a ? a + '<br>' : '') + w; if (e.innerHTML !== h) e.innerHTML = h;
+}
+// ---- her look-alike friends in the park: working out at their own spots, racing her, a tug of war, and a coach
+const GCREW = {list: [], busy: false, tried: false, clap: -9};
+const GCREW_SPOT = [{k: 'A', at: [-1.3, 3.4], yaw: 0.3, m: 'jjack'}, {k: 'B', at: [1.2, 2.9], yaw: -0.3, m: 'kbswing'}, {k: 'C', at: [7.4, 2.6], yaw: -0.6, m: 'lunge'}, {k: 'coach', at: [2.5, 4.1], yaw: -0.5, m: 'coach'}];
+async function buildGymCrew() {
+  if (CREW.busy || GCREW.busy || !bodyMesh || !GYM.built) return;
+  GCREW.busy = true; GCREW.tried = true;
+  for (const C of GCREW.list) { C.g.parent?.remove(C.g); for (const m of C.mats) m.dispose(); for (const g of C.geos) g.dispose(); } GCREW.list = [];
+  const n = GCREW_SPOT.length;
+  const looks = await crewLooks(n, ['Ideal', 'Curvy', 'Ideal', 'Curvy'], () => { S.p.base = 'none'; S.p.top = 'sportsbra'; S.p.bottom = choose(['leggings', 'bike']); }, 'Her look-alikes are coming to the park…', dupLooks(n));
+  looks.forEach((C, i) => { const R = GCREW_SPOT[i]; C.role = R; C.m = R.m; C.t0 = time - Math.random() * 10; C.prev = null; C.x = R.at[0]; C.z = R.at[1]; C.yaw = R.yaw; C.b = 0; C.goal = null; C.ph = 0; GYM.grp.add(C.g); GCREW.list.push(C); });
+  GCREW.busy = false;
+}
+function crewSet(C, m) { if (C.m !== m) { C.prev = {m: C.m, t0: C.t0}; C.m = m; C.t0 = time; } }
+function stepGymCrew(dt) {
+  if (GYM.on && GX2.people && !GCREW.list.length && !GCREW.busy && !CREW.busy && !GCREW.tried && bodyMesh && !first && strands.length && performance.now() > (GCREW.at ??= performance.now() + 2500) && !ACT.cur && !ACT.q.length && !ACT.at) buildGymCrew();
+  for (const C of GCREW.list) C.g.visible = GYM.on && (GX2.people || C === GRACE.A || C === GRACE.B || C === GTUG.C);
+  if (!GYM.on) return;
+  for (const C of GCREW.list) {
+    if (!C.g.visible) continue;
+    const u = C.u;
+    if (C.goal) { // walking (or running) somewhere: turn toward it and go
+      const dx = C.goal[0] - C.x, dz = C.goal[1] - C.z, d = Math.hypot(dx, dz), v = (C.goal[2] ?? 1) * u;
+      if (d < 0.05) { C.goal[3]?.(); C.goal = null; }
+      else { const a = Math.atan2(dx, dz); C.yaw += wrapA(a - C.yaw) * Math.min(1, dt * 6); const s = Math.min(d, v * dt); C.x += dx / d * s; C.z += dz / d * s; C.ph += dt * (v > 1.6 * u ? 1.45 : 0.95) * (v > 1.6 * u ? v / (2.6 * u) : 1); crewSet(C, v > 1.6 * u ? 'crun' : 'cwalk'); }
+    } else if (C.face !== undefined) { C.yaw += wrapA(C.face - C.yaw) * Math.min(1, dt * 4); }
+    if (C.role.k === 'coach' && !C.goal) crewSet(C, time - GCREW.clap < 1.6 ? 'cheer' : 'coach');
+    GX2.ph = C.ph;
+    const p = crewSample(C.m, C.t0, C); if (!p) continue;
+    const bl = C.prev ? s3(Math.min(1, (time - C.t0) / 0.6)) : 1, q = bl < 1 ? crewSample(C.prev.m, C.prev.t0, C) : null; if (bl >= 1) C.prev = null;
+    crewFK(C, p, q, bl);
+    const P = C.P; let low = Infinity; for (const n of A.MAIN_BONES) low = Math.min(low, P[n].y - (n.startsWith('foot') ? 0.065 : n === 'head' ? 0.1 : 0.05) * u); for (const n of A.BONES) P[n].y -= low;
+    if (p.air) for (const n of A.BONES) P[n].y += p.air * u;
+    C.g.position.set(C.x, C.b, C.z); C.g.rotation.set(0, C.yaw, 0);
+    for (const n of A.BONES) { const b = C.bones[n]; b.position.copy(P[n]); b.quaternion.copy(C.D[n]).multiply(C.RQ[n]); }
+    crewHair(C);
+  }
+}
+function crewHome(C) { const R = C.role; C.goal = [R.at[0], R.at[1], 1, () => { C.face = R.yaw; crewSet(C, R.m); }]; C.face = undefined; }
+// ---- a sprint race down the back straight: her in lane one, two friends beside her
+const GRACE = {st: null, A: null, B: null, t: 0, res: []};
+const GLANE = [-11.88, -12.83, -13.78], GX0 = -8, GX1 = 8;
+function raceGo() {
+  if (!GYM.on || GRACE.st) return;
+  if (GCREW.list.length < 2) { showHint(GX2.people ? 'Her friends are still on their way; try again in a moment' : 'Turn on "People in the park" to race her friends', 2600); if (!GCREW.list.length && !GCREW.busy) { GCREW.tried = false; GX2.people = true; syncGymX(); } return; }
+  actCancel(); gwStop();
+  const [A, B] = GCREW.list; GRACE.A = A; GRACE.B = B; GRACE.st = 'walk'; GRACE.res = [];
+  ACT.q = [{walk: [GX0, GLANE[0]]}, {face: Math.PI / 2}, {fn: () => { ACT.at = 'gym'; }}, {play: 'idle', t: 0.1}]; ACT.cur = null;
+  [A, B].forEach((C, i) => { C.face = undefined; C.goal = [GX0, GLANE[i + 1], 1.4, () => { C.face = Math.PI / 2; crewSet(C, 'idle'); C.ready = true; }]; C.ready = false; });
+  showHint('A race! Walking to the start line…', 2500); if (VOICE.on) cue('say:Race you!');
+}
+function stepGRace(dt) {
+  const R = GRACE; if (!R.st) return;
+  const her = () => Math.abs(ROOT.x - GX0) < 0.1 && Math.abs(ROOT.z - GLANE[0]) < 0.1 && !ACT.cur && !ACT.q.length;
+  if (R.st === 'walk' && R.A.ready && R.B.ready && her()) { R.st = 'marks'; R.t = time; showHint('On your marks…', 1200); }
+  if (R.st === 'marks' && time - R.t > 1.3) { R.st = 'set'; showHint('Set…', 900); }
+  if (R.st === 'set' && time - R.t > 2.3 + Math.random() * 0.02) { R.st = 'go'; R.t = time; showHint('GO!', 900); coachSay('Go go go!');
+    ACT.q = [{walk: [GX1 + 1.5, GLANE[0]], run: true}, {play: 'idle', t: 0.1}]; ACT.cur = null;
+    [R.A, R.B].forEach((C, i) => { C.v = 2.45 + Math.random() * 0.55; C.goal = [GX1 + 1.5, GLANE[i + 1], C.v]; }); }
+  if (R.st === 'go') {
+    const fin = (who, x) => { if (x >= GX1 && !R.res.includes(who)) R.res.push(who); };
+    fin('her', ROOT.x); fin('A', R.A.x); fin('B', R.B.x);
+    if (R.res.length === 3 || time - R.t > 20) { R.st = 'done'; R.t = time; const pl = R.res.indexOf('her') + 1;
+      showHint(pl === 1 ? 'She won the race!' : pl === 2 ? 'Second, by a nose!' : 'Third this time!', 3000);
+      if (VOICE.on) cue(pl === 1 ? choose(['say:I won!', 'say:Yes! First!']) : choose(['say:You\'re fast!', 'say:No fair!', 'laugh']));
+      ACT.q = [{walk: [GX1 + 2.2, GLANE[0]]}, {play: pl === 1 ? 'cheer' : 'restknees', t: 3}, {play: 'idle', t: 0.1}]; ACT.cur = null;
+      [R.A, R.B].forEach((C, i) => { C.goal = [GX1 + 2.2, GLANE[i + 1], 0.9, () => { C.face = -Math.PI / 2; crewSet(C, R.res[0] === (i ? 'B' : 'A') ? 'cheer' : 'idle'); }]; }); } }
+  if (R.st === 'done' && time - R.t > 6) { crewHome(R.A); crewHome(R.B); R.st = null; R.A = R.B = null; }
+}
+// ---- a ball and a frisbee: thrown from where you stand, she runs after it; the ball she kicks back, the frisbee
+// she jumps to catch and throws back
+const GBALL = {m: null, p: new THREE.Vector3(), v: new THREE.Vector3(), on: false, st: null, t: 0};
+const GDISC = {m: null, p: new THREE.Vector3(), v: new THREE.Vector3(), on: false, st: null, t: 0, spin: 0};
+const _gbv = new THREE.Vector3(), _gbw = new THREE.Vector3();
+function fromCam(o, speed, lift) { // launched from in front of the camera toward a spot 4-7 m from her
+  const c = camera.position, a = Math.random() * TAU, r = 3 + Math.random() * 3, tx = ROOT.x + Math.cos(a) * r, tz = ROOT.z + Math.sin(a) * r;
+  o.p.set(c.x, Math.max(1.2, c.y - 0.3), c.z); const dx = tx - o.p.x, dz = tz - o.p.z, d = Math.hypot(dx, dz), T = d / speed;
+  o.v.set(dx / T, (0 - o.p.y) / T + 0.5 * 9.8 * T * lift, dz / T); o.on = true; o.m.visible = true; o.t = time;
+  return [tx, tz];
+}
+function ballGo() {
+  if (!GYM.on || !GX2.built) return; actCancel(); gwStop(); GBALL.st = 'fly'; GDISC.on = false; GDISC.m.visible = false;
+  fromCam(GBALL, 6, 1); if (VOICE.on) cue('say:Ooh, ball!');
+}
+function discGo() {
+  if (!GYM.on || !GX2.built) return; actCancel(); gwStop(); GDISC.st = 'fly'; GBALL.on = false; GBALL.m.visible = false;
+  const [tx, tz] = fromCam(GDISC, 5.5, 0.35); GDISC.land = [tx, tz];
+  // she runs to where it will come down and is there to jump for it
+  ACT.q = [{walk: [tx, tz], run: true}, {fn: () => { ACT.at = 'gym'; }}, {play: 'idle', t: 0.1}]; ACT.cur = null;
+  if (VOICE.on) cue('say:I got it!');
+}
+function stepBall(dt) {
+  const B = GBALL, u = SK?.pelvis.u ?? 1;
+  if (B.on) {
+    const r = 0.11; B.v.y -= 9.8 * dt; B.p.addScaledVector(B.v, dt);
+    if (B.p.y < r) { B.p.y = r; if (B.v.y < -0.6) B.v.y *= -0.55; else B.v.y = 0; B.v.x *= Math.max(0, 1 - dt * 2.6); B.v.z *= Math.max(0, 1 - dt * 2.6); }
+    const L = Math.hypot(B.p.x, B.p.z); if (L > 40) B.p.multiplyScalar(40 / L);
+    B.m.position.copy(B.p); B.m.rotation.x += B.v.z * dt / r; B.m.rotation.z -= B.v.x * dt / r;
+    const sp = Math.hypot(B.v.x, B.v.z);
+    // she chases it once it has come down, runs up to it and kicks it back toward you
+    if (B.st === 'fly' && B.p.y < r + 0.01) { B.st = 'chase'; }
+    if (B.st === 'chase' && !ACT.cur && !ACT.q.length) {
+      const c = camera.position, dx = c.x - B.p.x, dz = c.z - B.p.z, d = Math.hypot(dx, dz), bx = B.p.x - dx / d * 0.32 * u, bz = B.p.z - dz / d * 0.32 * u;
+      if (Math.hypot(ROOT.x - bx, ROOT.z - bz) > 0.12 || sp > 0.2) { ACT.q = [{walk: [B.p.x - dx / d * 0.32 * u, B.p.z - dz / d * 0.32 * u], run: Math.hypot(ROOT.x - bx, ROOT.z - bz) > 2.5}]; ACT.cur = null; }
+      else { B.st = 'kick'; ACT.q = [{face: Math.atan2(dx, dz)}, {fn: () => { ACT.at = 'gym'; }}, {play: 'kick', t: 1.5}, {play: 'idle', t: 0.1}]; ACT.cur = null; B.t = null; }
+    }
+    if (B.st === 'kick' && G.motion === 'kick' && B.t === null) B.t = MSTART.kick;
+    if (B.st === 'kick' && B.t !== null && time - B.t > 0.48) { const c = camera.position, dx = c.x - B.p.x, dz = c.z - B.p.z, d = Math.hypot(dx, dz);
+      B.v.set(dx / d * Math.min(7, d * 0.9), 3.0, dz / d * Math.min(7, d * 0.9)); B.st = 'back'; SFX.on && hbThump(SFX.ac.currentTime, 0.6); if (VOICE.on && Math.random() < 0.5) cue(choose(['say:Catch!', 'giggle'])); }
+    if (B.st === 'back' && sp < 0.3 && B.p.y < r + 0.01) { B.on = false; B.st = null; setTimeout(() => { if (!B.on) B.m.visible = false; }, 3000); }
+  }
+  const D = GDISC;
+  if (D.on) {
+    D.v.y -= 9.8 * dt * (D.st === 'fly' || D.st === 'back' ? 0.35 : 1); D.p.addScaledVector(D.v, dt);
+    D.spin += dt * 18; D.m.position.copy(D.p); D.m.rotation.set(0.12 * Math.sin(D.spin * 0.2), D.spin, 0);
+    if (D.st === 'fly') { // near her and low enough: she jumps and it sticks to her hand
+      const d = Math.hypot(D.p.x - ROOT.x, D.p.z - ROOT.z);
+      if (d < 0.9 && D.p.y < 2.3 * u && G.motion !== 'catchj') { actCancel(); ACT.q = [{face: Math.atan2(D.p.x - ROOT.x, D.p.z - ROOT.z)}, {fn: () => { ACT.at = 'gym'; }}, {play: 'catchj', t: 1.1}, {play: 'idle', t: 0.3}]; ACT.cur = null; D.st = 'jump'; D.t = time; }
+      if (D.p.y < 0.02) { D.p.y = 0.02; D.v.set(0, 0, 0); D.st = 'ground'; D.t = time; }
+    }
+    if (D.st === 'jump' && G.motion === 'catchj' && time - (MSTART.catchj ?? time) > 0.35 || D.st === 'held') { D.st = 'held'; const h = bonesObj.hand_R; h.updateWorldMatrix(true, false); h.getWorldPosition(D.p); D.p.y += 0.02; D.m.position.copy(D.p); D.v.set(0, 0, 0);
+      if (time - D.t > 1.6 && !ACT.cur && !ACT.q.length) { const c = camera.position; ACT.q = [{face: Math.atan2(c.x - ROOT.x, c.z - ROOT.z)}, {play: 'throwd', t: 1.2}, {play: 'idle', t: 0.1}]; ACT.cur = null; D.st = 'throw'; D.t = null; if (VOICE.on) cue(choose(['say:Got it!', 'laugh'])); } }
+    if (D.st === 'jump' && time - D.t > 2) D.st = 'ground';
+    if (D.st === 'throw') { if (D.t === null && G.motion === 'throwd') D.t = MSTART.throwd; const h = bonesObj.hand_R; h.getWorldPosition(D.p); D.m.position.copy(D.p);
+      if (D.t !== null && time - D.t > 0.55) { const c = camera.position, dx = c.x - D.p.x, dz = c.z - D.p.z, d = Math.hypot(dx, dz), T = d / 6; D.v.set(dx / T, (c.y - 0.4 - D.p.y) / T + 0.5 * 9.8 * 0.35 * T, dz / T); D.st = 'back'; } }
+    if (D.st === 'back' && (D.p.y < 0.02 || Math.hypot(D.p.x - camera.position.x, D.p.z - camera.position.z) < 0.6)) { D.on = false; D.m.visible = false; D.st = null; }
+    if (D.st === 'ground') { D.v.set(0, 0, 0); D.p.y = 0.02; if (!ACT.cur && !ACT.q.length) { ACT.q = [{walk: [D.p.x, D.p.z + 0.25]}, {play: 'pickup', t: 1.2}, {fn: () => { D.st = 'held'; D.t = time - 1; }}]; ACT.cur = null; D.st = 'fetch'; } }
+  }
+}
+// ---- tug of war with a friend on the lawn
+const GTUG = {st: null, C: null, m: 0, v: 0, t: 0, rope: null, flag: null, cx: 0};
+function tugGo() {
+  if (!GYM.on || GTUG.st) return;
+  const C = GCREW.list[2] ?? GCREW.list[0]; if (!C) { showHint(GX2.people ? 'Her friends are still on their way; try again in a moment' : 'Turn on "People in the park" first', 2600); return; }
+  actCancel(); gwStop(); GTUG.C = C; GTUG.st = 'walk'; GTUG.m = 0; GTUG.v = 0; GTUG.cx = 0;
+  ACT.q = [{walk: [-1.25, 7.2]}, {face: Math.PI / 2}, {fn: () => { ACT.at = 'gym'; }}, {play: 'tugwar'}]; ACT.cur = null;
+  C.goal = [1.25, 7.2, 1.3, () => { C.face = -Math.PI / 2; crewSet(C, 'tugwar'); C.ready = true; }]; C.ready = false; C.face = undefined;
+  if (VOICE.on) cue('say:You\'re going down!');
+}
+function stepTug(dt) {
+  const T = GTUG; if (!T.st) { if (T.rope?.visible) { T.rope.visible = false; T.flag.visible = false; } return; }
+  const C = T.C, u = SK.pelvis.u;
+  if (T.st === 'walk' && C.ready && G.motion === 'tugwar' && (W.tugwar ?? 0) > 0.6) { T.st = 'pull'; T.t = time; coachSay('Pull!'); }
+  if (T.st === 'pull') {
+    T.v += ((Math.random() - 0.5) * 2.2 - T.m * 0.05) * dt; T.v *= 1 - dt * 0.6; T.m += T.v * dt;
+    const dx = T.v * dt * 0.5; ROOT.x += dx; C.x += dx; T.cx += dx;
+    if (Math.abs(T.m) > 0.6 || time - T.t > 14) { T.st = 'end'; T.t = time; const won = T.m < 0 || (Math.abs(T.m) <= 0.6 && T.cx < 0);
+      showHint(won ? 'She won the tug of war!' : 'Her friend won this one!', 2800); if (VOICE.on) cue(won ? choose(['say:I won!', 'laugh']) : choose(['say:No fair!', 'giggle']));
+      ACT.q = [{play: won ? 'cheer' : 'laugh', t: 2.6}, {play: 'idle', t: 0.1}]; ACT.cur = null; crewSet(C, won ? 'laugh' : 'cheer'); }
+  }
+  if (T.st === 'end' && time - T.t > 3) { T.st = null; crewHome(C); T.C = null; return; }
+  // the rope from her hands to her friend's, sagging a little in the middle, a red flag tied at the centre
+  if (T.st === 'pull' || T.st === 'walk') {
+    const a = bonesObj.hand_L.getWorldPosition(_gbv), b = _gbw.set(0, 0, 0); if (C.bones?.hand_L) C.bones.hand_L.getWorldPosition(b); else b.set(C.x, 0.9, C.z);
+    if (T.st === 'walk' && !C.ready) return;
+    const pts = []; for (let i = 0; i <= 16; i++) { const f = i / 16; pts.push(new THREE.Vector3(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f - 0.05 * Math.sin(f * Math.PI), a.z + (b.z - a.z) * f)); }
+    T.rope.geometry.dispose(); T.rope.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.016 * u, 6); T.rope.visible = true;
+    const mid = pts[8]; T.flag.position.set(mid.x, mid.y - 0.1, mid.z); T.flag.visible = true;
+  } else { T.rope.visible = false; T.flag.visible = false; }
+}
+// ---- time of day and weather in the park
+const GTOD = {
+  sunrise: {sun: dirOf(80, 12), top: '#5a7fb8', mid: '#f3b58a', hor: '#ffd9a8', key: '#ffc79a', ki: 2.4, fill: '#a9bfe0', fi: 0.85, exp: 1.0, fog: '#e6c7ae'},
+  midday: null,
+  sunset: {sun: dirOf(-70, 9), top: '#3b3f7a', mid: '#e0785a', hor: '#ffb070', key: '#ffa070', ki: 2.3, fill: '#9a8fc4', fi: 0.8, exp: 1.0, fog: '#d9a08a'},
+  night: {sun: dirOf(40, 40), top: '#03060f', mid: '#0b1428', hor: '#1c2a48', key: '#9fb6ff', ki: 0.45, fill: '#27385e', fi: 0.35, exp: 1.15, fog: '#0b1224', night: 1}};
+function gymSkyTex(o) {
+  const W = 2048, H = 1024, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, H / 2); g.addColorStop(0, o.top); g.addColorStop(0.65, o.mid); g.addColorStop(1, o.hor); x.fillStyle = g; x.fillRect(0, 0, W, H / 2);
+  const gg = x.createLinearGradient(0, H / 2, 0, H); gg.addColorStop(0, o.night ? '#121a22' : '#8f9a78'); gg.addColorStop(1, o.night ? '#05080a' : '#3c4a34'); x.fillStyle = gg; x.fillRect(0, H / 2, W, H / 2);
+  if (o.night) { for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(255,255,255,${0.3 + Math.random() * 0.7})`; const s = Math.random() < 0.1 ? 2 : 1; x.fillRect(Math.random() * W, Math.random() * H * 0.45, s, s); }
+    const mx = W * 0.62, my = H * 0.18, mg = x.createRadialGradient(mx, my, 0, mx, my, 90); mg.addColorStop(0, 'rgba(255,255,240,1)'); mg.addColorStop(0.2, 'rgba(240,240,225,0.9)'); mg.addColorStop(0.3, 'rgba(200,210,255,0.15)'); mg.addColorStop(1, 'rgba(200,210,255,0)'); x.fillStyle = mg; x.fillRect(mx - 90, my - 90, 180, 180); }
+  else { const s = o.sun, u = Math.atan2(s[2], s[0]) / TAU + 0.5, v = Math.asin(s[1]) / Math.PI + 0.5, sx = u * W, sy = (1 - v) * H;
+    const sg = x.createRadialGradient(sx, sy, 0, sx, sy, 300); sg.addColorStop(0, 'rgba(255,250,230,1)'); sg.addColorStop(0.05, 'rgba(255,230,190,0.95)'); sg.addColorStop(0.3, 'rgba(255,180,120,0.3)'); sg.addColorStop(1, 'rgba(255,170,110,0)'); x.fillStyle = sg; x.fillRect(sx - 300, sy - 300, 600, 600);
+    for (let i = 0; i < 40; i++) { const cx = pnoise(i, 3) * W, cy = H * (0.2 + 0.25 * pnoise(i, 7)); for (let k = 0; k < 7; k++) { const px = cx + (pnoise(i, k + 11) - 0.5) * 140, py = cy + (pnoise(k, i + 5) - 0.5) * 20, r = 20 + 36 * pnoise(i + k, 9);
+      const rg = x.createRadialGradient(px, py, 0, px, py, r); rg.addColorStop(0, o.key === '#ffa070' ? 'rgba(255,170,150,0.45)' : 'rgba(255,220,200,0.45)'); rg.addColorStop(1, 'rgba(255,200,180,0)'); x.fillStyle = rg; x.fillRect(px - r, py - r * 0.6, 2 * r, 1.2 * r); } } }
+  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function gymTod(k) {
+  GX2.tod = k; localStorage.setItem('bc_gtod', k); document.querySelectorAll('[data-gtod]').forEach(b => b.classList.toggle('on', b.dataset.gtod === k));
+  if (!GYM.built || !GYM.on) return;
+  const o = GTOD[k];
+  if (!GX2.skies[k]) { const sky = o ? gymSkyTex(o) : poolSkyTex(SUN.k), pm = new THREE.PMREMGenerator(renderer); GX2.skies[k] = {sky, env: pm.fromEquirectangular(sky).texture}; pm.dispose(); }
+  GYM.sky = GX2.skies[k].sky; GYM.env = GX2.skies[k].env; scene.environment = GYM.env;
+  poolLights();
+  if (o) { LDIR.k = o.sun; hairU.uL.value.set(...LDIR.k); key.color.set(o.key); key.intensity = o.ki; fill.color.set(o.fill); fill.intensity = o.fi; renderer.toneMappingExposure = o.exp;
+    hairU.uKc.value.copy(key.color).multiplyScalar(o.ki / 2.6); hairU.uAmb.value = o.night ? 0.8 : 1.5; if (typeof STU !== 'undefined') STU.fillBase = fill.intensity; }
+  fill.groundColor?.set(o?.night ? '#1a2230' : '#8aa070');
+  const nt = !!o?.night; for (const L of GX2.lampL) L.intensity = nt ? 14 : 0; GX2.lampM.emissive.set(nt ? '#ffd9a0' : '#000000'); GX2.lampM.emissiveIntensity = nt ? 2.2 : 0;
+  GX2.tsky = o; applyTheme();
+}
+function gymWx(k) { GX2.wx = k; localStorage.setItem('bc_gwx', k); document.querySelectorAll('[data-gwx]').forEach(b => b.classList.toggle('on', b.dataset.gwx === k)); if (GX2.rain) { GX2.rain.visible = GYM.on && k === 'drizzle'; GX2.leaves.visible = GYM.on && k === 'leaves'; } GX2.rsOn = GYM.on && k === 'drizzle'; rainSound(GX2.rsOn); }
+const _glm = new THREE.Matrix4(), _glq = new THREE.Quaternion(), _gls = new THREE.Vector3();
+function stepWx(dt) {
+  if (!GX2.rain) return;
+  if (GX2.rain.visible) { const a = GX2.rain.geometry.attributes.position.array, c = controls.target;
+    GX2.rainP.forEach((p, i) => { p[1] -= dt * 7; if (p[1] < 0) { p[1] += 7; p[0] = (Math.random() - 0.5) * 16; p[2] = (Math.random() - 0.5) * 16; } const x = c.x + p[0], z = c.z + p[2]; a.set([x, p[1], z, x - 0.01, p[1] + 0.22, z], i * 6); });
+    GX2.rain.geometry.attributes.position.needsUpdate = true; }
+  if (GX2.leaves.visible) { GX2.leafP.forEach((L, i) => { L.p.y -= dt * (0.35 + 0.15 * Math.sin(time + L.ph)); L.p.x += dt * (0.25 + 0.2 * Math.sin(time * 0.7 + L.ph)); L.r.x += dt * 1.7 * L.s; L.r.y += dt * 1.1 * L.s;
+      if (L.p.y < 0.01) { L.p.y = 0.01; if (Math.random() < dt * 0.15) { L.p.set(ROOT.x + (Math.random() - 0.5) * 14, 5 + Math.random() * 2, ROOT.z + (Math.random() - 0.5) * 14); } }
+      if (Math.abs(L.p.x - ROOT.x) > 9) L.p.x = ROOT.x - 7 * Math.sign(L.p.x - ROOT.x);
+      _glq.setFromEuler(L.p.y <= 0.011 ? _we.set(-Math.PI / 2, L.r.y, 0) : L.r); _glm.compose(L.p, _glq, _gls.setScalar(L.s)); GX2.leaves.setMatrixAt(i, _glm); });
+    GX2.leaves.instanceMatrix.needsUpdate = true; }
+}
+// ---- the gym outfit: sports bra and leggings, a headband and trainers
+const GFIT = {on: false, prev: null, band: null, shoes: [], col: localStorage.getItem('bc_gshoe') || '#e0457b'};
+function gymOutfit(on) {
+  if (on && !GFIT.on) { GFIT.prev = {top: S.p.top, bottom: S.p.bottom}; S.p.top = 'sportsbra'; S.p.bottom = 'leggings'; }
+  if (!on && GFIT.on && GFIT.prev) { Object.assign(S.p, GFIT.prev); }
+  GFIT.on = on; applySkin(); paint(); syncBodyTab(); syncStyle(); commit();
+  gearFit();
+  $('gfitbtn') && ($('gfitbtn').textContent = on ? 'Back to her outfit' : 'Gym outfit');
+  if (on && VOICE.on) cue(choose(['say:How do I look?', 'giggle']));
+}
+function gearClear() { for (const m of [GFIT.band, ...GFIT.shoes]) if (m) { m.parent?.remove(m); m.geometry.dispose(); } GFIT.band = null; GFIT.shoes = []; }
+function gearFit() {
+  gearClear(); if (!GFIT.on || !cache.body || !bonesObj.head) return;
+  const ce = cache.body, P = ce.geo.attributes.position.array, dom = ce.info.dom, I = ce.geo.index?.array ?? ce.m.idx, nv = P.length / 3;
+  // trainers: the skin of each foot, pushed out a little into a shell, with a thick white sole under it
+  for (const sd of ['L', 'R']) {
+    const bi = A.BONES.indexOf('foot_' + sd), ank = RP['foot_' + sd], keep = new Int32Array(nv).fill(-1), pos = [], col = [], idx = [];
+    let miny = Infinity; for (let i = 0; i < nv; i++) if (dom[i] === bi) miny = Math.min(miny, P[3 * i + 1]);
+    const top = ank.y + 0.012 * SK.pelvis.u, shoe = new THREE.Color(GFIT.col), sole = new THREE.Color('#fbfbf8'), stripe = new THREE.Color('#e0457b');
+    const N = ce.geo.attributes.normal.array;
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t], b = I[t + 1], c = I[t + 2];
+      if (dom[a] !== bi || dom[b] !== bi || dom[c] !== bi) continue; if (P[3 * a + 1] > top || P[3 * b + 1] > top || P[3 * c + 1] > top) continue;
+      for (const v of [a, b, c]) if (keep[v] < 0) { keep[v] = pos.length / 3; const y = P[3 * v + 1], off = 0.006;
+        let py = P[3 * v + 1] + N[3 * v + 1] * off; if (y < miny + 0.012) py = miny - 0.016; // the sole: flattened and thickened under the foot
+        pos.push(P[3 * v] + N[3 * v] * off, py, P[3 * v + 2] + N[3 * v + 2] * off);
+        const c2 = y < miny + 0.022 ? sole : (Math.abs(y - (miny + 0.04)) < 0.007 ? stripe : shoe); col.push(c2.r, c2.g, c2.b); }
+      idx.push(keep[a], keep[b], keep[c]);
+    }
+    if (!idx.length) continue;
+    // smoothed into a shoe: the toes melt into one rounded toe box (the sole kept flat), then puffed out so no skin shows through
+    { const nb = pos.length / 3, nbr = Array.from({length: nb}, () => new Set()); for (let t = 0; t < idx.length; t += 3) for (let e = 0; e < 3; e++) { nbr[idx[t + e]].add(idx[t + (e + 1) % 3]); nbr[idx[t + e]].add(idx[t + (e + 2) % 3]); }
+      const sy = miny - 0.016, q = Float32Array.from(pos);
+      for (let it = 0; it < 10; it++) { const o = Float32Array.from(q); for (let v = 0; v < nb; v++) { if (!nbr[v].size) continue; let x = 0, y = 0, z = 0; for (const w of nbr[v]) { x += o[3 * w]; y += o[3 * w + 1]; z += o[3 * w + 2]; } const n = nbr[v].size;
+        q[3 * v] = o[3 * v] * 0.4 + 0.6 * x / n; q[3 * v + 2] = o[3 * v + 2] * 0.4 + 0.6 * z / n; if (o[3 * v + 1] > sy + 0.001) q[3 * v + 1] = Math.max(sy, o[3 * v + 1] * 0.4 + 0.6 * y / n); } }
+      const g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); g0.setIndex(idx); g0.computeVertexNormals(); const nn = g0.attributes.normal.array;
+      for (let v = 0; v < nb; v++) { const c2 = q[3 * v + 1] < miny + 0.014 ? sole : shoe; col[3 * v] = c2.r; col[3 * v + 1] = c2.g; col[3 * v + 2] = c2.b; }
+      for (let v = 0; v < nb; v++) { const k = q[3 * v + 1] > sy + 0.001 ? 0.012 : 0; pos[3 * v] = q[3 * v] + nn[3 * v] * k; pos[3 * v + 1] = q[3 * v + 1] + nn[3 * v + 1] * k; pos[3 * v + 2] = q[3 * v + 2] + nn[3 * v + 2] * k; } g0.dispose(); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, GFIT.mat ??= new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.55, side: THREE.DoubleSide})); m.castShadow = true;
+    m.matrix.copy(restInv('foot_' + sd)); m.matrix.decompose(m.position, m.quaternion, m.scale); bonesObj['foot_' + sd].add(m); GFIT.shoes.push(m);
+  }
+  // headband: a soft band round her head above the brows
+  const ey = MR?.eye?.L; if (!ey) return;
+  const s = ey.r / 0.012, y0 = ey.c[1] + 0.036 * s, y1 = ey.c[1] + 0.054 * s, hi = A.BONES.indexOf('head'), bins = 64, rr = new Float32Array(bins); let cx = 0, cz = 0, n = 0;
+  for (let i = 0; i < nv; i++) if (dom[i] === hi && P[3 * i + 1] > y0 && P[3 * i + 1] < y1) { cx += P[3 * i]; cz += P[3 * i + 2]; n++; }
+  if (!n) return; cx /= n; cz /= n;
+  for (let i = 0; i < nv; i++) if (dom[i] === hi && P[3 * i + 1] > y0 && P[3 * i + 1] < y1) { const a = Math.atan2(P[3 * i + 2] - cz, P[3 * i] - cx), k = ((a / TAU + 1) % 1) * bins | 0; rr[k] = Math.max(rr[k], Math.hypot(P[3 * i] - cx, P[3 * i + 2] - cz)); }
+  for (let k = 0; k < bins; k++) if (!rr[k]) rr[k] = rr[(k + 1) % bins] || rr[(k + bins - 1) % bins];
+  const pts = []; for (let k = 0; k < bins; k++) { const a = (k + 0.5) / bins * TAU, r = rr[k] + 0.0085 * s; pts.push(new THREE.Vector3(cx + Math.cos(a) * r, (y0 + y1) / 2, cz + Math.sin(a) * r)); }
+  const curve = new THREE.CatmullRomCurve3(pts, true), geo = new THREE.TubeGeometry(curve, 96, 0.0032 * s, 8, true);
+  const pa = geo.attributes.position; for (let i = 0; i < pa.count; i++) { const y = pa.getY(i), m = (y0 + y1) / 2; pa.setY(i, m + (y - m) * 4.6); } geo.computeVertexNormals(); // flattened into a wide band
+  const band = new THREE.Mesh(geo, GFIT.bmat ??= new THREE.MeshStandardMaterial({color: '#e0457b', roughness: 0.85})); band.castShadow = true;
+  band.matrix.copy(restInv('head')); band.matrix.decompose(band.position, band.quaternion, band.scale); bonesObj.head.add(band); GFIT.band = band;
+}
+// ---- the workout track: 128 beats a minute, four on the floor
+TRACKS.workout = {name: 'Workout', bpm: 128, prog: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]};
+function musWorkout(t, s, ch, sp) {
+  if (s % 4 === 0) musHit(t, 'kick'); if (s === 4 || s === 12) musHit(t, 'snare'); if (s % 4 === 2) musHit(t, 'hat'); if (s % 2 === 1) musHit(t, 'shaker');
+  if (s % 2 === 0) musNote(t, ch[0] - 24 + (s % 8 === 6 ? 12 : 0), sp * 1.6, 'sawtooth', 0.05, 0.004);
+  if (s === 2 || s === 6 || s === 10 || s === 14) for (const m of ch) musNote(t, m + 12, sp * 1.2, 'square', 0.012, 0.003);
+  if (s === 0) for (const m of ch) musNote(t, m, sp * 15, 'triangle', 0.02, sp * 4);
+}
+// ---- every frame
+const _gx1 = new THREE.Vector3(), _gx2 = new THREE.Vector3(), _gx3 = new THREE.Vector3(), _gxq = new THREE.Quaternion();
+function handsMid(out) { bonesObj.hand_L.getWorldPosition(_gx1); bonesObj.hand_R.getWorldPosition(_gx2); return out.copy(_gx1).add(_gx2).multiplyScalar(0.5); }
+function palm(sd, out) { const h = bonesObj['hand_' + sd]; h.updateWorldMatrix(true, false); h.matrixWorld.decompose(out, _gxq, _gx3); return out.add(_gx3.set(0, 0.07 * SK.pelvis.u, 0.02 * SK.pelvis.u).applyQuaternion(_gxq)); }
+function stepGymX(dt) {
+  if (!GYM.on || !GYM.built || !SK) { if (GX2.rsOn) { GX2.rsOn = false; rainSound(false); } if (GX2.rain?.visible) { GX2.rain.visible = false; GX2.leaves.visible = false; } const e = $('gymhud'); if (e && !e.hidden) e.hidden = true; return; }
+  if (!GX2.built) { buildGymX(); gymTod(GX2.tod); gymWx(GX2.wx); }
+  const u = SK.pelvis.u, m = G.motion, on = k => (W[k] ?? 0) > 0.5;
+  // treadmill belt running under her feet
+  if (on('treadrun')) GX2.belt.offset.y += dt * (0.9 + 2.4 * GX2.speed) / 0.45;
+  // the bike saddle under her hips, the pedals turning with her feet
+  if (on('bikeride')) { if (GX2.seatFit && time > GX2.seatFit) { GX2.seatFit = 0; bonesObj.pelvis.getWorldPosition(_gx1); GX2.seat.position.y = _gx1.y - 0.11 * u; }
+    GX2.pedal.rotation.x = -TAU * (time - (MSTART.bikeride ?? 0)) * (0.8 + 0.6 * GX2.speed); }
+  // battle ropes: from each hand to the anchor in waves
+  for (let i = 0; i < 2; i++) { const r = GX2.ropes[i], vis = on('ropes'); r.visible = vis; if (!vis) continue;
+    const a = palm(i ? 'R' : 'L', _gx1).clone(), b = GX2.anchor.clone().add(_gx2.set(i ? 0.06 : -0.06, 0, 0)), pts = [];
+    for (let k = 0; k <= 24; k++) { const f = k / 24, y = a.y + (b.y - a.y) * f, w = 0.16 * (1 - f) * Math.sin(f * 14 - time * 14 * 1.1 + (i ? Math.PI : 0)) * Math.min(1, f * 6);
+      pts.push(new THREE.Vector3(a.x + (b.x - a.x) * f, Math.max(0.03, y - 0.5 * Math.sin(f * Math.PI) * (a.y - 0.05) * 0.7 * (f > 0.1 ? 1 : f * 10) + w), a.z + (b.z - a.z) * f)); }
+    r.geometry.dispose(); r.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.022, 6); }
+  // the barbells: on the rack until she takes one, then across her hands
+  for (const [bb, k] of [[GX2.bar1, 'bench'], [GX2.bar2, 'bsquat']]) { bb.visible = true;
+    if (on(k)) { palm('L', _gx1); palm('R', _gx2); bb.position.copy(_gx1).add(_gx2).multiplyScalar(0.5); _gx3.subVectors(_gx2, _gx1).normalize(); bb.quaternion.setFromUnitVectors(_X, _gx3); }
+    else { bb.position.copy(bb.rest); bb.quaternion.identity(); } }
+  // the bench top follows her back so she lies on it
+  if (on('bench')) { bonesObj.chest.getWorldPosition(_gx1); GX2.benchTop.position.y += (_gx1.y - 0.13 * u - 0.035 - GX2.benchTop.position.y) * Math.min(1, dt * 4); }
+  // kettlebell held in both hands
+  const kbOn = on('kbswing') || on('goblet'); GX2.kb.visible = kbOn; GX2.kbRest[1].visible = !kbOn;
+  if (kbOn) { palm('L', _gx1); palm('R', _gx2); GX2.kb.position.copy(_gx1).add(_gx2).multiplyScalar(0.5); GX2.kb.position.y -= 0.08 * u; bonesObj.chest.getWorldQuaternion(GX2.kb.quaternion); GX2.kb.rotation.set(0, ACT.yaw, 0); }
+  // bands: a loop round her knees, or stretched between her hands
+  GX2.band.visible = on('bandwalk'); if (GX2.band.visible) { bonesObj.shin_L.getWorldPosition(_gx1); bonesObj.shin_R.getWorldPosition(_gx2); GX2.band.position.copy(_gx1).add(_gx2).multiplyScalar(0.5); GX2.band.position.y -= 0.04 * u;
+    const w = _gx1.distanceTo(_gx2) / 2 + 0.065 * u; GX2.band.rotation.order = 'YXZ'; GX2.band.rotation.set(Math.PI / 2, ACT.yaw, 0); GX2.band.scale.set(w, 0.085 * u, 0.13); }
+  GX2.band2.visible = on('bandpull'); if (GX2.band2.visible) { palm('L', _gx1); palm('R', _gx2); const pts = [_gx1.clone(), _gx1.clone().lerp(_gx2, 0.5).add(_gx3.set(0, -0.02, 0)), _gx2.clone()];
+    GX2.band2.geometry.dispose(); GX2.band2.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.012 * u, 6); }
+  // cables from the pulleys to her hands
+  const cb = on('cablerow') || on('cablepress'); GX2.cables.forEach((l, i) => { l.visible = cb; if (!cb) return; palm(i ? 'R' : 'L', _gx1); const P = GX2.pulleys[on('cablerow') ? (ACT.yaw > 0 ? 1 - i : i) : i]; l.geometry.setFromPoints([P, _gx1.clone()]); });
+  // the box under her as she jumps up onto it and steps down
+  if (on('boxjump') || on('stepup')) { const k = m === 'boxjump' ? 'boxjump' : 'stepup', c = ((time - (MSTART[k] ?? 0)) % (k === 'boxjump' ? 3.2 : 4)) / (k === 'boxjump' ? 3.2 : 4);
+    const up = k === 'boxjump' ? kf(c, [[0.24, 0], [0.32, 1], [0.66, 1], [0.78, 0]]) : kf(c, [[0.18, 0], [0.42, 1], [0.58, 1], [0.8, 0]]); ACT.fy = GX2.boxH * up; }
+  stepGRace(dt); stepTug(dt); stepBall(dt); stepGymCrew(dt); stepWx(dt); gwTick(dt); gwBody(dt);
+  if ((GX2.hud = (GX2.hud || 0) + dt) > 0.25) { GX2.hud = 0; gwHud(); }
+}
+// ---- the moves
+const GHIPS = {upperArm_L: [0.2, 0, 0.5], upperArm_R: [0.2, 0, -0.5], forearm_L: [-1.65, 0, 0], forearm_R: [-1.65, 0, 0]}; // hands on her hips
+const PUMP = (a, amp = 1) => ({upperArm_L: [-0.5 * amp * Math.sin(a), 0, 0.15], upperArm_R: [0.5 * amp * Math.sin(a), 0, -0.15], forearm_L: [-1.5, 0, 0], forearm_R: [-1.5, 0, 0]}); // running arms
+Object.assign(MOTIONS, {
+  treadrun(t) { // walking or running on the belt, the stride and cadence set by the speed slider
+    const lt = pT('treadrun', t), s = GX2.speed, kA = LOCO.A, kR = LOCO.Ar; let p;
+    if (s < 0.75) { LOCO.A = 0.2 + 0.2 * s; p = MOTIONS.walk(lt * (0.75 + 0.35 * s)); } else { LOCO.Ar = 0.3 + 0.15 * s; p = MOTIONS.run(lt * (1.25 + 0.25 * s)); }
+    LOCO.A = kA; LOCO.Ar = kR; return {...p, off: [0, p.off?.[1] ?? 0, 0]};
+  },
+  bikeride(t) { // pedalling, leaning on the bars
+    const lt = pT('bikeride', t), a = TAU * lt * (0.8 + 0.6 * GX2.speed), L = 0.5 + 0.5 * Math.cos(a), R = 0.5 - 0.5 * Math.cos(a);
+    return {br: 0.6 * Math.sin(lt * 2.4), off: [0, -0.02, 0.02], r: {pelvis: [0.3, 0, 0], abdomen: [0.1, 0, 0], chest: [0.08, 0, 0], head: [-0.42, 0, 0],
+      thigh_L: [-1.05 - 0.55 * L, 0, 0.05], shin_L: [0.9 + 0.85 * L, 0, 0], foot_L: [-0.1 + 0.25 * L, 0, 0], thigh_R: [-1.05 - 0.55 * R, 0, -0.05], shin_R: [0.9 + 0.85 * R, 0, 0], foot_R: [-0.1 + 0.25 * R, 0, 0],
+      upperArm_L: [-1.05, 0, 0.2], upperArm_R: [-1.05, 0, -0.2], forearm_L: [-0.45, 0, 0], forearm_R: [-0.45, 0, 0]}};
+  },
+  ropes(t) { // battle ropes: a half squat, arms whipping the ropes up and down in turn
+    const lt = pT('ropes', t), a = lt * TAU * 2.2, L = Math.sin(a), R = Math.sin(a + Math.PI);
+    return {br: 0.7 * Math.sin(lt * 3), gnd: 1, off: [0, 0, 0], pout: 0.3, r: {pelvis: [0.42, 0, 0], abdomen: [0.08, 0, 0], head: [-0.45, 0, 0], thigh_L: [-1.0, 0, 0.18], thigh_R: [-1.0, 0, -0.18], shin_L: [1.05, 0, 0], shin_R: [1.05, 0, 0], foot_L: [-0.3, 0, 0], foot_R: [-0.3, 0, 0],
+      upperArm_L: [-0.9 - 0.4 * L, 0, 0.22], upperArm_R: [-0.9 - 0.4 * R, 0, -0.22], forearm_L: [-0.55 - 0.25 * L, 0, 0], forearm_R: [-0.55 - 0.25 * R, 0, 0]}};
+  },
+  monkey(t) { // hand over hand along the overhead ladder, her body swinging under it
+    const lt = pT('monkey', t), a = lt * Math.PI * 1.05, s = Math.sin(a), u = SK?.pelvis.u ?? 1;
+    return {br: 0.3, air: 0.1 * u, off: [0, 0, 0], laugh: 0.2, pout: 0.2, r: {pelvis: [-0.12 * s, 0, 0.05 * Math.cos(a)], chest: [-0.05, 0, 0], head: [-0.15, 0, 0],
+      upperArm_L: [-2.85 + 0.35 * s, 0, 0.3], upperArm_R: [-2.85 - 0.35 * s, 0, -0.3], forearm_L: [-0.1 - 0.15 * Math.max(0, -s), 0, 0], forearm_R: [-0.1 - 0.15 * Math.max(0, s), 0, 0],
+      thigh_L: [-0.25 + 0.2 * s, 0, 0], thigh_R: [-0.25 + 0.2 * s, 0, 0], shin_L: [0.5, 0, 0], shin_R: [0.5, 0, 0], foot_L: [0.5, 0, 0], foot_R: [0.5, 0, 0]}};
+  },
+  bench(t) { // on her back on the bench, feet on the floor either side, pressing the bar up and lowering it to her chest
+    const lt = pT('bench', t), k = rep(lt, 2.6, 0.12);
+    const A = {pelvis: [-1.52, 0, 0], head: [0.1, 0, 0], thigh_L: [-0.15, 0, 0.24], thigh_R: [-0.15, 0, -0.24], shin_L: [1.45, 0, 0], shin_R: [1.45, 0, 0], foot_L: [-0.2, 0, 0], foot_R: [-0.2, 0, 0],
+      upperArm_L: [-1.5, 0, 0.22], upperArm_R: [-1.5, 0, -0.22], forearm_L: [-0.05, 0, 0], forearm_R: [-0.05, 0, 0], hand_L: [-0.3, 0, 0], hand_R: [-0.3, 0, 0]};
+    const B = {...A, upperArm_L: [-0.55, 0, 1.05], upperArm_R: [-0.55, 0, -1.05], forearm_L: [-1.55, 0, 0], forearm_R: [-1.55, 0, 0]};
+    return {br: 0.5, gnd: 1, off: [0, 0, 0], pout: 0.25 * k, r: GX(A, B, k)};
+  },
+  bsquat(t) { // the bar across her shoulders behind the neck, squatting down and driving up
+    const lt = pT('bsquat', t), k = rep(lt, 2.8);
+    const H = {upperArm_L: [0.45, 0, 1.4], upperArm_R: [0.45, 0, -1.4], forearm_L: [-2.35, 0, 0], forearm_R: [-2.35, 0, 0], hand_L: [0.4, 0, 0], hand_R: [0.4, 0, 0], head: [-0.1, 0, 0]};
+    const A = {...H, head: [-0.05, 0, 0]};
+    const B = {...H, pelvis: [0.65, 0, 0], abdomen: [0.05, 0, 0], head: [-0.4, 0, 0], thigh_L: [-1.7, 0, 0.18], thigh_R: [-1.7, 0, -0.18], shin_L: [1.8, 0, 0], shin_R: [1.8, 0, 0], foot_L: [-0.45, 0, 0], foot_R: [-0.45, 0, 0]};
+    return {br: 0.5 * Math.sin(t * 2.4), gnd: 1, off: [0, 0, 0], pout: 0.3 * k, r: GX(A, B, k)};
+  },
+  kbswing(t) { // the hips hinge back and snap forward, swinging the bell up to chest height on straight arms
+    const lt = pT('kbswing', t), k = 0.5 - 0.5 * Math.cos(lt * TAU / 1.6);
+    const A = {pelvis: [0.85, 0, 0], head: [-0.6, 0, 0], thigh_L: [-1.05, 0, 0.14], thigh_R: [-1.05, 0, -0.14], shin_L: [0.5, 0, 0], shin_R: [0.5, 0, 0], foot_L: [-0.1, 0, 0], foot_R: [-0.1, 0, 0],
+      upperArm_L: [0.55, 0, 0.08], upperArm_R: [0.55, 0, -0.08], forearm_L: [-0.05, 0, 0], forearm_R: [-0.05, 0, 0]};
+    const B = {pelvis: [0.02, 0, 0], head: [0, 0, 0], thigh_L: [-0.05, 0, 0.14], thigh_R: [-0.05, 0, -0.14], shin_L: [0.05, 0, 0], shin_R: [0.05, 0, 0], upperArm_L: [-1.45, 0, 0.08], upperArm_R: [-1.45, 0, -0.08], forearm_L: [-0.05, 0, 0], forearm_R: [-0.05, 0, 0]};
+    return {br: 0.6, gnd: 1, off: [0, 0, 0], pout: 0.3 * (1 - k), r: GX(A, B, s3(k))};
+  },
+  goblet(t) { // the bell held at her chest in both hands, a deep squat with the elbows inside the knees
+    const lt = pT('goblet', t), k = rep(lt, 2.8);
+    const H = {upperArm_L: [-0.55, 0, 0.3], upperArm_R: [-0.55, 0, -0.3], forearm_L: [-2.25, 0, 0], forearm_R: [-2.25, 0, 0], hand_L: [0, -0.4, 0], hand_R: [0, 0.4, 0]};
+    const B = {...H, pelvis: [0.55, 0, 0], head: [-0.35, 0, 0], thigh_L: [-1.8, 0, 0.3], thigh_R: [-1.8, 0, -0.3], shin_L: [1.95, 0, 0], shin_R: [1.95, 0, 0], foot_L: [-0.5, 0, 0], foot_R: [-0.5, 0, 0]};
+    return {br: 0.5, gnd: 1, off: [0, 0, 0], r: GX(H, B, k)};
+  },
+  beam(t) { // heel to toe along the beam, arms out for balance, a little wobble now and then
+    const lt = pT('beam', t), kA = LOCO.A; LOCO.A = 0.16; const p = MOTIONS.walk(lt * 0.5); LOCO.A = kA;
+    const w = 0.08 * Math.sin(lt * 1.7) * Math.sin(lt * 0.6);
+    Object.assign(p.r, {upperArm_L: [0, 0, 1.35 + 3 * w], upperArm_R: [0, 0, -1.35 + 3 * w], forearm_L: [-0.15, 0, 0], forearm_R: [-0.15, 0, 0], chest: [0.05, 0, w], head: [0.3, 0, 0]});
+    return {...p, off: [0, 0, 0], laugh: 0.3};
+  },
+  boxjump(t) { // a crouch, arms swung back, a jump up onto the box, standing tall on it, a step back down
+    const lt = pT('boxjump', t), c = (lt % 3.2) / 3.2, u = SK?.pelvis.u ?? 1;
+    const cr = kf(c, [[0.02, 0], [0.16, 1], [0.24, 0], [0.32, 0.8], [0.44, 0], [0.66, 0], [0.72, 0.5], [0.8, 0]]), arm = kf(c, [[0.05, 0], [0.16, 1], [0.24, -1], [0.34, -0.5], [0.44, 0]]);
+    const air = kf(c, [[0.22, 0], [0.27, 0.22], [0.31, 0]]), fwd = kf(c, [[0.22, 0], [0.31, 0.55], [0.66, 0.55], [0.78, 0]]);
+    const step = kf(c, [[0.64, 0], [0.7, 1], [0.78, 0]]);
+    return {br: 0.6, gnd: 1, air: air * u, off: [0, 0, fwd], laugh: 0.25, r: {pelvis: [0.6 * cr, 0, 0], head: [-0.4 * cr, 0, 0], thigh_L: [-1.3 * cr - 0.6 * step, 0, 0.1], thigh_R: [-1.3 * cr, 0, -0.1], shin_L: [1.5 * cr + 0.8 * step, 0, 0], shin_R: [1.5 * cr, 0, 0], foot_L: [-0.4 * cr, 0, 0], foot_R: [-0.4 * cr, 0, 0],
+      upperArm_L: [0.9 * Math.max(0, arm) - 2.2 * Math.max(0, -arm), 0, 0.15], upperArm_R: [0.9 * Math.max(0, arm) - 2.2 * Math.max(0, -arm), 0, -0.15], forearm_L: [-0.3, 0, 0], forearm_R: [-0.3, 0, 0]}};
+  },
+  stepup(t) { // one foot up on the box, driving up onto it, then stepping back down; the other leg next time
+    const lt = pT('stepup', t), c = (lt % 4) / 4, side = Math.floor(lt / 4) % 2;
+    const lift = kf(c, [[0.02, 0], [0.18, 1], [0.42, 0], [0.58, 0], [0.66, 1], [0.8, 0]]), fwd = kf(c, [[0.18, 0], [0.42, 0.5], [0.58, 0.5], [0.8, 0]]), drive = kf(c, [[0.18, 0], [0.3, 1], [0.42, 0.4], [0.5, 0]]);
+    const p = {br: 0.5, gnd: 1, off: [0, 0, fwd], r: {...GHIPS, pelvis: [0.25 * drive, 0, 0], thigh_L: [-1.3 * lift, 0, 0.05], shin_L: [1.4 * lift, 0, 0], foot_L: [-0.2 * lift, 0, 0], thigh_R: [0.35 * drive, 0, -0.05], shin_R: [0.3 * drive, 0, 0]}};
+    return side ? mirrorP(p) : p;
+  },
+  bandwalk(t) { // a band round her knees: half squat, side steps three one way and three back
+    const lt = pT('bandwalk', t), c = (lt % 7.2) / 7.2, dir = c < 0.5 ? 1 : -1, st = Math.sin(lt * TAU / 1.2), x = kf(c, [[0, 0], [0.5, 0.5], [1, 0]]) - 0.25;
+    return {br: 0.4, gnd: 1, off: [x, 0, 0], r: {...GHIPS, pelvis: [0.35, 0, 0], head: [-0.3, 0, 0], thigh_L: [-0.75, 0, 0.2 + 0.18 * Math.max(0, st * dir)], thigh_R: [-0.75, 0, -0.2 - 0.18 * Math.max(0, -st * dir)], shin_L: [0.85, 0, 0], shin_R: [0.85, 0, 0], foot_L: [-0.15, 0, 0], foot_R: [-0.15, 0, 0]}};
+  },
+  bandpull(t) { // arms out straight in front, the band pulled apart until it touches her chest
+    const lt = pT('bandpull', t), k = rep(lt, 2.0, 0.15);
+    return {br: 0.4, off: [0, 0, 0], r: {chest: [-0.06 * k, 0, 0], upperArm_L: [-1.5 + 0.1 * k, 1.2 * k, 0.12], upperArm_R: [-1.5 + 0.1 * k, -1.2 * k, -0.12], forearm_L: [-0.05, 0, 0], forearm_R: [-0.05, 0, 0]}};
+  },
+  cablerow(t) { // facing the tower, knees soft, pulling the handles in to her ribs and letting them go
+    const lt = pT('cablerow', t), k = rep(lt, 2.4);
+    const A = {pelvis: [0.3, 0, 0], head: [-0.25, 0, 0], thigh_L: [-0.5, 0, 0.1], thigh_R: [-0.5, 0, -0.1], shin_L: [0.55, 0, 0], shin_R: [0.55, 0, 0], upperArm_L: [-1.35, 0, 0.12], upperArm_R: [-1.35, 0, -0.12], forearm_L: [-0.05, 0, 0], forearm_R: [-0.05, 0, 0]};
+    const B = {...A, chest: [-0.15, 0, 0], upperArm_L: [0.3, 0, 0.2], upperArm_R: [0.3, 0, -0.2], forearm_L: [-1.7, 0, 0], forearm_R: [-1.7, 0, 0]};
+    return {br: 0.4, gnd: 1, off: [0, 0, 0], r: GX(A, B, k)};
+  },
+  cablepress(t) { // the tower behind her, one foot forward, pressing the handles out in front from her chest
+    const lt = pT('cablepress', t), k = rep(lt, 2.4);
+    const A = {thigh_L: [-0.4, 0, 0.05], shin_L: [0.45, 0, 0], thigh_R: [0.25, 0, -0.05], shin_R: [0.15, 0, 0], pelvis: [0.12, 0, 0], upperArm_L: [-0.5, 0.9, 0.5], upperArm_R: [-0.5, -0.9, -0.5], forearm_L: [-1.5, 0, 0], forearm_R: [-1.5, 0, 0]};
+    const B = {...A, upperArm_L: [-1.45, 0.2, 0.1], upperArm_R: [-1.45, -0.2, -0.1], forearm_L: [-0.05, 0, 0], forearm_R: [-0.05, 0, 0], chest: [0.06, 0, 0]};
+    return {br: 0.4, gnd: 1, off: [0, 0, 0], r: GX(A, B, k)};
+  },
+  highknees(t) { // running on the spot, knees to hip height, arms pumping
+    const lt = pT('highknees', t), a = lt * TAU * 1.5, L = Math.max(0, Math.sin(a)), R = Math.max(0, -Math.sin(a));
+    return {br: 0.6, air: 0.035 * Math.abs(Math.sin(2 * a)) * (SK?.pelvis.u ?? 1), off: [0, 0, 0], laugh: 0.3, r: {...PUMP(a, 1.2), thigh_L: [-1.6 * L, 0, 0.04], shin_L: [1.5 * L + 0.05, 0, 0], foot_L: [0.4 * L, 0, 0], thigh_R: [-1.6 * R, 0, -0.04], shin_R: [1.5 * R + 0.05, 0, 0], foot_R: [0.4 * R, 0, 0], head: [-0.05, 0, 0]}};
+  },
+  buttkicks(t) { // heels flicking up to her bottom in turn, on the spot
+    const lt = pT('buttkicks', t), a = lt * TAU * 1.5, L = Math.max(0, Math.sin(a)), R = Math.max(0, -Math.sin(a));
+    return {br: 0.6, air: 0.03 * Math.abs(Math.sin(2 * a)) * (SK?.pelvis.u ?? 1), off: [0, 0, 0], laugh: 0.3, r: {...PUMP(a, 1), pelvis: [0.1, 0, 0], thigh_L: [0.15 * L, 0, 0.03], shin_L: [2.3 * L + 0.05, 0, 0], thigh_R: [0.15 * R, 0, -0.03], shin_R: [2.3 * R + 0.05, 0, 0]}};
+  },
+  gshuffle(t) { // a low side shuffle, three quick steps one way and back, hands up in front
+    const lt = pT('gshuffle', t), c = (lt % 2.4) / 2.4, x = 0.55 * Math.sin(c * TAU), hop = Math.abs(Math.sin(lt * TAU * 2.5)), sp = Math.cos(c * TAU);
+    return {br: 0.5, gnd: 1, air: 0.025 * hop * (SK?.pelvis.u ?? 1), off: [x, 0, 0], laugh: 0.3, r: {pelvis: [0.4, 0, 0], head: [-0.35, 0, 0], thigh_L: [-0.8, 0, 0.25 + 0.15 * Math.max(0, sp) * hop], thigh_R: [-0.8, 0, -0.25 - 0.15 * Math.max(0, -sp) * hop], shin_L: [0.9, 0, 0], shin_R: [0.9, 0, 0], foot_L: [-0.1, 0, 0], foot_R: [-0.1, 0, 0],
+      upperArm_L: [-0.7, 0, 0.3], upperArm_R: [-0.7, 0, -0.3], forearm_L: [-1.5, 0, 0], forearm_R: [-1.5, 0, 0]}};
+  },
+  cartwheel(t) { // arms up, over onto her hands sideways, legs wheeling over the top, back onto her feet
+    const lt = pT('cartwheel', t), k = s3(Math.min(1, Math.max(0, (lt - 0.15) / 1.2))), sp = Math.sin(k * Math.PI);
+    const th = TAU * k, al = 0.1 + 0.65 * sp, low = Math.max(0.92 * Math.cos(al + th), 0.92 * Math.cos(al - th), 1.1 * Math.cos(Math.PI - 0.9 + th), 1.1 * Math.cos(Math.PI - 0.9 - th), 0.2);
+    return {br: 0.4, gnd: 1, flr: 1, off: [0, 0, 0], roll: -th, laugh: 0.5, r: {upperArm_L: [0, 0, 0.3 + 1.95 * Math.min(1, lt * 4)], upperArm_R: [0, 0, -0.3 - 1.95 * Math.min(1, lt * 4)], forearm_L: [-0.05, 0, 0], forearm_R: [-0.05, 0, 0],
+      thigh_L: [0, 0, 0.1 + 0.65 * sp], thigh_R: [0, 0, -0.1 - 0.65 * sp], shin_L: [0.05, 0, 0], shin_R: [0.05, 0, 0], head: [0, 0, 0]}};
+  },
+  kick(t) { // a run-up step, the kicking leg drawn back, swung through the ball, arms out for balance
+    const lt = pT('kick', t), c = Math.min(1, lt / 1.4), back = kf(c, [[0.05, 0], [0.28, 1], [0.36, 0]]), thr = kf(c, [[0.28, 0], [0.38, 1], [0.55, 0.7], [0.9, 0]]);
+    return {br: 0.4, gnd: 1, off: [0, 0, 0], laugh: 0.4, r: {pelvis: [0.05, 0, 0], chest: [-0.1 * thr, 0.2 * back - 0.2 * thr, 0], thigh_L: [-0.2, 0, 0.05], shin_L: [0.3, 0, 0], foot_L: [-0.1, 0, 0],
+      thigh_R: [0.6 * back - 1.25 * thr, 0, -0.05], shin_R: [1.3 * back + 0.15 * thr, 0, 0], foot_R: [0.6 * thr, 0, 0], upperArm_L: [-0.4 * thr, 0, 0.5 + 0.4 * thr], upperArm_R: [0.3 * thr, 0, -0.6], forearm_L: [-0.4, 0, 0], forearm_R: [-0.4, 0, 0]}};
+  },
+  throwd(t) { // a backhand frisbee throw: the arm wound across her body, then flung out flat
+    const lt = pT('throwd', t), c = Math.min(1, lt / 1.2), w = kf(c, [[0.05, 0], [0.35, 1], [0.48, 0]]), f = kf(c, [[0.35, 0], [0.5, 1], [0.8, 0.6], [1, 0]]);
+    return {br: 0.3, off: [0, 0, 0], laugh: 0.4, r: {chest: [0, 0.55 * w - 0.45 * f, 0], pelvis: [0, 0.2 * w - 0.2 * f, 0], head: [0, -0.3 * w + 0.3 * f, 0],
+      upperArm_R: [-1.3, 0.9 * w - 0.8 * f, 0.5 * w - 0.9 * f - 0.2], forearm_R: [-1.8 * w - 0.1, 0, 0], upperArm_L: [-0.2, 0, 0.35], forearm_L: [-0.4, 0, 0], thigh_R: [-0.3 * f, 0, 0], shin_R: [0.3 * f, 0, 0]}};
+  },
+  catchj(t) { // a little jump, both hands up to snatch it out of the air
+    const lt = pT('catchj', t), air = kf(lt, [[0.1, 0], [0.32, 0.2], [0.55, 0]]), cr = kf(lt, [[0, 0], [0.1, 0.6], [0.22, 0], [0.55, 0], [0.68, 0.5], [0.9, 0]]), up = kf(lt, [[0, 0], [0.25, 1], [0.6, 1], [0.95, 0.3]]);
+    return {br: 0.4, gnd: 1, air: air * (SK?.pelvis.u ?? 1), off: [0, 0, 0], laugh: 0.6 * up, r: {pelvis: [0.4 * cr, 0, 0], thigh_L: [-1 * cr, 0, 0.05], thigh_R: [-1 * cr, 0, -0.05], shin_L: [1.2 * cr, 0, 0], shin_R: [1.2 * cr, 0, 0], head: [-0.35 * up, 0, 0],
+      upperArm_R: [-2.7 * up, 0, -0.2], upperArm_L: [-2.3 * up, 0, 0.3], forearm_R: [-0.2, 0, 0], forearm_L: [-0.3, 0, 0]}};
+  },
+  pickup(t) { // bending down to pick something up off the grass
+    const lt = pT('pickup', t), k = kf(lt, [[0, 0], [0.45, 1], [0.75, 1], [1.2, 0]]);
+    return {br: 0.3, gnd: 1, off: [0, 0, 0], r: {pelvis: [1.1 * k, 0, 0], thigh_L: [-0.7 * k, 0, 0.05], thigh_R: [-0.5 * k, 0, -0.05], shin_L: [0.9 * k, 0, 0], shin_R: [0.6 * k, 0, 0], head: [-0.6 * k, 0, 0], upperArm_R: [-0.4 * k, 0, -0.1], upperArm_L: [-0.2 * k, 0, 0.3]}};
+  },
+  tugwar(t) { // leaning back on the rope, heels dug in, hauling it in hand over hand
+    const lt = pT('tugwar', t), j = Math.sin(lt * 3.2), h = Math.max(0, Math.sin(lt * 1.6));
+    return {br: 0.8, gnd: 1, off: [0, 0, 0], pout: 0.4 + 0.2 * h, laugh: 0.3 * (1 - h), r: {pelvis: [-0.45 - 0.08 * j, 0, 0], abdomen: [-0.1, 0, 0], head: [0.35, 0, 0], thigh_L: [-0.9, 0, 0.12], shin_L: [1.0, 0, 0], foot_L: [0.35, 0, 0], thigh_R: [-0.2, 0, -0.12], shin_R: [0.7, 0, 0], foot_R: [0.3, 0, 0],
+      upperArm_L: [-0.75 + 0.15 * j, 0, 0.12], upperArm_R: [-0.75 - 0.15 * j, 0, -0.12], forearm_L: [-0.35 - 0.2 * j, 0, 0], forearm_R: [-0.35 + 0.2 * j, 0, 0]}};
+  },
+  shakeout(t) { // shaking out her arms and legs between sets
+    const lt = pT('shakeout', t), f = Math.sin(lt * 26), g = Math.sin(lt * 21 + 1);
+    return {br: 0.9, air: 0.008 * Math.abs(Math.sin(lt * 9)), off: [0, 0, 0], laugh: 0.2, r: {upperArm_L: [0.05 * f, 0, 0.22 + 0.05 * g], upperArm_R: [-0.05 * f, 0, -0.22 - 0.05 * g], forearm_L: [-0.2 + 0.15 * f, 0, 0], forearm_R: [-0.2 - 0.15 * g, 0, 0], hand_L: [0.4 * f, 0, 0], hand_R: [0.4 * g, 0, 0], head: [0.05 * g, 0.1 * Math.sin(lt * 2), 0]}};
+  },
+  gymdrink(t) { // a drink from her water bottle, head tipped back, the other hand on her hip
+    const lt = pT('gymdrink', t), up = kf(lt, [[0, 0], [0.7, 1], [2.8, 1], [3.5, 0]]), tip = kf(lt, [[0.6, 0], [1.0, 1], [2.5, 1], [2.9, 0]]);
+    return {br: 0.6, off: [0, 0, 0], r: {upperArm_L: [0.2, 0, 0.5], forearm_L: [-1.65, 0, 0], upperArm_R: [-1.0 * up - 0.25 * tip, 0, -0.3 * up], forearm_R: [-2.2 * up, 0, 0], hand_R: [0.3 * tip, 0, 0], head: [-0.45 * tip, 0, 0], neck: [-0.15 * tip, 0, 0]}};
+  },
+  wipebrow(t) { // the back of her wrist drawn across her forehead, a puff of breath
+    const lt = pT('wipebrow', t), up = kf(lt, [[0, 0], [0.5, 1], [1.6, 1], [2.2, 0]]), sw = kf(lt, [[0.5, 0], [1.5, 1]]);
+    return {br: 0.9, off: [0, 0, 0], pout: 0.4 * up, r: {upperArm_R: [-1.55 * up, -0.2 * up, -0.55 * up - 0.3 * sw * up], forearm_R: [-2.3 * up, 0, 0], hand_R: [0, 0.4 * up, 0], head: [-0.2 * up, 0.15 * up, 0], upperArm_L: [0.1, 0, 0.25]}};
+  },
+  restknees(t) { // bent over, hands on her knees, getting her breath back
+    const lt = pT('restknees', t), b = Math.sin(lt * TAU / (1.6 - 0.6 * GW.GF));
+    return {br: 1, gnd: 1, off: [0, 0, 0], pout: 0.3, r: {pelvis: [0.75 + 0.03 * b, 0, 0], chest: [0.04 * b, 0, 0], head: [-0.75, 0, 0], thigh_L: [-0.85, 0, 0.14], thigh_R: [-0.85, 0, -0.14], shin_L: [0.45, 0, 0], shin_R: [0.45, 0, 0],
+      upperArm_L: [-0.7, 0, 0.2], upperArm_R: [-0.7, 0, -0.2], forearm_L: [-0.1, 0, 0], forearm_R: [-0.1, 0, 0]}};
+  },
+  coach(t) { // the coach: hands on hips, nodding along, weight shifting
+    const lt = pT('coach', t), b = Math.sin(lt * 0.9);
+    return {br: Math.sin(lt * 1.4), off: [0, 0, 0], laugh: 0.2, r: {...GHIPS, pelvis: [0, 0, 0.04 * b], thigh_L: [0, 0, 0.06 + 0.03 * b], thigh_R: [0, 0, -0.06 + 0.03 * b], head: [0.08 * Math.sin(lt * 2.1), 0.2 * Math.sin(lt * 0.4), 0]}};
+  },
+  crun(t) { const kR = LOCO.Ar; LOCO.Ar = 0.45; const p = MOTIONS.run(GX2.ph); LOCO.Ar = kR; return {...p, off: [0, 0, 0]}; }, // a friend running, at her own stride
+  cwalk(t) { const kA = LOCO.A; LOCO.A = 0.36; const p = MOTIONS.walk(GX2.ph); LOCO.A = kA; return {...p, off: [0, 0, 0]}; }
+});
+const GXM = ['treadrun', 'bikeride', 'ropes', 'monkey', 'bench', 'bsquat', 'kbswing', 'goblet', 'beam', 'boxjump', 'stepup', 'bandwalk', 'bandpull', 'cablerow', 'cablepress', 'highknees', 'buttkicks', 'gshuffle', 'cartwheel',
+  'kick', 'throwd', 'catchj', 'pickup', 'tugwar', 'shakeout', 'gymdrink', 'wipebrow', 'restknees', 'coach', 'crun', 'cwalk'];
+for (const k of GXM) W[k] = 0;
+for (const k of GXM) if (!['beam', 'treadrun', 'crun', 'cwalk', 'coach'].includes(k)) NOFLOAT.add(k);
+Object.assign(HANDS, {treadrun: 'loose', bikeride: 'fist', ropes: 'fist', monkey: 'fist', bench: 'fist', bsquat: 'fist', kbswing: 'fist', goblet: 'fist', beam: 'open', boxjump: 'loose', stepup: 'relaxed', bandwalk: 'relaxed', bandpull: 'fist',
+  cablerow: 'fist', cablepress: 'fist', highknees: 'loose', buttkicks: 'loose', gshuffle: 'loose', cartwheel: 'flat', kick: 'loose', throwd: 'fist', catchj: 'open', pickup: 'relaxed', tugwar: 'fist', shakeout: 'loose', gymdrink: 'fist', wipebrow: 'loose', restknees: 'flat', coach: 'relaxed'});
+function syncGymX() {
+  const s = $('gspeed'); if (s) { s.value = GX2.speed; }
+  $('gppl') && ($('gppl').checked = GX2.people); $('gcnt') && ($('gcnt').checked = GX2.count);
+  gymWeight(GX2.wt); document.querySelectorAll('[data-gtod]').forEach(b => b.classList.toggle('on', b.dataset.gtod === GX2.tod)); document.querySelectorAll('[data-gwx]').forEach(b => b.classList.toggle('on', b.dataset.gwx === GX2.wx));
+}
+function initGymX() {
+  PROPS.push(['gymdrink', 'bottle', 'R']);
+  const box = $('gymacts'); if (!box) return;
+  for (const id of ['gymhud', 'coachcap']) if (!$(id)) { const d = document.createElement('div'); d.id = id; d.hidden = true; $('stage').appendChild(d); }
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.gsets) { const k = GYM_ST[Object.keys(GYM_ST).find(s => GYM_ST[s].ex.includes(G.motion))] ? G.motion : (GDRILL.includes(G.motion) ? G.motion : 'squat'); gwSets(k); }
+    if (d.gplan) GPLANS[d.gplan] && gwStart(GPLANS[d.gplan].items, GPLANS[d.gplan].name);
+    if (d.gstop !== undefined) { gwStop('Workout stopped'); actCancel(); }
+    if (d.gwt) gymWeight(d.gwt);
+    if (d.gtod) gymTod(d.gtod);
+    if (d.gwx) gymWx(d.gwx);
+    if (d.gopen === 'race') raceGo(); if (d.gopen === 'ball') ballGo(); if (d.gopen === 'disc') discGo(); if (d.gopen === 'tug') tugGo();
+    if (d.gfit !== undefined) gymOutfit(!GFIT.on);
+    if (d.gmus !== undefined) musSet(!(MUS.on && MUS.tr === 'workout'), 'workout');
+  });
+  $('gspeed')?.addEventListener('input', e => { GX2.speed = +e.target.value; localStorage.setItem('bc_gspd', GX2.speed); });
+  $('gppl')?.addEventListener('change', e => { GX2.people = e.target.checked; localStorage.setItem('bc_gppl', GX2.people ? '1' : '0'); if (GX2.people && !GCREW.list.length) GCREW.tried = false; });
+  $('gcnt')?.addEventListener('change', e => { GX2.count = e.target.checked; localStorage.setItem('bc_gcnt', GX2.count ? '1' : '0'); });
+  // when the park is turned off: the weather, music and gear are put away
+  $('gymtog')?.addEventListener('change', e => { if (!e.target.checked) { gwStop(); gymWx(GX2.wx); GRACE.st = null; GTUG.st = null; } else setTimeout(() => { if (GX2.built) { gymTod(GX2.tod); gymWx(GX2.wx); } }, 50); });
+  syncGymX();
+}
 
 let buildDrawSync = null;
 function buildDrawTab() {
@@ -7123,7 +8068,9 @@ function sane(o) {
   if (!['thin', 'wing', 'cat', 'smudge'].includes(p.mkLinerS)) p.mkLinerS = 'wing';
   if (!HORNS[p.horns]) p.horns = 'none';
   if (!/^#[0-9a-f]{6}$/i.test(p.horn)) p.horn = DEFP.horn;
-  p.top = 'none'; p.bottom = 'none';
+  if (!FABRICS[p.fabric]) p.fabric = 'cotton';
+  if (typeof p.fit !== 'number' || !isFinite(p.fit)) p.fit = 0.5;
+  if (typeof p.clothSim !== 'boolean') p.clothSim = true;
   // her hair is one braid now: the old hairstyles' settings go
   for (const k of ['hairOp', 'hairThick', 'hairFric', 'hairVol', 'hairInter']) delete p[k];
   for (const [k, a, b] of [['braidLen', 0, 1], ['browThick', 0.5, 1.8], ['browLen', 0.75, 1.2], ['browArch', -1, 1], ['browDens', 0.4, 1.6], ['browDark', 0.4, 1.8], ['hornSize', 0.4, 2], ['hornTilt', -0.8, 0.8], ['hornSpread', -1, 1]]) if (typeof p[k] !== 'number' || !(p[k] >= a && p[k] <= b)) p[k] = DEFP[k];
@@ -7240,6 +8187,10 @@ const ANIME_LOOKS = {
     mkLiner: 0.85, mkLinerC: '#1a1018', mkLinerS: 'wing', mkBlush: 0.4, mkBlushC: '#d87888', mkHi: 0.4, mkHiC: '#ffe8f0', mkCont: 0.2, mkContC: '#7a5442', skPore: 0.2},
   'Ember': {base: 'Anime cool', eyes: '#c0392b', browStyle: 'angled', browThick: 0.85, browDens: 1.1, mkLip: 0.8, mkLipC: '#c0283a', mkShadow: 0.55, mkShadowC: '#a04a3a', mkShadowS: 'smoky',
     mkLiner: 1, mkLinerC: '#120c0e', mkLinerS: 'cat', mkBlush: 0.35, mkBlushC: '#e0707a', mkHi: 0.4, mkHiC: '#fff1dc', mkCont: 0.3, mkContC: '#6a4434', skPore: 0.2},
+  // an original grown-up anime look: calm, narrow, knowing eyes, a long face and quiet, muted colours
+  'Poised Scholar': {base: 'Mature', faceAge: 0.35, eyeBags: 0.1, laughLines: 0.15, eyes: '#4a3f5e', browStyle: 'straight', browThick: 0.75, browDens: 0.95, browDark: 1.2,
+    mkLip: 0.5, mkLipC: '#8a4a5a', mkShadow: 0.4, mkShadowC: '#6a5a70', mkShadowS: 'crease', mkLiner: 0.8, mkLinerC: '#16121a', mkLinerS: 'wing',
+    mkBlush: 0.2, mkBlushC: '#c88078', mkHi: 0.35, mkHiC: '#f6eee8', mkCont: 0.35, mkContC: '#6a4c40', skPore: 0.2},
   'Snow': {base: 'Anime gentle', eyes: '#8fb8cc', browStyle: 'thin', browThick: 0.7, browDens: 0.85, mkLip: 0.45, mkLipC: '#f0a0b0', mkShadow: 0.3, mkShadowC: '#c8c0e0', mkShadowS: 'soft',
     mkLiner: 0.5, mkLinerC: '#3a3040', mkLinerS: 'thin', mkBlush: 0.55, mkBlushC: '#f4a0b0', mkHi: 0.55, mkHiC: '#f8f4ff', mkCont: 0, skPore: 0.15},
 };
@@ -7304,6 +8255,8 @@ const PRESETS = {
     shape: 'neat-hourglass', shapeAmt: 0.7, sagBust: 0.12, sagGlute: 0.1, sagBelly: 0.1, thighGap: 0.65},
   Slim: {mWeight: 0.25, mMuscle: 0.45, mProp: 0.7, cup: 0.35, firm: 0.65, shape: 'lean-column', shapeAmt: 0.4, thighGap: 0.7},
   Average: {},
+  // an original tall, long-legged, poised figure: slim waist, gentle curves
+  'Tall & poised': {mHeight: 0.6, mWeight: 0.4, mMuscle: 0.5, mProp: 1, cup: 0.7, firm: 0.75, waist: -0.3, belly: -0.35, hips: 0.15, glutes: 0.3, thighs: -0.05, shape: 'neat-hourglass', shapeAmt: 0.6, sagBust: 0.1, sagGlute: 0.1, thighGap: 0.55},
   Curvy: {mWeight: 0.62, mMuscle: 0.45, cup: 0.82, firm: 0.5, waist: -0.2, hips: 0.5, glutes: 0.6, thighs: 0.3, shape: 'full-hourglass', shapeAmt: 0.7, thighGap: 0.35},
   Athletic: {mWeight: 0.35, mMuscle: 0.92, mProp: 0.8, cup: 0.4, firm: 0.85, glutes: 0.45, shoulders: 0.3, belly: -0.5, shape: 'rectangle', shapeAmt: 0.3, sagBust: 0.15, sagGlute: 0.1},
   'Plus size': {mWeight: 0.95, mMuscle: 0.35, cup: 0.92, firm: 0.3, belly: 0.4, hips: 0.4, glutes: 0.3, shape: 'apple', shapeAmt: 0.5, sagBust: 0.5, sagBelly: 0.5, thighGap: 0.15}};
@@ -7366,10 +8319,16 @@ function buildBodyTab() {
     slider('s-shapeAmt', 'Shape strength', 0, 1, 0.01, S.p.shapeAmt, pct) +
     SLG.map(([t, rows]) => `<h2>${t}</h2>` + rows.map(([k, l, a, b, st, f]) => slider('s-' + k, l, a, b, st, S.p[k], f)).join('')).join('') +
     ['skin', 'eyes'].map(sw).join('') +
-    `<h2>Base layer</h2><div class="chips" role="group" aria-label="Base layer">${A.WEAR.base.map(w => `<button class="chip" data-wear="base" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('cloth');
+    `<h2>Base layer</h2><div class="chips" role="group" aria-label="Base layer">${A.WEAR.base.map(w => `<button class="chip" data-wear="base" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('cloth') +
+    `<h2>Top or dress</h2><div class="chips" role="group" aria-label="Top">${A.WEAR.top.map(w => `<button class="chip" data-wear="top" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('topCol') +
+    `<h2>Bottom</h2><div class="chips" role="group" aria-label="Bottom">${A.WEAR.bottom.map(w => `<button class="chip" data-wear="bottom" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('botCol') +
+    `<h2>Fabric</h2><div class="chips" role="group" aria-label="Fabric">${Object.entries(FABRICS).map(([k, f]) => `<button class="chip" data-fabric="${k}" aria-pressed="false">${f.n}</button>`).join('')}</div>` +
+    slider('s-fit', 'Fit (close to loose)', 0, 1, 0.01, S.p.fit ?? 0.5, pct) +
+    `<label class="ctl" title="Skirts, dresses, loose trousers and loose tops hang and move as real fabric. Off is faster on slow computers."><input type="checkbox" id="clothsim"> Simulate loose fabric</label>`;
   $('tab-hair').innerHTML =
-    `<h2>Braid</h2><p class="note">Her hair is pulled back close to her head into one braid. Pick its colour and length.</p>` +
-    slider('s-braidLen', 'Braid length', 0, 1, 0.01, S.p.braidLen ?? 0.55, braidTxt) + sw('hair') +
+    `<h2>Hair</h2><p class="note">Her hair is pulled back close to her head: one braid, or a high ponytail. Pick the style, its colour and length.</p>` +
+    `<div class="chips" role="group" aria-label="Hair style"><button class="chip" data-hstyle="braid">Braid</button><button class="chip" data-hstyle="pony">High ponytail</button></div>` +
+    slider('s-braidLen', 'Length', 0, 1, 0.01, S.p.braidLen ?? 0.55, braidTxt) + sw('hair') +
     `<h2>Eyebrow shape</h2><div class="chips" role="group" aria-label="Eyebrow shape">${Object.entries(A.BROWS).map(([k, b]) => `<button class="chip" data-brow="${k}" aria-pressed="false">${esc(b.name)}</button>`).join('')}</div>` +
     BROWSL.map(([k, l, a, b]) => slider('s-' + k, l, a, b, 0.01, S.p[k], k === 'browArch' ? sgn : pct)).join('') +
     `<p class="note">Eyebrows take the hair colour; Darkness makes them lighter or deeper. Brow height and angle are on the Face tab.</p>`;
@@ -7423,7 +8382,10 @@ function buildBodyTab() {
     const s = e.target.closest('.sw');
     if (s) setColor(s.dataset.k, s.dataset.c, true);
   });
+  { const el = $('s-fit'); el.addEventListener('input', () => { S.p.fit = +el.value; $('s-fit-o').textContent = pct(S.p.fit); }); el.addEventListener('change', () => { buildGarments(); commit(); }); }
+  $('clothsim').addEventListener('change', e => { S.p.clothSim = e.target.checked; buildGarments(); commit(); });
   { const el = $('s-braidLen'); el.addEventListener('input', () => { S.p.braidLen = +el.value; $('s-braidLen-o').textContent = braidTxt(S.p.braidLen); }); el.addEventListener('change', () => commit()); }
+  $('tab-hair').addEventListener('click', e => { const b = e.target.closest('[data-hstyle]'); if (!b) return; S.p.hairStyle = b.dataset.hstyle; buildBraid(); commit(); syncHairStyle(); });
   for (const [k, , , , , f, live] of [...SL, ['shapeAmt', '', 0, 1, 0.01, pct], ['faceAmt', '', 0, 1, 0.01, pct]]) {
     const el = $('s-' + k);
     el.addEventListener('input', () => { S.p[k] = +el.value; $('s-' + k + '-o').textContent = f(S.p[k]); if (!live) requestLive(); });
@@ -7433,8 +8395,11 @@ function buildBodyTab() {
     const sh = e.target.closest('[data-shape]');
     if (sh) { S.p.shape = sh.dataset.shape; syncBodyTab(); commit(); requestBuild(); }
     const w = e.target.closest('[data-wear]');
-    if (w && w.dataset.wear === 'top') { S.p.top = w.dataset.v; paint(); syncBodyTab(); commit(); }
+    if (w && w.dataset.wear === 'top') { S.p.top = w.dataset.v; if (FULL_TOP.has(S.p.top)) S.p.bottom = 'none'; paint(); syncBodyTab(); commit(); }
+    else if (w && w.dataset.wear === 'bottom') { S.p.bottom = w.dataset.v; if (S.p.bottom !== 'none' && FULL_TOP.has(S.p.top)) S.p.top = 'none'; paint(); syncBodyTab(); commit(); }
     else if (w) { if (w.dataset.v !== 'none') S.p.baseLast = w.dataset.v; S.p.base = w.dataset.v; paint(); syncBodyTab(); commit(); }
+    const fb = e.target.closest('[data-fabric]');
+    if (fb) { S.p.fabric = fb.dataset.fabric; paint(); syncBodyTab(); commit(); }
     const pr = e.target.closest('[data-preset]');
     if (pr) {
       // every preset sets the same full set of shape values, so switching never leaves another preset's leftovers
@@ -7460,6 +8425,7 @@ function syncBodyTab() {
   }
   document.querySelectorAll('[data-shape]').forEach(b => { const on = S.p.shape === b.dataset.shape; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   { const el = $('s-braidLen'); if (el) { el.value = S.p.braidLen ?? 0.55; $('s-braidLen-o').textContent = braidTxt(el.value); } }
+  syncHairStyle();
   for (const k of ['shapeAmt', 'faceAmt']) { const el = $('s-' + k); if (el) { el.value = S.p[k]; $('s-' + k + '-o').textContent = pct(S.p[k]); } }
   document.querySelectorAll('[data-face]').forEach(b => { const on = S.p.face === b.dataset.face; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('[data-horn]').forEach(b => { const on = (S.p.horns || 'none') === b.dataset.horn; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
@@ -7469,6 +8435,8 @@ function syncBodyTab() {
   for (const [k] of BROWSL) { const el = $('s-' + k); if (el) { el.value = S.p[k]; $('s-' + k + '-o').textContent = (k === 'browArch' ? sgn : pct)(S.p[k]); } }
   if ($('baseon')) $('baseon').checked = S.p.base !== 'none';
   document.querySelectorAll('[data-under]').forEach(b => { const on = S.p.baseUnder === b.dataset.under; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('[data-fabric]').forEach(b => { const on = (S.p.fabric ?? 'cotton') === b.dataset.fabric; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  if ($('clothsim')) $('clothsim').checked = S.p.clothSim !== false;
   document.querySelectorAll('[data-wear]').forEach(b => { const on = S.p[b.dataset.wear] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
 function setColor(k, c, doCommit) {
@@ -8396,7 +9364,7 @@ function frame() {
   if (world) { computePose(dt); world.step(HSTEP, dt, 6); syncBones(); }
   else if (rig) applyPose(dt);
   if (rig) { poseFingers(dt); softStep(dt); stepGaze(dt); }
-  stepLife(dt); stepStudio(dt); U.uTime.value = performance.now() / 1000; updateHorns(); stepSnake(dt); stepLife2(dt); stepGym(dt);
+  stepLife(dt); stepStudio(dt); U.uTime.value = performance.now() / 1000; updateHorns(); stepSnake(dt); stepLife2(dt); stepGym(dt); stepGymX(dt); stepGarments(dt);
   stepFocus(dt); stepZoom(dt); syncZoom();
   followCam(dt);
   { // the camera may sink right down to the floor and look up, but never below it
@@ -10669,7 +11637,7 @@ function crewSnapshot() {
     for (const k of ['cw', 'cd', 'hp']) cg.setAttribute(k, sg.attributes[k].clone()); cg.setIndex(sg.index.clone()); cg.setDrawRange(0, sg.drawRange.count);
     cm.color.copy(hc);
     const cap = new THREE.SkinnedMesh(cg, cm); cap.frustumCulled = false; cap.receiveShadow = true; g.add(cap); cap.bind(sk, new THREE.Matrix4());
-    braid = new Braid(bones, g, BRAID.path, BRAID.hw, hc); braid.len = braidLenM(S.p.braidLen);
+    braid = new Braid(bones, g, BRAID.path, BRAID.hw, hc, BRAID.pony); braid.len = braidLenM(S.p.braidLen);
     mats.push(cm, braid.mat); geos.push(cg, braid.mesh.geometry);
   }
   const D = {}, Pp = {}, D0 = {}; for (const n of A.BONES) { D[n] = new THREE.Quaternion(); Pp[n] = new THREE.Vector3(); D0[n] = new THREE.Quaternion(); }
@@ -12067,7 +13035,7 @@ function stepStudio(dt) {
 }
 function initStudio() {
   for (const k in {...MKD, ...SKD}) if (S.p[k] === undefined) S.p[k] = {...MKD, ...SKD}[k];
-  buildPoseTab(); buildStyleTab(); extrasUI(); lifeInit(); buildCastTab(); initWash(); initBed(); initClub(); initCrew(); initPool(); initGym(); initPOV();
+  buildPoseTab(); buildStyleTab(); extrasUI(); lifeInit(); buildCastTab(); initWash(); initBed(); initClub(); initCrew(); initPool(); initGym(); initGymX(); initPOV();
   STU.ready = true;
 }
 
