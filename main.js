@@ -17,7 +17,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const KEY = 'female-body-creator-v3';
 // the shape values are MakeHuman's (mhbody.js); colours and clothing carry over from the earlier figure
-const DEFP = {...Object.fromEntries(['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'base', 'top', 'bottom'].map(k => [k, A.DEFAULT_P[k]])), ...MHB.MH_P, baseUnder: 'hide', braidLen: 0.55, browStyle: 'natural', browThick: 1, browLen: 1, browArch: 0, browDens: 1, browDark: 1, weapon: 'none', horns: 'none', hornSize: 1, hornTilt: 0, hornSpread: 0, horn: '#2a2220', seg: {}};
+const DEFP = {...Object.fromEntries(['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'base', 'top', 'bottom'].map(k => [k, A.DEFAULT_P[k]])), ...MHB.MH_P, baseUnder: 'hide', braidLen: 0.55, browStyle: 'natural', browThick: 1, browLen: 1, browArch: 0, browDens: 1, browDark: 1, weapon: 'none', horns: 'none', hornSize: 1, hornTilt: 0, hornSpread: 0, horn: '#2a2220', neck: 'auto', sleeve: 'auto', outer: 'none', outCol: '#c9b79c', hairTie: 'plain', tieCol: '#c2185b', bangs: false, seg: {}};
 const DEFAULT = {p: DEFP, att: clone(A.DEFAULT_ATT.filter(a => a.type === 'brow')), nid: 20};
 let S = clone(DEFAULT);
 const G = {float: localStorage.getItem('bc_float') !== '0', grav: 1, wind: 0, eyesFollow: true, mirror: true, motion: 'idle', hold: true, stiff: 0.55, follow: true};
@@ -150,8 +150,8 @@ new ResizeObserver(() => {
 
 // ---------------- skin material: procedural pores, selection glow ----------------
 const U = {uSel: {value: -1}, uBump: {value: 0.00007}, uSss: {value: 1}, uChT: {value: new THREE.Vector4(0, 1, 0, 1)}, uPvT: {value: new THREE.Vector4(0, 1, 0, 1)},
-  uBr: {value: new THREE.Vector3(0.056, 0.128, 0.074)}, uBs: {value: 1}, uCloth: {value: new THREE.Color('#1d1d22')},
-  uC1: {value: new THREE.Color('#ece7df')}, uC2: {value: new THREE.Color('#3b5a86')}, uWear: {value: new THREE.Vector3()}, uKeep: {value: 0}, uSim: {value: new THREE.Vector2()},
+  uBr: {value: new THREE.Vector3(0.056, 0.128, 0.074)}, uBs: {value: 1}, uCloth: {value: new THREE.Color('#1d1d22')}, uTopOv: {value: new THREE.Vector4()}, uOut: {value: new THREE.Vector4()}, uC3: {value: new THREE.Color('#c9b79c')},
+  uC1: {value: new THREE.Color('#ece7df')}, uC2: {value: new THREE.Color('#3b5a86')}, uWear: {value: new THREE.Vector3()}, uStrap: {value: new THREE.Vector3(0.08, 0.25, 0.0)}, uKeep: {value: 0}, uSim: {value: new THREE.Vector2()},
   uSh: {value: new THREE.Vector4(0.15, 1.3, 0, 0.5)}, uAd: {value: new THREE.Vector3(0.27, -0.96, 0)}, uLegY: {value: new THREE.Vector2(-0.42, -0.82)},
   uJigL: {value: new THREE.Vector3()}, uJigR: {value: new THREE.Vector3()}, uLaugh: {value: 0}, uPout: {value: 0}, uYawn: {value: 0}, uPT: {value: new THREE.Vector2()},
   uWrap: {value: new THREE.Vector4()}, uCos: {value: 0}, uCosK: {value: 0}, uCosA: {value: new THREE.Color()}, uCosB: {value: new THREE.Color()}, uCosC: {value: new THREE.Color()},
@@ -250,7 +250,8 @@ void pamper(inout vec3 col){
 // q is chest space, r pelvis space (both in body units). Layers: base (always on), bottom, then top over it.
 const CLOTH = `
 uniform vec4 uChT; uniform vec4 uPvT; uniform vec3 uBr; uniform float uBs; uniform vec3 uCloth; uniform vec3 uC1; uniform vec3 uC2;
-uniform vec3 uWear; uniform float uKeep; uniform vec2 uSim; uniform vec4 uSh; uniform vec3 uAd; uniform vec2 uLegY; uniform float uClothOn;
+uniform vec4 uTopOv; uniform vec4 uOut; uniform vec3 uC3;
+uniform vec3 uStrap; uniform vec3 uWear; uniform float uKeep; uniform vec2 uSim; uniform vec4 uSh; uniform vec3 uAd; uniform vec2 uLegY; uniform float uClothOn;
 varying float vArm;
 float gCw = 0.0, gRough = 0.5;
 float bnd(float v, float lo, float hi, float e){ return smoothstep(lo-e, lo+e, v) * (1.0 - smoothstep(hi-e, hi+e, v)); }
@@ -266,12 +267,17 @@ float triTop(vec3 q, float e, float sz, float band){
       float dx = (q.x - bc.x)*d, dy = q.y - bc.y, top = 0.042*bs*sz, bot = -0.036*bs*sz;
       float hw2 = 0.046*bs*sz*(top - dy)/(top - bot);
       t = max(t, bnd(dy, bot, top, e) * (1.0 - smoothstep(hw2-e, hw2+e, abs(dx + 0.004))));
-      if (dy > 0.0 && q.z > 0.0) t = max(t, 1.0 - smoothstep(0.0022-e, 0.0022+e, sg2(q.xy, vec2(bc.x - d*0.004, bc.y + top), vec2(d*0.034, 0.236))));
+      // strap: from the cup's tip up over the shoulder (it runs on down the back below)
+      if (dy > 0.0 && q.z > 0.0) t = max(t, 1.0 - smoothstep(0.0022-e, 0.0022+e, sg2(q.xy, vec2(bc.x - d*0.004, bc.y + top), vec2(d*uStrap.x, uStrap.y))));
     }
   }
   float yb = uBr.y - 0.036*bs*sz;
   t = max(t, bnd(q.y, yb - band, yb + band*0.8, e));
-  if (q.z < 0.0) t = max(t, bnd(q.y, 0.238, 0.245, e) * (1.0 - smoothstep(0.044, 0.05, abs(q.x))));
+  // the straps come down the back and join the back band, so no string ends in mid-air
+  if (q.z < uStrap.z) for (int i = 0; i < 2; i++) { float d = i == 0 ? 1.0 : -1.0;
+    t = max(t, 1.0 - smoothstep(0.0022-e, 0.0022+e, sg2(q.xy, vec2(d*uStrap.x, uStrap.y), vec2(d*(uStrap.x + 0.012), yb)))); }
+  // over the top of the shoulder both halves run along one line, so they meet without a step
+  t = max(t, (1.0 - smoothstep(0.0022-e, 0.0022+e, abs(abs(q.x) - uStrap.x))) * bnd(q.y, uStrap.y, 0.34, e));
   return t;
 }
 float microBottom(vec3 r, float e){
@@ -366,11 +372,39 @@ void wearClothes(inout vec3 col){
   else if (ti == 19) c1 = upper(q, e, 0.165, 0.2, 0.05, 0.105, 0.135) * above(r.y, -0.22, e) * bodyW; // sundress: wide straps, square neck
   else if (ti == 20) c1 = upper(q, e, 0.12, 0.22, 0.045, 0.6, 0.28) * above(q.y, yb - 0.075, e) * bodyW + armW * below(sl, 0.12, e); // tied shirt: open collar, knotted under the bust
   else if (ti == 13) c1 = upper(q, e, 0.15, 0.17, 0.035, 0.09, 0.13) * above(r.y, -0.28, e) * bodyW; // bodycon dress to mid thigh
+  // the chosen neckline and sleeves, on any top that has shoulders
+  float ax = abs(q.x), gath = 0.0;
+  if (uTopOv.w > 0.5) {
+    int nk = int(uTopOv.x + 0.5), sv = int(uTopOv.y + 0.5);
+    if (nk > 0) {
+      float nf = nk == 1 ? 0.205 + 3.0 * ax * ax : nk == 2 ? 0.125 + 4.5 * ax * ax : nk == 3 ? 0.07 + 1.55 * ax : nk == 4 ? mix(0.145, 0.3, smoothstep(0.056, 0.064, ax)) : 0.3;
+      float front = smoothstep(-0.012, 0.012, q.z) * below(ax, 0.115, e);
+      float fill = front * below(q.y, nf, e) * above(q.y, uBr.y, e);
+      c1 = max(c1 * mix(1.0, below(q.y, nf, e), front * bodyW), fill * bodyW);
+    }
+    if (sv > 0) {
+      float ln = sv == 2 ? 0.05 : sv == 3 ? 0.12 : sv == 4 ? 0.1 : sv == 5 ? 0.2 : uSh.w - 0.012;
+      float sm = sv == 1 ? 0.0 : armW * below(sl, ln, e);
+      c1 = c1 * (1.0 - armW) + sm;
+      if (sv == 4) gath = armW * bnd(sl, ln - 0.018, ln, e); // the gathered band at a puff sleeve's hem
+    }
+  }
+  // the outer layer: sleeves and the shoulders painted, open down the front in a V; below the bust it is fabric
+  float c3 = 0.0, lap = 0.0;
+  int oi = int(uOut.x + 0.5);
+  if (oi > 0) {
+    float w = clamp(0.02 + (0.205 - q.y) * 0.55, 0.02, 0.12), op = q.z > 0.0 ? above(ax, w, e) : 1.0;
+    float yoke = below(q.y, 0.218 + 2.5 * ax * ax, e) * above(q.y, yb - 0.075, e) * op;
+    c3 = yoke * bodyW + armW * below(sl, oi == 1 ? 0.2 : uSh.w - 0.006, e);
+    lap = q.z > 0.0 ? bnd(ax, w, w + 0.008, e) * bodyW : 0.0;
+    if (oi == 1) lap = max(lap, armW * bnd(sl, 0.17, 0.2, e)); // the rolled cuffs of the shirt
+  }
   col = mix(col, uCloth, c0) * (1.0 - 0.4 * c0 * (1.0 - c0));
   col = mix(col, uC2, c2) * (1.0 - 0.4 * c2 * (1.0 - c2)) * (1.0 - 0.3 * wb * c2);
-  col = mix(col, uC1, c1) * (1.0 - 0.4 * c1 * (1.0 - c1));
-  gCw = max(c0, max(c1, c2));
-  gRough = mix(mix(0.42, rb, c2), 0.84, c1);
+  col = mix(col, uC1, c1) * (1.0 - 0.4 * c1 * (1.0 - c1)) * (1.0 - 0.22 * gath);
+  col = mix(col, uC3, c3) * (1.0 - 0.4 * c3 * (1.0 - c3)) * (1.0 - 0.22 * lap * c3);
+  gCw = max(max(c0, c3), max(c1, c2));
+  gRough = mix(mix(mix(0.42, rb, c2), 0.84, c1), oi == 3 ? 0.62 : 0.88, c3);
   extras(col, q, r, e, bodyW, armW, sl, yb);
 }
 `;
@@ -688,7 +722,10 @@ function skinMat(clothOn, Uo = U) {
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 0.3, uLotion * (1.0 - gCw)); material.clearcoat += 0.35 * uLotion * (1.0 - gCw);')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 1.0, vHw); material.clearcoat *= 1.0 - vHw; material.specularColor *= 1.0 - 0.85 * vHw; material.specularF90 *= 1.0 - 0.85 * vHw; material.sheenColor *= (1.0 - vHw);\n' +
           'material.roughness = mix(material.roughness, gRough, gCw); material.roughness = clamp(material.roughness + (skinH(vOP) - 0.5) * 0.14 * (1.0 - gCw), 0.05, 1.0); material.roughness = mix(material.roughness, 0.06, gDrop * (1.0 - gCw)); material.clearcoat = mix(material.clearcoat, 1.0, gDrop * (1.0 - gCw)); material.clearcoat *= 1.0 - gCw; material.specularColor *= 1.0 - 0.45 * gCw; material.sheenColor = mix(material.sheenColor, vec3(0.25), gCw);');
-    sh.vertexShader = dqs('varying float vLip;\n' + sh.vertexShader.replace('vOP = position;', 'vOP = position; vLip = max(-zone, 0.0); vArm = max(zone, 0.0);'));
+    sh.vertexShader = dqs('varying float vLip;\nuniform vec4 uTopOv; uniform vec4 uPSh; uniform vec3 uPAd; uniform vec4 uPCh;\n' + sh.vertexShader.replace('vOP = position;', 'vOP = position; vLip = max(-zone, 0.0); vArm = max(zone, 0.0);')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+if (uTopOv.w > 0.5 && abs(uTopOv.y - 4.0) < 0.5 && zone > 0.0) { vec3 pa = vec3(abs(position.x), position.yz); float sl = dot(pa - uPSh.xyz, uPAd) / uPCh.w;
+  float b = smoothstep(-0.04, 0.015, sl) * (1.0 - smoothstep(0.05, 0.1, sl)) * min(1.0, zone * 1.6); transformed += normal * b * 0.012 * uPCh.w; }`));
     sh.fragmentShader = 'varying float vLip;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.roughness = mix(material.roughness, 0.34, 0.75 * gMkLip); material.clearcoat = max(material.clearcoat, 0.18 * gMkLip); material.roughness = clamp(material.roughness + uSkR * (1.0 - gCw) * (1.0 - gMkLip), 0.06, 1.0); material.clearcoat = clamp(material.clearcoat + uSkCC * (1.0 - gCw), 0.0, 1.0);\n#ifdef USE_SHEEN\nmaterial.sheenColor *= 1.0 + uVel * 2.5 * (1.0 - gCw);\n#endif\n material.roughness = mix(material.roughness, 0.3, 0.5 * gMkHi);');
   };
   return m;
@@ -1455,13 +1492,15 @@ function capMaterial() {
   const m = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4});
   m.alphaToCoverage = true;
   const HL = A.HAIRLINE.map(([z, y]) => `vec2(${z.toFixed(4)}, ${y.toFixed(4)})`).join(', ');
+  BRAID.uBangs = {value: S.p.bangs ? 1 : 0};
   m.onBeforeCompile = sh => {
-    sh.uniforms.uStripe = {value: braidTex()};
+    sh.uniforms.uStripe = {value: braidTex()}; sh.uniforms.uBangs = BRAID.uBangs;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float cw; attribute vec3 cd; attribute vec3 hp; varying vec3 vCd; varying vec3 vHp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCd = cd; vHp = hp; transformed += normal * (0.0012 + 0.003 * cw);');
     sh.vertexShader = dqs(sh.vertexShader);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D uStripe; varying vec3 vCd; varying vec3 vHp;
+      uniform sampler2D uStripe; uniform float uBangs; varying vec3 vCd; varying vec3 vHp;
+      float bangsW(vec3 p) { float ax = abs(p.x), ye = 0.166 - 0.6 * ax - 14.0 * ax * ax; return smoothstep(ye - 0.008, ye + 0.01, p.y) * (1.0 - smoothstep(0.064, 0.074, ax)) * smoothstep(0.0, 0.02, p.z) * smoothstep(0.055, 0.065, p.y); }
       const vec2 HL[${A.HAIRLINE.length}] = vec2[${A.HAIRLINE.length}](${HL});
       float hairY0(float z) { if (z <= HL[0].x) return HL[0].y; for (int i = 1; i < ${A.HAIRLINE.length}; i++) if (z <= HL[i].x) return mix(HL[i - 1].y, HL[i].y, (z - HL[i - 1].x) / (HL[i].x - HL[i - 1].x)); return HL[${A.HAIRLINE.length - 1}].y; }
       float scalpW(vec3 p) {
@@ -1472,7 +1511,7 @@ function capMaterial() {
       }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         float hAn = atan(vCd.y, vCd.x) / 6.2831853, hB = fract(hAn), hU = fwidth(hAn) <= fwidth(hB) + 1e-6 ? hAn : hB;
-        float hSt = texture2D(uStripe, vec2(hU * 6.0, acos(clamp(vCd.z, -1.0, 1.0)) * 1.2)).r, hW = scalpW(vHp);
+        float hSt = texture2D(uStripe, vec2(hU * 6.0, acos(clamp(vCd.z, -1.0, 1.0)) * 1.2)).r, hW = max(scalpW(vHp), uBangs * bangsW(vHp));
         float hA = smoothstep(0.0, 0.22, hW - 0.22 - 0.55 * (0.95 - hSt));
         if (hA < 0.02) discard;
         diffuseColor.a = hA; diffuseColor.rgb *= hSt * (0.74 + 0.26 * smoothstep(0.3, 1.0, hW));`)
@@ -1684,10 +1723,15 @@ function buildBraid() {
   const cw = new Float32Array(nv), cd = new Float32Array(nv * 3), hp = new Float32Array(nv * 3), pad = new Uint8Array(nv), th0 = 0.72, th1 = 2.4, thp = (th0 + th1) / 2;
   // the point the combed strands run to (mid-braid); the seam of their pattern runs from it down under the braid
   const ax = [0, Math.cos(thp), -Math.sin(thp)], e1 = [0, Math.sin(thp), Math.cos(thp)], e2 = [1, 0, 0];
+  // bangs: strands fan out from a point just above the middle part, toward the temples
+  const bangs = !!S.p.bangs, sc = new Float32Array(nv), pc = [0, 0.19, 0.08], bx = norm([0, 0.9, 0.42]), b1 = [1, 0, 0], b2 = norm([0, -0.42, 0.9]);
   for (let v = 0; v < nv; v++) {
     if (dom[v] !== hi && dom[v] !== ni) continue;
     const p = ap(Bi, [pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]]), d = norm(sub(p, c)), q = mul(p, 1 / u);
-    cw[v] = A.scalpW(q); pad[v] = A.scalpW(q, 0.012) > 0 ? 1 : 0; hp.set(q, 3 * v); cd[3 * v] = dot(d, e1); cd[3 * v + 1] = dot(d, e2); cd[3 * v + 2] = dot(d, ax);
+    const sw0 = A.scalpW(q), bw = bangs ? bangsW(q) : 0, bwp = bangs ? bangsW([q[0] * 0.9, q[1] + 0.008, q[2] + 0.01]) : 0;
+    cw[v] = Math.max(sw0, bw); sc[v] = sw0; pad[v] = A.scalpW(q, 0.012) > 0 || bwp > 0 || bw > 0 ? 1 : 0; hp.set(q, 3 * v);
+    if (bw > sw0) { const db = norm(sub(q, pc)); cd[3 * v] = dot(db, b1); cd[3 * v + 1] = dot(db, b2); cd[3 * v + 2] = dot(db, bx); }
+    else { cd[3 * v] = dot(d, e1); cd[3 * v + 1] = dot(d, e2); cd[3 * v + 2] = dot(d, ax); }
     if (Math.abs(p[0]) < 0.012 * u) {
       const dy = p[1] - c[1], dz = p[2] - c[2], th = Math.atan2(-dz, dy);
       if (th >= T0 && th < T1) { const b = Math.floor((th - T0) / (T1 - T0) * NB), r = Math.hypot(dy, dz); if (r > rb[b]) { rb[b] = r; rv[b] = v; } }
@@ -1711,7 +1755,7 @@ function buildBraid() {
   }
   // the skin under the shell takes on the hair colour, so no scalp shows at its broken edge
   ce.hairW ??= new Float32Array(nv);
-  for (let v = 0; v < nv; v++) ce.hairW[v] = Math.max(ce.hairW[v], cw[v]);
+  for (let v = 0; v < nv; v++) ce.hairW[v] = Math.max(ce.hairW[v], sc[v]); // the skin under the bangs keeps its own colour
   if (SUB.geo) SUB.ver.position = -1;
   const idx = ce.m.idx;
   if (!BRAID.cap) {
@@ -1732,6 +1776,62 @@ function buildBraid() {
   if (BRAID.main) BRAID.main.setPath(path, hw); else BRAID.main = new Braid(bonesObj, hairRoot, path, hw, undefined, pony);
   BRAID.main.mesh.visible = BRAID.main.tie.visible = true;
 }
+// ---------------- hair extras: what ties the braid or ponytail, and curtain bangs ----------------
+// The tie extra follows the braid's tie each frame (built in units of the tie's radius). The bangs are flat ribbons
+// of hair laid over the forehead from a middle part out to the temples, a few millimetres off the skin, on the head bone.
+const HX = {g: null, kind: '', bangs: null};
+function hairExtras() {
+  const kind = S.p.hairTie || 'plain', col = S.p.tieCol || '#c2185b';
+  if (HX.kind !== kind || !HX.g) {
+    if (HX.g) { HX.g.parent?.remove(HX.g); HX.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); HX.g = null; }
+    HX.kind = kind;
+    if (kind !== 'plain') {
+      const g = new THREE.Group(), fab = new THREE.MeshPhysicalMaterial({color: col, roughness: kind === 'ribbon' ? 0.35 : 0.75, sheen: 0.8, sheenRoughness: 0.5, sheenColor: new THREE.Color(col).lerp(new THREE.Color('#fff'), 0.4)});
+      const add = (geo, m = fab) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); return o; };
+      if (kind === 'scrunchie') {
+        // a soft, gathered fabric ring: a fat torus whose tube swells and pinches in gentle gathers round it
+        const geo = new THREE.TorusGeometry(1.15, 0.6, 18, 96), pp = geo.attributes.position, v = new THREE.Vector3();
+        for (let i = 0; i < pp.count; i++) { v.fromBufferAttribute(pp, i); const a = Math.atan2(v.y, v.x), r = Math.hypot(v.x, v.y), tube = r - 1.15, f = 1 + 0.07 * Math.sin(a * 14) + 0.035 * Math.sin(a * 31 + 1.3);
+          const nr = 1.15 + tube * f; v.x = Math.cos(a) * nr; v.y = Math.sin(a) * nr; v.z *= f; pp.setXYZ(i, v.x, v.y, v.z); }
+        geo.rotateX(Math.PI / 2); geo.computeVertexNormals(); add(geo);
+      } else if (kind === 'ribbon') {
+        add(new THREE.TorusGeometry(1.08, 0.2, 8, 40).rotateX(Math.PI / 2)); // the band round the tie
+        const bow = new THREE.Group(); bow.position.z = 1.25; g.add(bow);
+        for (const sx of [-1, 1]) {
+          const loop = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.42, 12, 36), fab); loop.scale.set(1, 0.68, 0.5); loop.position.x = sx * 1.25; loop.rotation.z = sx * 0.3; loop.castShadow = true; bow.add(loop);
+          const tail = new THREE.Mesh(new THREE.BoxGeometry(0.62, 3.2, 0.1, 1, 6, 1), fab); tail.position.set(sx * 0.55, 1.7, 0.05); tail.rotation.z = -sx * 0.22; tail.castShadow = true; bow.add(tail);
+        }
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 10), fab); knot.scale.set(1, 1.1, 0.7); bow.add(knot);
+      } else if (kind === 'wrap') {
+        const hm = new THREE.MeshStandardMaterial({color: S.p.hair, map: braidTex(), roughness: 0.55});
+        const geo = new THREE.CylinderGeometry(1.12, 1.05, 4, 24, 24, true), pp = geo.attributes.position, v = new THREE.Vector3();
+        for (let i = 0; i < pp.count; i++) { v.fromBufferAttribute(pp, i); const a = Math.atan2(v.z, v.x), f = 1 + 0.07 * Math.sin(a * 2 + v.y * 5.5); pp.setXYZ(i, v.x * f, v.y + 1.6, v.z * f); }
+        geo.computeVertexNormals(); add(geo, hm).userData.hair = true;
+      }
+      HX.g = g; hairRoot.add(g);
+    }
+  }
+  if (HX.g) HX.g.traverse(o => { if (o.isMesh) { if (o.userData.hair) o.material.color.set(S.p.hair); else { o.material.color.set(col); o.material.sheenColor?.set(col).lerp(new THREE.Color('#fff'), 0.4); } } });
+}
+const _hxA = new THREE.Vector3(), _hxB = new THREE.Vector3(), _hxX = new THREE.Vector3(), _hxM = new THREE.Matrix4();
+function hairExtrasSync() {
+  const g = HX.g, t = BRAID.main?.tie; if (!g) return;
+  g.visible = !!t?.visible && !BRAID.hide; if (!g.visible) return;
+  g.position.copy(t.position); const r = t.scale.x * (BRAID.main.pony ? 2.1 : 1.5); g.scale.setScalar(r); // as wide as the gathered hair, not the thin band inside it
+  // the tie's axis runs along the hair; the bow faces away from her head
+  _hxA.set(0, 1, 0).applyQuaternion(t.quaternion);
+  hairRoot.worldToLocal(bonesObj.head.getWorldPosition(_hxB)); _hxB.subVectors(t.position, _hxB); _hxB.addScaledVector(_hxA, -_hxB.dot(_hxA));
+  if (_hxB.lengthSq() < 1e-10) _hxB.set(0, 0, -1); _hxB.normalize(); _hxX.crossVectors(_hxA, _hxB).normalize();
+  g.quaternion.setFromRotationMatrix(_hxM.makeBasis(_hxX, _hxA, _hxB));
+}
+// curtain bangs are drawn by the scalp shell itself (capMaterial): two panels from a middle part down to her temples,
+// lying flat on her forehead, their strands fanning out from the part
+function buildBangs() { if (BRAID.uBangs) BRAID.uBangs.value = S.p.bangs ? 1 : 0; buildBraid(); }
+const bangsW = q => {
+  const ax = Math.abs(q[0]), ye = 0.166 - 0.6 * ax - 14.0 * ax * ax, sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  return sm(ye - 0.008, ye + 0.01, q[1]) * (1 - sm(0.064, 0.074, ax)) * sm(0.0, 0.02, q[2]) * sm(0.055, 0.065, q[1]);
+};
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 // ---------------- body colliders (for the braid) ----------------
 // Limb, neck, shoulder and torso sizes measured from her mesh, rebuilt whenever her shape changes.
 const LIMB_R = {}; // per limb bone: [radius near its start, radius near its end], measured from the mesh
@@ -1810,7 +1910,9 @@ const FULL_TOP = new Set(['dress_slip', 'dress_maxi', 'bodycon', 'sundress', 'go
 const GARM = {top: null, bottom: null, legL: null, legR: null};
 // loose trousers: each leg is its own tube of fabric hanging from the upper thigh; [pad, flare] (flare may depend on height)
 const LEGS = {cargo: [0.022, -0.09], palazzo: [0.03, 0.14], joggers: [0.018, 'cuff'], flares: [0.012, 'bell']};
-const GKEYS = ['top', 'bottom', 'legL', 'legR'];
+const GKEYS = ['top', 'bottom', 'legL', 'legR', 'outer'];
+// outer layers, worn open over the top: [name, hem ('hip', 'thigh' or 'waist'), front opening (radians), fabric]
+const OUTERS = {shirt: ['Open shirt', 'hip', 0.6, 'linen'], cardigan: ['Long cardigan', 'thigh', 0.8, 'knit'], jacket: ['Short jacket', 'waist', 0.66, 'denim']};
 // fabrics: how it shines and how it moves. rough/sheen/sheenR for the look; damp, light (weight) and aero (air) for the motion
 const FABRICS = {cotton: {n: 'Cotton', rough: 0.86, sheen: 0.3, sr: 0.8, damp: 0.985, light: 1, aero: 0.4},
   linen: {n: 'Linen', rough: 0.92, sheen: 0.22, sr: 0.85, damp: 0.982, light: 0.95, aero: 0.6},
@@ -1842,7 +1944,7 @@ function ellSlabs(b, test, grow, step = 0.03) {
   return out;
 }
 // a tube of cloth from height top down to hem, at least pad outside the body, pinned to bone
-function makeTube(bone, top, hem, firstPad, pad, flare, only) {
+function makeTube(bone, top, hem, firstPad, pad, flare, only, open = 0) {
   const pos = cache.body.m.pos, dom = cache.body.info.dom, nb = MH.nBody;
   const arms = new Set(['upperArm', 'forearm', 'hand'].flatMap(t => ['_L', '_R'].map(sd => A.BONES.indexOf(t + sd))));
   const skip = only ? v => !only.has(dom[v]) : v => arms.has(dom[v]);
@@ -1863,7 +1965,7 @@ function makeTube(bone, top, hem, firstPad, pad, flare, only) {
     for (let j = 0; j < bins; j++) sm[j] = i === 0 ? (r[j] * 2 + r[(j + 1) % bins] + r[(j + bins - 1) % bins]) / 4 : Math.max(r[j], (r[(j + 1) % bins] + r[(j + bins - 1) % bins] + r[(j + 2) % bins] + r[(j + bins - 2) % bins]) / 4);
     rings.push({y, r: sm}); prev = sm;
   }
-  const sim = new Skirt(rings, bins), inv = restInv(bone), v3 = new THREE.Vector3(), L = sim.local;
+  const sim = new Skirt(rings, bins, open), inv = restInv(bone), v3 = new THREE.Vector3(), L = sim.local;
   for (let k = 0; k < L.length; k += 3) { v3.set(L[k] + cx, L[k + 1], L[k + 2] + cz).applyMatrix4(inv); L[k] = v3.x; L[k + 1] = v3.y; L[k + 2] = v3.z; }
   return sim;
 }
@@ -1929,17 +2031,33 @@ function buildGarments() {
         caps: [['forearm_L', 'hand_L', 1], ['forearm_R', 'hand_R', 1], ...(dress ? [['thigh_L', 'shin_L'], ['shin_L', 'foot_L'], ['thigh_R', 'shin_R'], ['shin_R', 'foot_R']] : [])]};
     }
   }
-  { const f = fabric(); for (const k of GKEYS) if (GARM[k] && !GARM[k].fab) { GARM[k].fab = 1; Object.assign(GARM[k].sim, {aero: f.aero, damp: f.damp, light: f.light}); } }
+  // the outer layer: from just under the bust to its hem, open down the front, over whatever she wears
+  const ok = OUTERS[S.p.outer] ? [S.p.outer, shapeKey, S.p.top, S.p.bottom].join('|') : '';
+  if ((GARM.outer?.key ?? '') !== ok) {
+    dropGarment('outer');
+    if (ok) {
+      let apex = -1e9, ay = 0;
+      for (let v = 0; v < nb; v++) if (brW[v] > 0.4 && pos[3 * v + 2] > apex) { apex = pos[3 * v + 2]; ay = pos[3 * v + 1]; }
+      const [, hk, gap, fk] = OUTERS[S.p.outer], top = ay + 0.05 * u, pv = SK.pelvis.t[1], knee = (SK.shin_L.t[1] + SK.shin_R.t[1]) / 2;
+      const hem = hk === 'waist' ? pv + 0.07 * u : hk === 'hip' ? pv - 0.07 * u : pv * 0.45 + knee * 0.55;
+      const ab = A.BONES.indexOf('abdomen'), pb = A.BONES.indexOf('pelvis'), extra = GARM.top ? 0.014 : 0.006;
+      GARM.outer = {key: ok, bone: 'chest', col: 'outCol', fabKey: fk, open: true, sim: makeTube('chest', top, hem, 0.006 + extra, fitPad(0.016) + extra, y => (y > pv + 0.04 * u ? -0.2 : 0.05) + fitFl(), null, gap),
+        ells: [...ellSlabs('abdomen', v => dom[v] === ab, 1.08), ...ellSlabs('pelvis', v => dom[v] === pb, 1.08),
+          ellAround('breast_L', v => brW[v] > 0.5 && pos[3 * v] > 0, 1.22), ellAround('breast_R', v => brW[v] > 0.5 && pos[3 * v] < 0, 1.22)].filter(Boolean),
+        caps: [['forearm_L', 'hand_L', 1], ['forearm_R', 'hand_R', 1], ['thigh_L', 'shin_L'], ['thigh_R', 'shin_R']]};
+    }
+  }
+  { for (const k of GKEYS) if (GARM[k] && !GARM[k].fab) { const f = GARM[k].fabKey ? FABRICS[GARM[k].fabKey] : fabric(); GARM[k].fab = 1; Object.assign(GARM[k].sim, {aero: f.aero, damp: f.damp, light: f.light}); } }
   for (const k of GKEYS) {
     const g = GARM[k]; if (!g || g.mesh) continue;
-    const f = fabric();
+    const f = g.fabKey ? FABRICS[g.fabKey] : fabric();
     g.mat = new THREE.MeshPhysicalMaterial({roughness: f.rough, sheen: f.sheen, sheenRoughness: f.sr, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1});
     if (f.sheer) Object.assign(g.mat, {transparent: true, opacity: f.sheer});
     // drawn from a copy with the first column repeated at the end, so the fabric has a seam
     const geo = new THREE.BufferGeometry(), W = g.sim.W, Hh = g.sim.H, W1 = W + 1, uv = new Float32Array(W1 * Hh * 2), ix = [];
     g.posR = new Float32Array(W1 * Hh * 3);
     for (let i = 0; i < Hh; i++) for (let j = 0; j < W1; j++) { uv[2 * (i * W1 + j)] = j / W; uv[2 * (i * W1 + j) + 1] = 1 - i / (Hh - 1); }
-    for (let i = 0; i + 1 < Hh; i++) for (let j = 0; j < W; j++) { const a = i * W1 + j, b = a + 1, c = a + W1, d = c + 1; ix.push(a, c, b, b, c, d); }
+    for (let i = 0; i + 1 < Hh; i++) for (let j = 0; j < (g.open ? W - 1 : W); j++) { const a = i * W1 + j, b = a + 1, c = a + W1, d = c + 1; ix.push(a, c, b, b, c, d); }
     geo.setAttribute('position', new THREE.BufferAttribute(g.posR, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setIndex(ix);
@@ -1952,7 +2070,7 @@ function buildGarments() {
   float hem = 1.0 - smoothstep(0.0, ${(1.6 / Hh).toFixed(4)}, vUv.y); diffuseColor.rgb *= 1.0 - 0.18 * hem; }`);
     };
     g.mat.defines = {USE_UV: ''};
-    if (k === 'top' || g.fade) {
+    if (k === 'top' || k === 'outer' || g.fade) {
       const n = W1 * Hh, col = new Float32Array(n * 4).fill(1);
       for (let v = 0; v < n; v++) { const row = Math.floor(v / W1); col[4 * v + 3] = row === 0 ? 0 : row === 1 ? 0.55 : 1; } // fades over the upper chest, fully opaque from the bust down
       geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
@@ -2049,7 +2167,11 @@ function paint() {
   matSk.color.copy(sk); matRg.color.copy(sk); matHF.color.copy(sk); U.uCloth.value.set(S.p.cloth); U.uC1.value.set(S.p.topCol); U.uC2.value.set(S.p.botCol);
   U.uWear.value.set(A.wearId('base', S.p.base), A.wearId('top', S.p.top), A.wearId('bottom', S.p.bottom));
   U.uKeep.value = S.p.baseUnder === 'show' ? 1 : 0; applySkin(); applyMakeup();
-  buildGarments();
+  { const NK = ['auto', 'crew', 'scoop', 'v', 'square', 'high'], SV = ['auto', 'none', 'cap', 'short', 'puff', 'elbow', 'long'], shoulders = S.p.top !== 'none' && !['tube', 'corset', 'gown'].includes(S.p.top);
+    U.uTopOv.value.set(Math.max(0, NK.indexOf(S.p.neck)), Math.max(0, SV.indexOf(S.p.sleeve)), 0, shoulders ? 1 : 0);
+    U.uOut.value.set(Math.max(0, Object.keys(OUTERS).indexOf(S.p.outer) + 1), 0, 0, 0); U.uC3.value.set(S.p.outCol || '#c9b79c');
+    U.uPSh = U.uSh; U.uPAd = U.uAd; U.uPCh = U.uChT; }
+  buildGarments(); hairExtras();
   U.uBrowC.value.set(S.p.hair).multiplyScalar(Math.max(0.15, 0.95 - 0.35 * (S.p.browDark - 1)));
   const rr = [0.6 * hr.r / Math.max(sk.r, 1e-3), 0.6 * hr.g / Math.max(sk.g, 1e-3), 0.6 * hr.b / Math.max(sk.b, 1e-3)].map(v => Math.min(v, 4));
   for (const g in cache) {
@@ -6173,10 +6295,18 @@ function tatCutBg(t, tol) {
 function tatSave() {
   for (const t of TAT.list) if (t.dirty) { t.url = t.cv.toDataURL('image/png'); t.dirty = false; }
   const out = TAT.list.map(({url, ourl, p, n, size, rot, op, wrap, autoWrap, blend, flip}) => ({url, ourl: ourl !== url ? ourl : undefined, p, n, size, rot, op, wrap, autoWrap, blend, flip}));
-  try { localStorage.setItem(TATKEY, JSON.stringify(out)); } catch { showHint('Not enough room in this browser to save the images: they stay until you reload.', 3500); }
+  // saved in the browser's own database: far more room than localStorage
+  tatTx('readwrite', st => st.put({id: 'list', v: out})).then(() => { try { localStorage.removeItem(TATKEY); } catch {} })
+    .catch(e => { console.error(e); showHint('Not enough room in this browser to save the images: they stay until you reload.', 3500); });
+}
+let TATDB = null;
+function tatTx(mode, fn) {
+  TATDB ??= new Promise((res, rej) => { const r = indexedDB.open('bc_tattoos', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv', {keyPath: 'id'}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  return TATDB.then(db => new Promise((res, rej) => { const tx = db.transaction('kv', mode), q = fn(tx.objectStore('kv')); tx.oncomplete = () => res(q.result); tx.onerror = tx.onabort = () => rej(tx.error); }));
 }
 async function tatLoad() {
-  let L; try { L = JSON.parse(localStorage.getItem(TATKEY) || '[]'); } catch { L = []; }
+  let L = null; try { L = (await tatTx('readonly', st => st.get('list')))?.v ?? null; } catch (e) { console.error(e); }
+  if (!L) { try { L = JSON.parse(localStorage.getItem(TATKEY) || '[]'); } catch { L = []; } }
   for (const t of L.slice(0, 4)) { const tt = await tatMakeTex(t.url, t.ourl); if (tt) TAT.list.push({...t, ourl: t.ourl ?? t.url, blend: t.blend ?? (t.ink === false ? 0 : 1), ...tt}); }
   TAT.sel = TAT.list.length ? 0 : -1; tatSync(); tatPanel();
 }
@@ -8071,6 +8201,11 @@ function sane(o) {
   if (!HORNS[p.horns]) p.horns = 'none';
   if (!/^#[0-9a-f]{6}$/i.test(p.horn)) p.horn = DEFP.horn;
   if (!FABRICS[p.fabric]) p.fabric = 'cotton';
+  if (!['auto', 'crew', 'scoop', 'v', 'square', 'high'].includes(p.neck)) p.neck = 'auto';
+  if (!['auto', 'none', 'cap', 'short', 'puff', 'elbow', 'long'].includes(p.sleeve)) p.sleeve = 'auto';
+  if (p.outer !== 'none' && !OUTERS[p.outer]) p.outer = 'none';
+  if (!['plain', 'scrunchie', 'ribbon', 'wrap'].includes(p.hairTie)) p.hairTie = 'plain';
+  p.bangs = p.bangs === true;
   if (typeof p.fit !== 'number' || !isFinite(p.fit)) p.fit = 0.5;
   if (typeof p.clothSim !== 'boolean') p.clothSim = true;
   // her hair is one braid now: the old hairstyles' settings go
@@ -8193,6 +8328,22 @@ const ANIME_LOOKS = {
   'Poised Scholar': {base: 'Mature', faceAge: 0.35, eyeBags: 0.1, laughLines: 0.15, eyes: '#4a3f5e', browStyle: 'straight', browThick: 0.75, browDens: 0.95, browDark: 1.2,
     mkLip: 0.5, mkLipC: '#8a4a5a', mkShadow: 0.4, mkShadowC: '#6a5a70', mkShadowS: 'crease', mkLiner: 0.8, mkLinerC: '#16121a', mkLinerS: 'wing',
     mkBlush: 0.2, mkBlushC: '#c88078', mkHi: 0.35, mkHiC: '#f6eee8', mkCont: 0.35, mkContC: '#6a4c40', skPore: 0.2},
+  'Starfall': {base: 'Anime heroine', eyes: '#3f7fd8', browStyle: 'rounded', browThick: 0.78, browDens: 0.95, mkLip: 0.5, mkLipC: '#e86a86', mkShadow: 0.4, mkShadowC: '#8fa4e0', mkShadowS: 'soft',
+    mkLiner: 0.75, mkLinerC: '#1a1630', mkLinerS: 'wing', mkBlush: 0.55, mkBlushC: '#f48aa0', mkHi: 0.55, mkHiC: '#f2f4ff', mkCont: 0, skPore: 0.15},
+  'Blossom': {base: 'Anime idol', eyes: '#d46a9a', browStyle: 'rounded', browThick: 0.72, browDens: 0.9, mkLip: 0.6, mkLipC: '#f0808e', mkShadow: 0.45, mkShadowC: '#f0a8c0', mkShadowS: 'soft',
+    mkLiner: 0.55, mkLinerC: '#4a2030', mkLinerS: 'thin', mkBlush: 0.75, mkBlushC: '#f7879a', mkHi: 0.5, mkHiC: '#fff0f6', mkCont: 0, skPore: 0.15},
+  'Tempest': {base: 'Anime cool', eyes: '#2fa38a', browStyle: 'angled', browThick: 0.9, browDens: 1.1, mkLip: 0.55, mkLipC: '#8a3a4a', mkShadow: 0.6, mkShadowC: '#3a6a68', mkShadowS: 'smoky',
+    mkLiner: 1, mkLinerC: '#0e1214', mkLinerS: 'cat', mkBlush: 0.2, mkBlushC: '#d07a7a', mkHi: 0.35, mkHiC: '#eef8f4', mkCont: 0.35, mkContC: '#5a4238', skPore: 0.2},
+  'Honey': {base: 'Anime gentle', eyes: '#c88a2a', browStyle: 'natural', browThick: 0.85, browDens: 1, mkLip: 0.55, mkLipC: '#e08a6a', mkShadow: 0.4, mkShadowC: '#d8a060', mkShadowS: 'crease',
+    mkLiner: 0.6, mkLinerC: '#3a2414', mkLinerS: 'wing', mkBlush: 0.6, mkBlushC: '#f0a080', mkHi: 0.5, mkHiC: '#fff4dc', mkCont: 0.1, mkContC: '#7a5442', skPore: 0.2},
+  'Midnight Rose': {base: 'Anime cool', eyes: '#7a2a5a', browStyle: 'arched', browThick: 0.85, browDens: 1.05, mkLip: 0.85, mkLipC: '#7a1a3a', mkShadow: 0.6, mkShadowC: '#5a2a4a', mkShadowS: 'wing',
+    mkLiner: 1, mkLinerC: '#0c080c', mkLinerS: 'cat', mkBlush: 0.3, mkBlushC: '#c86a80', mkHi: 0.4, mkHiC: '#f6e8f0', mkCont: 0.3, mkContC: '#5a3a3a', skPore: 0.2},
+  'Aurora': {base: 'Anime heroine', eyes: '#8ad0c8', browStyle: 'thin', browThick: 0.7, browDens: 0.85, mkLip: 0.45, mkLipC: '#e8a0c0', mkShadow: 0.5, mkShadowC: '#a0d8d0', mkShadowS: 'soft',
+    mkLiner: 0.6, mkLinerC: '#2a3a48', mkLinerS: 'wing', mkBlush: 0.5, mkBlushC: '#f0a0c0', mkHi: 0.65, mkHiC: '#f0fffc', mkCont: 0, skPore: 0.12},
+  'Ember Heart': {base: 'Anime idol', eyes: '#e0602a', browStyle: 'natural', browThick: 0.9, browDens: 1.1, mkLip: 0.7, mkLipC: '#e0483a', mkShadow: 0.5, mkShadowC: '#e08048', mkShadowS: 'wing',
+    mkLiner: 0.8, mkLinerC: '#2a120c', mkLinerS: 'wing', mkBlush: 0.55, mkBlushC: '#f08070', mkHi: 0.45, mkHiC: '#fff0e0', mkCont: 0.15, mkContC: '#6a4434', skPore: 0.2},
+  'Moonflower': {base: 'Anime gentle', eyes: '#9a8ad8', browStyle: 'rounded', browThick: 0.75, browDens: 0.9, mkLip: 0.5, mkLipC: '#c890b8', mkShadow: 0.45, mkShadowC: '#b8a8e0', mkShadowS: 'crease',
+    mkLiner: 0.65, mkLinerC: '#2a2040', mkLinerS: 'thin', mkBlush: 0.5, mkBlushC: '#e8a0c0', mkHi: 0.6, mkHiC: '#f8f4ff', mkCont: 0, skPore: 0.12},
   'Snow': {base: 'Anime gentle', eyes: '#8fb8cc', browStyle: 'thin', browThick: 0.7, browDens: 0.85, mkLip: 0.45, mkLipC: '#f0a0b0', mkShadow: 0.3, mkShadowC: '#c8c0e0', mkShadowS: 'soft',
     mkLiner: 0.5, mkLinerC: '#3a3040', mkLinerS: 'thin', mkBlush: 0.55, mkBlushC: '#f4a0b0', mkHi: 0.55, mkHiC: '#f8f4ff', mkCont: 0, skPore: 0.15},
 };
@@ -8250,7 +8401,7 @@ function faceQuick(kind, name) {
   }
   syncBodyTab(); commit(); requestLive(); requestBuild('full');
 }
-const NUMK = Object.keys(MHB.MH_P).filter(k => typeof MHB.MH_P[k] === 'number'), COLK = ['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol'];
+const NUMK = Object.keys(MHB.MH_P).filter(k => typeof MHB.MH_P[k] === 'number'), COLK = ['skin', 'hair', 'eyes', 'cloth', 'topCol', 'botCol', 'outCol', 'tieCol'];
 const PRESETS = {
   // classic hourglass: about 1.70 m, firm and toned, waist to hip ratio near 0.7
   'Perfect figure': {mHeight: 0.57, mWeight: 0.44, mMuscle: 0.58, mProp: 1, cup: 0.66, firm: 0.8, waist: -0.25, belly: -0.4, hips: 0.05, glutes: 0.3,
@@ -8265,8 +8416,10 @@ const PRESETS = {
 const SWATCH = {skin: ['#f3d6c4', '#e6bc9e', '#d9a98a', '#c08a66', '#9c6644', '#74462c', '#4a2d1e'], hair: ['#120e0c', '#3a2416', '#5e3a20', '#9a6c3c', '#d8b97e', '#8a2e14', '#b9b3ad', '#e9e2d6'],
   eyes: ['#3d2614', '#5a4a2e', '#5b6f3c', '#3f6f9e', '#6d7d88'], cloth: ['#1d1d22', '#f1eee8', '#b3122e', '#e0457b', '#1f4fd1', '#0f7a6a', '#e8b32a', '#7a4ad8'],
   topCol: ['#ece7df', '#1d1d22', '#8fa9c9', '#c23a4c', '#e9c46a', '#5c7a52', '#d9a0b8', '#6b4e3d'], botCol: ['#3b5a86', '#1d1d22', '#2b3340', '#c9b79c', '#7d2a3a', '#eeeae2', '#4c5f45', '#8d6fc9']};
+SWATCH.outCol = ['#c9b79c', '#f1eee8', '#1d1d22', '#3b5a86', '#8a4a3a', '#6b7a52', '#d9a0b8', '#4a3a5e'];
+SWATCH.tieCol = ['#c2185b', '#f4f1ec', '#1d1d22', '#e9c46a', '#6fa6d8', '#8a4ab8', '#e07a5f', '#2a9d8f'];
 SWATCH.horn = ['#2a2220', '#0d0b0a', '#6b4a32', '#c9b79a', '#f3ead8', '#7a1c14', '#3b2a5a', '#d4af37'];
-const CNAME = {horn: 'Horn colour', skin: 'Skin', hair: 'Hair', eyes: 'Eyes', cloth: 'Base layer colour', topCol: 'Dress colour', botCol: 'Bottom colour'};
+const CNAME = {outCol: 'Outer layer colour', tieCol: 'Hair tie colour', horn: 'Horn colour', skin: 'Skin', hair: 'Hair', eyes: 'Eyes', cloth: 'Base layer colour', topCol: 'Dress colour', botCol: 'Bottom colour'};
 
 // each slider's default, for its reset button: the design default for body, face and style sliders, the light
 // preset's value for lighting, else the value the slider first showed this session
@@ -8324,6 +8477,9 @@ function buildBodyTab() {
     `<h2>Base layer</h2><div class="chips" role="group" aria-label="Base layer">${A.WEAR.base.map(w => `<button class="chip" data-wear="base" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('cloth') +
     `<h2>Top or dress</h2><div class="chips" role="group" aria-label="Top">${A.WEAR.top.map(w => `<button class="chip" data-wear="top" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('topCol') +
     `<h2>Bottom</h2><div class="chips" role="group" aria-label="Bottom">${A.WEAR.bottom.map(w => `<button class="chip" data-wear="bottom" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('botCol') +
+    `<h2>Neckline</h2><div class="chips" role="group" aria-label="Neckline">${[['auto', "Top's own"], ['crew', 'Crew'], ['scoop', 'Scoop'], ['v', 'V-neck'], ['square', 'Square'], ['high', 'High']].map(([k, l]) => `<button class="chip" data-neck="${k}" aria-pressed="false">${l}</button>`).join('')}</div>` +
+    `<h2>Sleeves</h2><div class="chips" role="group" aria-label="Sleeves">${[['auto', "Top's own"], ['none', 'Sleeveless'], ['cap', 'Cap'], ['short', 'Short'], ['puff', 'Puff'], ['elbow', 'Elbow'], ['long', 'Long']].map(([k, l]) => `<button class="chip" data-sleeve="${k}" aria-pressed="false">${l}</button>`).join('')}</div>` +
+    `<h2>Outer layer</h2><div class="chips" role="group" aria-label="Outer layer"><button class="chip" data-outer="none" aria-pressed="false">None</button>${Object.entries(OUTERS).map(([k, o]) => `<button class="chip" data-outer="${k}" aria-pressed="false">${o[0]}</button>`).join('')}</div>` + sw('outCol') +
     `<h2>Fabric</h2><div class="chips" role="group" aria-label="Fabric">${Object.entries(FABRICS).map(([k, f]) => `<button class="chip" data-fabric="${k}" aria-pressed="false">${f.n}</button>`).join('')}</div>` +
     slider('s-fit', 'Fit (close to loose)', 0, 1, 0.01, S.p.fit ?? 0.5, pct) +
     `<label class="ctl" title="Skirts, dresses, loose trousers and loose tops hang and move as real fabric. Off is faster on slow computers."><input type="checkbox" id="clothsim"> Simulate loose fabric</label>`;
@@ -8331,6 +8487,8 @@ function buildBodyTab() {
     `<h2>Hair</h2><p class="note">Her hair is pulled back close to her head: one braid, or a high ponytail. Pick the style, its colour and length.</p>` +
     `<div class="chips" role="group" aria-label="Hair style"><button class="chip" data-hstyle="braid">Braid</button><button class="chip" data-hstyle="pony">High ponytail</button></div>` +
     slider('s-braidLen', 'Length', 0, 1, 0.01, S.p.braidLen ?? 0.55, braidTxt) + sw('hair') +
+    `<h2>Hair tie</h2><div class="chips" role="group" aria-label="Hair tie">${[['plain', 'Plain band'], ['scrunchie', 'Scrunchie'], ['ribbon', 'Ribbon bow'], ['wrap', 'Hair wrap']].map(([k, l]) => `<button class="chip" data-htie="${k}" aria-pressed="false">${l}</button>`).join('')}</div>` + sw('tieCol') +
+    `<label class="ctl" title="Soft curtain bangs parted in the middle, pinned close to her forehead"><input type="checkbox" id="bangs"> Curtain bangs</label>` +
     `<h2>Eyebrow shape</h2><div class="chips" role="group" aria-label="Eyebrow shape">${Object.entries(A.BROWS).map(([k, b]) => `<button class="chip" data-brow="${k}" aria-pressed="false">${esc(b.name)}</button>`).join('')}</div>` +
     BROWSL.map(([k, l, a, b]) => slider('s-' + k, l, a, b, 0.01, S.p[k], k === 'browArch' ? sgn : pct)).join('') +
     `<p class="note">Eyebrows take the hair colour; Darkness makes them lighter or deeper. Brow height and angle are on the Face tab.</p>`;
@@ -8387,6 +8545,8 @@ function buildBodyTab() {
   { const el = $('s-fit'); el.addEventListener('input', () => { S.p.fit = +el.value; $('s-fit-o').textContent = pct(S.p.fit); }); el.addEventListener('change', () => { buildGarments(); commit(); }); }
   $('clothsim').addEventListener('change', e => { S.p.clothSim = e.target.checked; buildGarments(); commit(); });
   { const el = $('s-braidLen'); el.addEventListener('input', () => { S.p.braidLen = +el.value; $('s-braidLen-o').textContent = braidTxt(S.p.braidLen); }); el.addEventListener('change', () => commit()); }
+  $('tab-hair').addEventListener('click', e => { const t = e.target.closest('[data-htie]'); if (t) { S.p.hairTie = t.dataset.htie; hairExtras(); syncBodyTab(); commit(); } });
+  $('bangs')?.addEventListener('change', e => { S.p.bangs = e.target.checked; buildBangs(); commit(); });
   $('tab-hair').addEventListener('click', e => { const b = e.target.closest('[data-hstyle]'); if (!b) return; S.p.hairStyle = b.dataset.hstyle; buildBraid(); commit(); syncHairStyle(); });
   for (const [k, , , , , f, live] of [...SL, ['shapeAmt', '', 0, 1, 0.01, pct], ['faceAmt', '', 0, 1, 0.01, pct]]) {
     const el = $('s-' + k);
@@ -8400,6 +8560,10 @@ function buildBodyTab() {
     if (w && w.dataset.wear === 'top') { S.p.top = w.dataset.v; if (FULL_TOP.has(S.p.top)) S.p.bottom = 'none'; paint(); syncBodyTab(); commit(); }
     else if (w && w.dataset.wear === 'bottom') { S.p.bottom = w.dataset.v; if (S.p.bottom !== 'none' && FULL_TOP.has(S.p.top)) S.p.top = 'none'; paint(); syncBodyTab(); commit(); }
     else if (w) { if (w.dataset.v !== 'none') S.p.baseLast = w.dataset.v; S.p.base = w.dataset.v; paint(); syncBodyTab(); commit(); }
+    const nkb = e.target.closest('[data-neck]'), svb = e.target.closest('[data-sleeve]'), ob = e.target.closest('[data-outer]');
+    if (nkb) { S.p.neck = nkb.dataset.neck; paint(); syncBodyTab(); commit(); }
+    if (svb) { S.p.sleeve = svb.dataset.sleeve; paint(); syncBodyTab(); commit(); }
+    if (ob) { S.p.outer = ob.dataset.outer; paint(); syncBodyTab(); commit(); }
     const fb = e.target.closest('[data-fabric]');
     if (fb) { S.p.fabric = fb.dataset.fabric; paint(); syncBodyTab(); commit(); }
     const pr = e.target.closest('[data-preset]');
@@ -8437,6 +8601,8 @@ function syncBodyTab() {
   for (const [k] of BROWSL) { const el = $('s-' + k); if (el) { el.value = S.p[k]; $('s-' + k + '-o').textContent = (k === 'browArch' ? sgn : pct)(S.p[k]); } }
   if ($('baseon')) $('baseon').checked = S.p.base !== 'none';
   document.querySelectorAll('[data-under]').forEach(b => { const on = S.p.baseUnder === b.dataset.under; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  for (const [a, k, d] of [['data-neck', 'neck', 'auto'], ['data-sleeve', 'sleeve', 'auto'], ['data-outer', 'outer', 'none'], ['data-htie', 'hairTie', 'plain']]) document.querySelectorAll('[' + a + ']').forEach(b => { const on = (S.p[k] ?? d) === b.getAttribute(a); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  if ($('bangs')) $('bangs').checked = !!S.p.bangs;
   document.querySelectorAll('[data-fabric]').forEach(b => { const on = (S.p.fabric ?? 'cotton') === b.dataset.fabric; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   if ($('clothsim')) $('clothsim').checked = S.p.clothSim !== false;
   document.querySelectorAll('[data-wear]').forEach(b => { const on = S.p[b.dataset.wear] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
@@ -8794,6 +8960,7 @@ function updateHair(dt) {
     const on = !BRAID.hide && !!act.head;
     B.mesh.visible = B.tie.visible = on; if (BRAID.cap) BRAID.cap.visible = on;
     if (on) { B.len = braidLenM(S.p.braidLen); B.update(dt, hairColliders(), wind, bonesObj, base); BRAID.capMat.color.copy(base); }
+    hairExtrasSync();
   }
 }
 // ---- a pet snake. It slithers in over the floor, coils round her calf, goes up the outside of her thigh, winds

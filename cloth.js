@@ -21,25 +21,28 @@ export function bodyRadius(pos, n, skip, cx, cz, y0, y1, bins = 48) {
 
 export class Skirt {
   // rings: [{y, r: Float32Array(bins)}] from the waistband down, in the pelvis frame at rest (meters); first ring is pinned
-  constructor(rings, bins) {
-    this.W = bins; this.H = rings.length; const W = bins, H = this.H, n = W * H;
+  // open (radians): a gap left at the front (+z), for a jacket or cardigan worn open; the columns then run from one
+  // edge of the opening round the back to the other, and nothing joins across it
+  constructor(rings, bins, open = 0) {
+    this.W = bins; this.H = rings.length; this.open = open; const W = bins, H = this.H, n = W * H;
     this.local = new Float32Array(n * 3);
+    const rAt = (ring, a) => { const f = ((a / (2 * Math.PI) * W) % W + W) % W, j0 = Math.floor(f), j1 = (j0 + 1) % W, t = f - j0; return ring.r[j0] * (1 - t) + ring.r[j1] * t; };
     for (let i = 0; i < H; i++) for (let j = 0; j < W; j++) {
-      const a = j / W * 2 * Math.PI, k = 3 * (i * W + j), r = rings[i].r[j];
+      const a = open ? Math.PI / 2 + open / 2 + j / (W - 1) * (2 * Math.PI - open) : j / W * 2 * Math.PI, k = 3 * (i * W + j), r = open ? rAt(rings[i], a) : rings[i].r[j];
       this.local[k] = Math.cos(a) * r; this.local[k + 1] = rings[i].y; this.local[k + 2] = Math.sin(a) * r;
     }
     this.P = new Float32Array(n * 3); this.Q = new Float32Array(n * 3); this.init = false;
     const C = [], L = this.local, add = (a, b, k) => C.push(a, b, Math.hypot(L[3 * a] - L[3 * b], L[3 * a + 1] - L[3 * b + 1], L[3 * a + 2] - L[3 * b + 2]), k);
-    const id = (i, j) => i * W + ((j + W) % W);
+    const id = (i, j) => i * W + ((j + W) % W), ok = (j, d) => !open || j + d < W;
     for (let i = 0; i < H; i++) for (let j = 0; j < W; j++) {
-      add(id(i, j), id(i, j + 1), 1);
-      if (i + 1 < H) { add(id(i, j), id(i + 1, j), 1); add(id(i, j), id(i + 1, j + 1), 0.5); add(id(i, j + 1), id(i + 1, j), 0.5); }
+      if (ok(j, 1)) add(id(i, j), id(i, j + 1), 1);
+      if (i + 1 < H) { add(id(i, j), id(i + 1, j), 1); if (ok(j, 1)) { add(id(i, j), id(i + 1, j + 1), 0.5); add(id(i, j + 1), id(i + 1, j), 0.5); } }
       if (i + 2 < H) add(id(i, j), id(i + 2, j), 0.25);
-      add(id(i, j), id(i, j + 2), 0.15);
+      if (ok(j, 2)) add(id(i, j), id(i, j + 2), 0.15);
     }
     this.C = Float32Array.from(C);
     const idx = [];
-    for (let i = 0; i + 1 < H; i++) for (let j = 0; j < W; j++) {
+    for (let i = 0; i + 1 < H; i++) for (let j = 0; j < (open ? W - 1 : W); j++) {
       const a = id(i, j), b = id(i, j + 1), c = id(i + 1, j), d = id(i + 1, j + 1);
       idx.push(a, c, b, b, c, d);
     }
