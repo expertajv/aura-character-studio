@@ -110,6 +110,16 @@ function gather(src, from) {
   return {B, N};
 }
 
+// spreads the bones' pull over the cloth where on(v) is above 0, so it bends in one soft sweep and not at a line
+function evenPull(g, nb, on, times) {
+  const n = on.length, li = [], bones = [], at = new Map(); for (let v = 0; v < n; v++) if (on[v] > 0) li.push(v);
+  for (let i = 0; i < g.si.length; i++) if (g.sw[i] > 0 && !at.has(g.si[i])) { at.set(g.si[i], bones.length); bones.push(g.si[i]); }
+  const K = bones.length, X = new Float32Array(n * K); for (let i = 0; i < g.si.length; i++) if (g.sw[i] > 0) X[(i >> 2) * K + at.get(g.si[i])] += g.sw[i];
+  for (let it = 0; it < times; it++) for (const v of li) { const a = nb.st[v], b = nb.st[v + 1]; if (b === a) continue;
+    for (let j = 0; j < K; j++) { let s = 0; for (let i = a; i < b; i++) s += X[nb.li[i] * K + j]; X[v * K + j] += (s / (b - a) - X[v * K + j]) * 0.9 * on[v]; } }
+  for (const v of li) { const top = bones.map((b, j) => [b, X[v * K + j]]).sort((a, b) => b[1] - a[1]).slice(0, 4), tot = top.reduce((a, b) => a + b[1], 0) || 1; top.forEach(([b, w], k) => { g.si[4 * v + k] = b; g.sw[4 * v + k] = w / tot; }); }
+}
+
 export function buildTop(src, SK, c, remap) {
   const {u, hem, arm, sleeve} = c, keep = new Uint8Array(src.n), P0 = src.pos, sdOf = x => (x * arm.L.s[0] >= 0 ? 'L' : 'R');
   const along = (x, y, z) => { const a = arm[sdOf(x)]; return (x - a.s[0]) * a.d[0] + (y - a.s[1]) * a.d[1] + (z - a.s[2]) * a.d[2]; };
@@ -160,7 +170,9 @@ export function buildTop(src, SK, c, remap) {
     P[k] += F[k] * h; P[k + 1] += F[k + 1] * h; P[k + 2] += F[k + 2] * h;
   }
   taut(P, B, N, nb, clear, 1, 0.3);
-  const g = pack(src, cut, P, B, loose, remap); g.arm = aw; return g;
+  const g = pack(src, cut, P, B, loose, remap); g.arm = aw;
+  evenPull(g, nb, Float32Array.from(aw, (a, v) => a > 0.1 ? 0 : 1 - sst(c.waist - 0.02 * u, c.waist + 0.06 * u, B[3 * v + 1])), 40);
+  return g;
 }
 
 export function buildJeans(src, SK, c, remap) {

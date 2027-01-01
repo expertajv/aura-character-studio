@@ -1845,15 +1845,26 @@ function ellAround(b, test, grow) {
 }
 // What she wears over the base layer: a drop-shoulder top and jeans (clothes.js), cut from her own body mesh whenever
 // her shape changes and carried by her bones. The looser a part hangs, the more it swings behind her and in the breeze.
-const GARM = {top: null, bottom: null}, SWAY = {value: new THREE.Vector3()}, _sw = {p: new THREE.Vector3(), v: new THREE.Vector3(), last: null};
+const GARM = {top: null, bottom: null}, SWAY = {value: new THREE.Vector3()}, THIGHS = {value: [0, 1, 2, 3].map(() => new THREE.Vector4())}, _sw = {p: new THREE.Vector3(), v: new THREE.Vector3(), last: null};
+// a raised thigh pushes the top's hem outward (uThigh: each thigh's two ends, with its radius there)
+const THIGH_PUSH = `uniform vec4 uThigh[4];
+vec3 offThighs(vec3 p, float k) {
+  if (k > 0.0) for (int i = 0; i < 4; i += 2) {
+    vec3 ab = uThigh[i + 1].xyz - uThigh[i].xyz, ap = p - uThigh[i].xyz; float t = clamp(dot(ap, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+    vec3 d = ap - ab * t; float l = max(length(d), 1e-4), h = mix(uThigh[i].w, uThigh[i + 1].w, t) - l, s = 0.012;
+    p += d / l * k * min(0.03, 0.5 * (h + sqrt(h * h + s * s)) * smoothstep(-0.02, 0.0, h));
+  }
+  return p;
+}
+`;
 function garmentMat(top) {
   const m = new THREE.MeshPhysicalMaterial({side: THREE.DoubleSide, envMapIntensity: 0.6, specularIntensity: 0.4}), fab = {value: 0};
   m.onBeforeCompile = sh => {
     for (const k of ['uGp', 'uGn', 'uGe', 'uGs', 'uGd', 'uGh', 'uGk', 'uGa', 'uGc', 'uGo', 'uJigL', 'uJigR']) sh.uniforms[k] = U[k];
-    sh.uniforms.uGf = fab; sh.uniforms.uSway = SWAY;
-    sh.vertexShader = dqs('attribute vec2 jig;\nattribute float loose;\nattribute float arm;\nuniform vec3 uJigL;\nuniform vec3 uJigR;\nuniform vec3 uSway;\nuniform vec4 uGe;\nuniform vec4 uGp;\nvarying vec3 vP;\nvarying vec3 vPN;\nvarying float vLoose;\nvarying float vArmG;\n' +
+    sh.uniforms.uGf = fab; sh.uniforms.uSway = SWAY; if (top) sh.uniforms.uThigh = THIGHS;
+    sh.vertexShader = dqs('attribute vec2 jig;\nattribute float loose;\nattribute float arm;\nuniform vec3 uJigL;\nuniform vec3 uJigR;\nuniform vec3 uSway;\nuniform vec4 uGe;\nuniform vec4 uGp;\nvarying vec3 vP;\nvarying vec3 vPN;\nvarying float vLoose;\nvarying float vArmG;\n' + (top ? THIGH_PUSH : '') +
       sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vPN = normal; vLoose = loose; vArmG = arm;\ntransformed += 0.5 * (jig.x * uJigL + jig.y * uJigR);'))
-      .replace('#include <project_vertex>', `transformed += uSway * ${top ? 'smoothstep(0.0, 0.05, loose) * mix(smoothstep(uGe.x + 0.3 * uGp.w, uGe.x, position.y), 0.35, arm)' : '0.5 * smoothstep(0.004, 0.04, loose) * smoothstep(uGe.w + 0.45 * uGp.w, uGe.w, position.y)'};\n#include <project_vertex>`);
+      .replace('#include <project_vertex>', `transformed += uSway * ${top ? 'smoothstep(0.0, 0.05, loose) * mix(smoothstep(uGe.x + 0.3 * uGp.w, uGe.x, position.y), 0.35, arm)' : '0.5 * smoothstep(0.004, 0.04, loose) * smoothstep(uGe.w + 0.45 * uGp.w, uGe.w, position.y)'};\n${top ? 'transformed = offThighs(transformed, (1.0 - min(1.0, arm * 4.0)) * (1.0 - smoothstep(uGe.x + 0.05 * uGp.w, uGe.x + 0.15 * uGp.w, position.y)));\n' : ''}#include <project_vertex>`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + WG.GLSL_COMMON + (top ? WG.GLSL_TOP : WG.GLSL_JEANS))
       .replace('#include <color_fragment>', '#include <color_fragment>\ngarment(diffuseColor.rgb);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -1876,11 +1887,12 @@ function garmentLook() {
     g.mat.specularIntensity = f.r < 0.5 ? 0.9 : 0.35;
   }
 }
-const _white = new THREE.Color(1, 1, 1);
+const _tA = new THREE.Vector3(), _tB = new THREE.Vector3(), _white = new THREE.Color(1, 1, 1);
 function buildGarment(k) {
   const a = SUB.geo.attributes, c = WG.cutOf(SK), b = n => A.BONES.indexOf(n), top = k === 'top';
   const src = {n: SUB.n, pos: a.position.array, nor: a.normal.array, zone: a.zone.array, jig: a.jig.array, si: a.skinIndex.array, sw: a.skinWeight.array, idx: SUB.geo.index.array, head: b('head')}, t0 = performance.now();
-  const g = top ? WG.buildTop(src, SK, c, {[b('breast_L')]: [b('chest'), 0.8], [b('breast_R')]: [b('chest'), 0.8], [b('belly')]: [b('abdomen'), 0.7]}) : WG.buildJeans(src, SK, c, {[b('abdomen')]: [b('pelvis'), 1], [b('belly')]: [b('pelvis'), 1], [b('foot_L')]: [b('shin_L'), 1], [b('foot_R')]: [b('shin_R'), 1]});
+  const g = top ? WG.buildTop(src, SK, c, {[b('breast_L')]: [b('chest'), 0.8], [b('breast_R')]: [b('chest'), 0.8], [b('belly')]: [b('abdomen'), 0.7],
+    [b('thigh_L')]: [b('pelvis'), 0.25], [b('thigh_R')]: [b('pelvis'), 0.25], [b('glute_L')]: [b('pelvis'), 0.4], [b('glute_R')]: [b('pelvis'), 0.4]}) : WG.buildJeans(src, SK, c, {[b('abdomen')]: [b('pelvis'), 1], [b('belly')]: [b('pelvis'), 1], [b('foot_L')]: [b('shin_L'), 1], [b('foot_R')]: [b('shin_R'), 1]});
   U.uGp.value.set(...c.pv, c.u); U.uGn.value.set(...c.neck); U.uGe.value.set(c.hem, c.sleeve, c.waist, c.cuff);
   U.uGs.value.set(...c.arm.L.s); U.uGd.value.set(...c.arm.L.d); U.uGh.value.set(...c.hip); U.uGk.value.set(...c.knee); U.uGa.value.set(...c.ankle); if (c.halfW) U.uGc.value = c.halfW;
   const geo = new THREE.BufferGeometry(), at = (n, x, s) => geo.setAttribute(n, new THREE.BufferAttribute(x, s));
@@ -1908,6 +1920,10 @@ function stepGarments(dt) {
     _sw.v[c] += (F[i] * 3 - _sw.p[c] * 110 - _sw.v[c] * 9) * h; _sw.p[c] += _sw.v[c] * h; L[i] = e[12 + i];
   }
   SWAY.value.copy(_sw.p).clampLength(0, 0.035);
+  if (GARM.top) ['L', 'R'].forEach((sd, i) => {
+    const a = THIGHS.value[2 * i], b = THIGHS.value[2 * i + 1], R = LIMB_R['thigh_' + sd], pa = bonesObj['thigh_' + sd].getWorldPosition(_tA), pb = bonesObj['shin_' + sd].getWorldPosition(_tB), more = S.p.bottom === 'none' ? 0.008 : 0.016;
+    if (!R) return; rig.worldToLocal(pa); rig.worldToLocal(pb); pa.lerp(pb, 0.2); a.set(pa.x, pa.y, pa.z, R[0] * 0.8 + R[1] * 0.2 + more); b.set(pb.x, pb.y, pb.z, R[1] + more);
+  });
   const t = GARM.top?.tube; if (GARM.top) GARM.top.worn = S.p.top !== 'none';
   if (t) { const c = bonesObj.chest.matrixWorld.elements; t.layE = GARM.top.worn ? c : null; t.layS = c[0] * c[0] + c[1] * c[1] + c[2] * c[2] || 1; }
 }
