@@ -2457,7 +2457,7 @@ const MOTIONS = {
       const knee = 0.2 + 0.42 * big * g(0.14, 0.07) + (0.9 + 0.8 * big) * g(0.62, 0.12) + 0.6 * big * g(0.86, 0.05); // and the last, the leading foot coming down onto the floor from above
       let a = Math.asin(Math.max(-0.95, Math.min(0.95, z))) + knee / 2;
       for (let k = 0; k < 4; k++) { const f = 0.5 * (Math.sin(a) + Math.sin(a - knee)) - z, fp = 0.5 * (Math.cos(a) + Math.cos(a - knee)); a -= f / fp; }
-      const pitch = -0.08 * g(0, 0.04) + 0.5 * g(0.32, 0.05) + 0.25 * g(0.44, 0.07) - 0.15 * g(0.85, 0.08);
+      const pitch = -0.08 * g(0, 0.04) + 0.5 * g(0.32, 0.08 - 0.03 * big) + 0.25 * g(0.44, 0.1 - 0.03 * big) - 0.15 * g(0.85, 0.08);
       return [-a, knee, pitch + a - knee - 0.12];
     };
     const [hL, kL, fL] = leg(P), [hR, kR, fR] = leg(P + 0.5), c = Math.cos(TAU * P), sn = Math.sin(TAU * P);
@@ -2480,7 +2480,7 @@ const MOTIONS = {
     const ph = (((t - (MSTART.jump ?? 0)) / 1.8) % 1 + 1) % 1;
     const crouch = kf(ph, [[0, 0], [0.12, 0], [0.36, 1], [0.4, 0.94], [0.47, 0], [0.8, 0], [0.86, 0.8], [0.95, 0.22], [1, 0]]);
     const arm = kf(ph, [[0, 0.05], [0.12, 0.05], [0.36, 0.95], [0.47, -2.5], [0.62, -2.25], [0.8, -1.1], [0.88, -0.75], [1, 0.05]]);
-    const toe = kf(ph, [[0, 0], [0.38, 0], [0.45, 0.75], [0.55, 0.5], [0.74, 0.05], [0.8, -0.08], [0.84, 0], [1, 0]]);
+    const toe = kf(ph, [[0, 0], [0.34, 0], [0.47, 0.75], [0.57, 0.5], [0.74, 0.05], [0.8, -0.08], [0.84, 0], [1, 0]]);
     const tuck = kf(ph, [[0, 0], [0.5, 0], [0.62, 0.55], [0.75, 0.12], [0.8, 0], [1, 0]]);
     const lean = kf(ph, [[0, 0], [0.12, 0], [0.36, 0.38], [0.47, 0.04], [0.62, 0], [0.8, 0], [0.86, 0.3], [1, 0]]);
     const x = (ph - 0.47) / 0.33, air = x > 0 && x < 1 ? 0.42 * 4 * x * (1 - x) : 0;
@@ -3593,8 +3593,8 @@ const MOTIONS = {
   spinsway(t) {
     // a slow dance spin on the spot, up on her toes with her arms floating out (her braid swings out behind her),
     // then a slow sway of the hips before the next spin
-    const lt = t - (MSTART.spinsway ?? 0), ph = lt % 8, sp = s3(Math.min(1, ph / 2.6)), br = Math.sin(t * TAU / 4.4);
-    const up = kf(ph, [[0, 0], [0.5, 1], [2.3, 1], [3.1, 0], [7.6, 0], [8, 0]]), sw = Math.sin((ph - 2.6) * 1.6) * s3((ph - 2.6) / 0.8) * s3((8 - ph) / 0.6), yaw = TAU * sp; // (whole turns: it only starts again from nought while she faces front, so a blend never jumps)
+    const lt = t - (MSTART.spinsway ?? 0), ph = lt % 8, sp = s3(Math.min(1, ph / 3.2)), br = Math.sin(t * TAU / 4.4);
+    const up = kf(ph, [[0, 0], [0.6, 1], [2.7, 1], [3.5, 0], [7.6, 0], [8, 0]]), sw = Math.sin((ph - 3.0) * 1.6) * s3((ph - 3.0) / 0.8) * s3((8 - ph) / 0.6), yaw = TAU * sp; // (whole turns: it only starts again from nought while she faces front, so a blend never jumps)
     return {br, yaw, off: [0.03 * sw, 0, 0], laugh: 0.3 + 0.3 * up, r: {
       pelvis: [0, 0.1 * sw, 0.08 * sw], abdomen: [0, -0.04 * sw, -0.04 * sw], chest: [-0.06 * up, -0.05 * sw, -0.05 * sw], neck: [-0.05 * up, 0, 0.04 * sw], head: [-0.12 * up, 0.1 * sw, 0.08 * sw],
       upperArm_L: [-0.4 * up - 0.15 * (1 - up), 0, 0.2 + 1.1 * up + 0.08 * sw], upperArm_R: [-0.4 * up - 0.15 * (1 - up), 0, -0.2 - 1.1 * up + 0.08 * sw],
@@ -3925,7 +3925,7 @@ const MOTIONS = {
   shuffle(t) {
     // the shuffle: quick running-man steps on the beat, one foot kicking out and sliding back while the other
     // pivots heel-to-toe, a springy bounce, arms pumping close to the body
-    const lt = pT('shuffle', t), b = lt * 2.3 * Math.PI, s = Math.sin(b), c = Math.cos(b), bo = Math.abs(Math.sin(b)), kL = Math.max(0, s), kR = Math.max(0, -s);
+    const lt = pT('shuffle', t), b = lt * 2.3 * Math.PI, s = Math.sin(b), c = Math.cos(b), bo = s * s, hg = x => 0.5 * (x + Math.sqrt(x * x + 0.06)) - 0.015, kL = hg(s), kR = hg(-s);
     const pel = 0.08 + 0.04 * bo, thL = -0.12 - 0.7 * kL + 0.25 * kR, thR = -0.12 - 0.7 * kR + 0.25 * kL, knL = 0.25 + 0.9 * kL, knR = 0.25 + 0.9 * kR;
     return {br: 0, off: [0.03 * c, 0, 0], air: 0.03 * bo, laugh: 0.45, r: {pelvis: [pel, 0.12 * s, 0.04 * s], abdomen: [0.04, -0.06 * s, 0], chest: [0.05 + 0.03 * bo, -0.12 * s, 0.03 * s], head: [0.06 * bo, 0.12 * s, 0],
       thigh_L: [thL - pel, 0.35 * c, 0.08], thigh_R: [thR - pel, 0.35 * c, -0.08], shin_L: [knL, 0, 0], shin_R: [knR, 0, 0], foot_L: [-(thL + knL) * 0.8 + 0.25 * kL, 0, 0], foot_R: [-(thR + knR) * 0.8 + 0.25 * kR, 0, 0],
@@ -4786,7 +4786,7 @@ const MOTIONS = {
   },
   skip(t) {
     // skipping rope: small springy hops, the rope swung by the wrists in little circles and passing under her feet
-    const th = TAU * t / 0.6, hop = Math.max(0, -Math.cos(th)) ** 2, land = Math.max(0, Math.cos(th)) ** 2;
+    const th = TAU * t / 0.6, hop = (0.5 - 0.5 * Math.cos(th)) ** 2, land = (0.5 + 0.5 * Math.cos(th)) ** 2;
     return {br: 0.3 * Math.sin(th), air: 0.07 * hop, off: [0, 0, 0], r: {pelvis: [0.04 + 0.05 * land, 0, 0], chest: [0.02, 0, 0], head: [0.05, 0, 0],
       thigh_L: [-0.1 - 0.15 * land - 0.1 * hop, 0, 0.03], shin_L: [0.15 + 0.3 * land + 0.25 * hop, 0, 0], foot_L: [0.35 * hop, 0, 0], thigh_R: [-0.1 - 0.15 * land - 0.1 * hop, 0, -0.03], shin_R: [0.15 + 0.3 * land + 0.25 * hop, 0, 0], foot_R: [0.35 * hop, 0, 0],
       upperArm_L: [-0.3 + 0.08 * Math.sin(th), 0, 0.38], forearm_L: [-0.75, 0, 0], hand_L: [0.3 * Math.sin(th), 0, 0.3 * Math.cos(th)],
@@ -5056,6 +5056,7 @@ function footLow(sd) {
   return low;
 }
 // move the ankle of one leg by (dx, dy, dz), bending the knee in its own plane; the foot keeps its world orientation
+const _kp = new THREE.Vector3();
 function legIK(sd, dx, dy, dz) {
   const T = TGT['thigh_' + sd], K = TGT['shin_' + sd], F = TGT['foot_' + sd];
   const [tg, D, pole, nk, a, b] = _ik;
@@ -5067,6 +5068,9 @@ function legIK(sd, dx, dy, dz) {
   // the knee is a hinge: it always bends toward the front of the thigh (its rest forward, carried by the thigh's
   // turn), never toward wherever the knee happens to sit, which flips backward once the hip passes a planted foot
   pole.set(0, 0, 1).applyQuaternion(_iq.copy(T.q).multiply(RQi['thigh_' + sd])); pole.addScaledVector(D, -pole.dot(D));
+  // (a foot moved only a hair keeps the knee where the pose has it, so the solve fades in instead of switching on)
+  _kp.copy(K.p).sub(T.p); _kp.addScaledVector(D, -_kp.dot(D));
+  { const w = s3(Math.hypot(dx, dy, dz) / (0.06 * SK.pelvis.u)), lk = _kp.length(), lp = pole.length(); if (w < 1 && lk > 0.004 && lp > 1e-4) { _kp.divideScalar(lk); pole.divideScalar(lp); pole.lerp(_kp, (1 - w) * s3(_kp.dot(pole) / 0.8) * s3((lk - 0.004) / (0.05 * SK.pelvis.u))); } }
   if (pole.lengthSq() < 1e-8) { pole.copy(K.p).sub(T.p); pole.addScaledVector(D, -pole.dot(D)); }
   if (pole.lengthSq() < 1e-10) return;
   pole.normalize();
@@ -5261,7 +5265,7 @@ function plantFeet(dt, air, yaw = 0) {
   for (const sd of on) {
     const F = TGT['foot_' + sd], near = (1 - s3((air - 0.03) / 0.07)) * (1 - s3((h0[sd] - lo0 - 0.006 * u) / (0.05 * u)));
     _fy.set(0, 1, 0).applyQuaternion(F.q);
-    const ang = _fy.angleTo(_down), fk = near * (1 - s3((ang - 0.22) / 0.25));
+    const ang = _fy.angleTo(_down), fk0 = near * (1 - s3((ang - 0.22) / 0.25)), fk = PLANT[sd].fk = (PLANT[sd].fk ?? fk0) + (fk0 - (PLANT[sd].fk ?? fk0)) * Math.min(1, dt * 15);
     if (fk > 0.001) { _iq.setFromUnitVectors(_fy, _down); _iq2.identity().slerp(_iq, fk); F.q.premultiply(_iq2); }
   }
   const h = {}; for (const sd of on) h[sd] = footLow(sd);
@@ -5287,14 +5291,14 @@ function plantFeet(dt, air, yaw = 0) {
   // in a walk or run the pin takes hold at once as the foot lands (it lands at rest), otherwise it eases in
   const k = Math.min(1, dt * ((W.walk ?? 0) + (W.run ?? 0) > 0.3 ? 30 : 10)), want = {};
   // a little bounce (up to 3 cm) is the body rising over feet that stay down; a real jump carries them up with it
-  const down = 1 - s3((air - 0.03) / 0.05), hold = Math.min(air, 0.03) * down * u;
+  const down = 1 - s3((air - 0.02) / 0.08);
   // how fast she is turning: while she turns, a planted foot pivots and scuffs round with her rather than holding
   // the leg twisted out to the side (which would make the body sink to reach it)
   if (dt > 0) { let dy = yaw - (PLANT.yaw0 ?? yaw); dy -= Math.round(dy / TAU) * TAU; PLANT.yaw0 = yaw; PLANT.yr = (PLANT.yr ?? 0) + (Math.abs(dy) / dt - (PLANT.yr ?? 0)) * Math.min(1, dt * 8); }
   if (TGT.thigh_L && TGT.shin_L && TGT.foot_L) LOCO.L = TGT.thigh_L.p.distanceTo(TGT.shin_L.p) + TGT.shin_L.p.distanceTo(TGT.foot_L.p);
   for (const sd of on) {
     const F = TGT['foot_' + sd], st = PLANT[sd], ht = h[sd] - shift;
-    const contact = seat > 0.5 ? 1 - s3((ht - 0.03 * u) / (0.09 * u)) : down * (1 - s3((ht - hold - 0.006 * u) / (0.05 * u)));
+    const contact = seat > 0.5 ? 1 - s3((ht - 0.03 * u) / (0.09 * u)) : down * (1 - s3((ht - air * u - 0.006 * u) / (0.05 * u)));
     // pinned while standing; let go when the move lifts the foot or carries it well away. The pin is kept on the
     // floor (world space), not on her body, so while she walks the standing foot stays put and the body travels
     // over it instead of the foot sliding along with her.
@@ -5308,45 +5312,55 @@ function plantFeet(dt, air, yaw = 0) {
     const gate = LOCO.stg ? LOCO.stg[sd === 'L' ? 0 : 1] : 1;
     if (st.lock && gate < 0.25) st.lock = null;
     const gait = LOCO.stg && (W.walk ?? 0) + (W.run ?? 0) > 0.3; // the gait itself says when a foot is down
-    if (st.step && (gait || st.k < 0.06)) st.step = 0;
+    if (st.step && (gait || seat > 0.5 || contact < 0.35)) { const q = st.step.p * (1 - st.step.p) * 4; st.up = Math.max(st.up ?? 0, 0.8 * q * q); st.step = null; } // the move took the foot up itself
+    { const q = Math.min(1, dt * 12); st.vx = (st.vx ?? 0) + ((st.ow && dt > 0 ? (wx - st.ow[0]) / dt : 0) - (st.vx ?? 0)) * q; st.vz = (st.vz ?? 0) + ((st.ow && dt > 0 ? (wz - st.ow[1]) / dt : 0) - (st.vz ?? 0)) * q; st.ow = [wx, wz]; }
     if (contact > 0.85 && !st.lock && !st.step && (st.fv < 0.7 * u || gait) && gate > 0.5) st.lock = st.last && st.k > 0.01 ? [st.last[0] + (wx - st.last[0]) * (1 - st.k), st.last[1] + (wz - st.last[1]) * (1 - st.k)] : [wx, wz];
     if (st.lock && contact < 0.4) st.lock = null;
     if (st.lock) {
       // a foot the move carries away is dragged along smoothly (a small shuffle), never snapped
-      const ex = wx - st.lock[0], ez = wz - st.lock[1], dd = Math.hypot(ex, ez), lim = 0.16 * u / (1 + 2 * Math.min(3, PLANT.yr ?? 0));
+      const ex = wx - st.lock[0], ez = wz - st.lock[1], dd = Math.hypot(ex, ez), lim = 0.16 * u / (!gait ? 1 : 1 + 2 * Math.min(3, PLANT.yr ?? 0));
       // while walking or running a foot the gait carries off the floor is a step, not a shuffle: let it go
       // in a gait a pin left far behind (the step is only blending in) lets go rather than stretching the leg
       if (gait && dd > 1.1 * lim) st.lock = null;
       // standing, she picks the foot up and sets it down where it belongs, one foot at a time
-      else if (!gait && !seat && dd > 0.07 * u && !PLANT[sd === 'L' ? 'R' : 'L'].step) { st.lock = null; st.step = 1; }
+      else if (!gait && !seat && dd > 0.07 * u && !PLANT[sd === 'L' ? 'R' : 'L'].step) { st.step = {p: 0, a: st.lock, b: [wx, wz]}; st.lock = null; st.k = 1; }
       else if (dd > lim) { const f = Math.min(1, dt * 8) * (dd - lim) / dd; st.lock[0] += ex * f; st.lock[1] += ez * f; }
     }
-    st.k += ((st.lock ? 1 : 0) - st.k) * (st.lock ? k : Math.min(1, dt * (st.step ? 9 : 6)));
+    // the step itself: up, across to where the foot will be wanted as it lands, and down again at rest
+    if (st.step) { const S = st.step, T = 0.3 - 0.1 * Math.min(1, (PLANT.yr ?? 0) / 2.5); S.p = Math.min(1, S.p + dt / T);
+      if (S.p < 0.55) { const a = (1 - S.p) * T + 0.06; let ox = st.vx * a, oz = st.vz * a; const l = Math.hypot(ox, oz), lm = 0.1 * u; if (l > lm) { ox *= lm / l; oz *= lm / l; } const f = Math.min(1, dt * 30); S.b = [S.b[0] + (wx + ox - S.b[0]) * f, S.b[1] + (wz + oz - S.b[1]) * f]; }
+      const g = s3((S.p - 0.14) / 0.72); st.last = [S.a[0] + (S.b[0] - S.a[0]) * g, S.a[1] + (S.b[1] - S.a[1]) * g]; st.k = 1;
+      if (S.p >= 1) { st.lock = st.last; st.step = null; } }
+    st.tr = st.lock || st.step ? 0 : (st.tr ?? 1) + dt; const go = s3(st.tr / 0.12); // let go of gently, not all at once
+    st.k += ((st.lock || st.step ? 1 : 0) - st.k) * (st.lock || st.step ? k : Math.min(1, dt * 8 * go));
     // while the foot is free its old pin follows it, so the fade-out never drags it back toward the last footstep
     // and the next pin starts where the foot really lands
-    if (st.lock) st.last = st.lock; else if (st.k < 0.01) st.last = null; else if (st.last && !st.step) { const f = Math.min(1, dt * 10); st.last = [st.last[0] + (wx - st.last[0]) * f, st.last[1] + (wz - st.last[1]) * f]; }
+    if (st.lock) st.last = st.lock; else if (st.k < 0.01) st.last = null; else if (st.last && !st.step) { const f = Math.min(1, dt * 10 * go); st.last = [st.last[0] + (wx - st.last[0]) * f, st.last[1] + (wz - st.last[1]) * f]; }
     let px = 0, pz = 0;
     if (st.last) {
       const ex = st.last[0] - ROOT.x, ez = st.last[1] - ROOT.z, lx = ex * cy - ez * sy, lz = ex * sy + ez * cy;
       px = (lx - ax) * st.k; pz = (lz - az) * st.k;
     }
     // onto the floor: never below it, and a standing foot reaches down to it
-    const sw = st.lock ? 1 : 1 - s3((st.fv - 0.5 * u) / (0.9 * u));
+    const sw = st.lock || st.step ? 1 : 1 - s3((st.fv - 0.5 * u) / (0.9 * u));
     let dy = ht < 0 ? -ht : -ht * contact * sw;
     // any other step clears the floor too, instead of skating along it
-    if (!gait && !seat && !st.lock) { const q = Math.max(st.step ? 3.2 * st.k * (1 - st.k) : 0, s3((st.fv - 0.25 * u) / (0.5 * u))); st.up = (st.up ?? 0) + (q - (st.up ?? 0)) * Math.min(1, dt * 16); } else st.up = (st.up ?? 0) * Math.max(0, 1 - dt * 14);
+    if (!gait && !seat && !st.lock && !st.step) { const q = s3((st.fv - 0.25 * u) / (0.5 * u)); st.up = (st.up ?? 0) + (q - (st.up ?? 0)) * Math.min(1, dt * 16); } else st.up = (st.up ?? 0) * Math.max(0, 1 - dt * 14);
     if (st.up > 0.01) dy = Math.max(dy, 0.035 * u * st.up - ht);
+    if (st.step) { const q = st.step.p * (1 - st.step.p) * 4; dy = Math.max(dy, 0.028 * u * q * q - ht); }
     // a foot swinging through in a walk or run clears the floor, even while the step is only blending in
     if (LOCO.stg && (W.walk ?? 0) + (W.run ?? 0) > 0.05 && gate < 0.5 && !st.lock) dy = Math.max(dy, 0.015 * u - ht);
     // and a foot leaving the floor peels away from it over a few frames instead of popping up (never below the floor)
-    if (gaitW && st.dyS !== undefined) { st.dyS += (dy - st.dyS) * Math.min(1, dt * 18); dy = Math.max(st.dyS, -ht); } else st.dyS = dy;
+    if (gait && !seat && st.dyS !== undefined) { st.dyS += (dy - st.dyS) * Math.min(1, dt * 18); dy = Math.max(st.dyS, -ht); }
+    else if (!seat && !st.lock && !st.step && st.dyS !== undefined) { st.dyS += (dy - st.dyS) * Math.min(1, dt * 24); dy = Math.max(st.dyS, -ht); } else st.dyS = dy;
     want[sd] = [F.p.x + px, F.p.y + dy, F.p.z + pz];
   }
   // a planted foot a straight leg can't reach: the knees soften (the body sinks) just enough, as a person's would
-  let sink = 0;
+  // (walking, the knee is never quite locked: a leg snapping straight and bending again is a jolt at every step)
+  const soft = LOCO.stg ? 0.008 * Math.min(1, W.walk ?? 0) : 0; let sink = 0;
   for (const sd of on) {
     const T = TGT['thigh_' + sd], Kb = TGT['shin_' + sd], F = TGT['foot_' + sd], w = want[sd];
-    const R = (Kb.p.distanceTo(T.p) + F.p.distanceTo(Kb.p)) * 0.996, hx = w[0] - T.p.x, hz = w[2] - T.p.z, hd2 = hx * hx + hz * hz, vd = T.p.y - w[1];
+    const R = (Kb.p.distanceTo(T.p) + F.p.distanceTo(Kb.p)) * (0.996 - soft), hx = w[0] - T.p.x, hz = w[2] - T.p.z, hd2 = hx * hx + hz * hz, vd = T.p.y - w[1];
     if (hd2 < R * R) sink = Math.max(sink, vd - Math.sqrt(R * R - hd2));
   }
   sink = seat > 0.5 ? 0 : Math.min(sink, 0.12 * u);
