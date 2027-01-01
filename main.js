@@ -1528,15 +1528,15 @@ function capMaterial() {
   const HL = A.HAIRLINE.map(([z, y]) => `vec2(${z.toFixed(4)}, ${y.toFixed(4)})`).join(', ');
   m.onBeforeCompile = sh => {
     sh.uniforms.uStripe = {value: braidTex()};
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float cw; attribute vec3 cd; attribute vec3 hp; varying vec3 vCd; varying vec3 vHp;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCd = cd; vHp = hp; transformed += normal * (0.0012 + 0.003 * cw);');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float cw; attribute float cv; attribute vec3 cd; attribute vec3 hp; varying vec3 vCd; varying vec3 vHp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCd = cd; vHp = hp; transformed += normal * (0.0004 + 0.0038 * cw + cv);');
     sh.vertexShader = dqs(sh.vertexShader);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2D uStripe; varying vec3 vCd; varying vec3 vHp;
       const vec2 HL[${A.HAIRLINE.length}] = vec2[${A.HAIRLINE.length}](${HL});
       float hairY0(float z) { if (z <= HL[0].x) return HL[0].y; for (int i = 1; i < ${A.HAIRLINE.length}; i++) if (z <= HL[i].x) return mix(HL[i - 1].y, HL[i].y, (z - HL[i - 1].x) / (HL[i].x - HL[i - 1].x)); return HL[${A.HAIRLINE.length - 1}].y; }
       float scalpW(vec3 p) {
-        float y0 = hairY0(p.z), ax = abs(p.x);
+        float ax = abs(p.x), y0 = hairY0(p.z) + smoothstep(0.02, 0.07, p.z) * (0.003 - 0.017 * smoothstep(0.012, 0.07, ax) + 0.0007 * sin(p.x * 150.0 + 0.7) + 0.0004 * sin(p.x * 430.0));
         float a = smoothstep(0.052, 0.06, ax) * (1.0 - smoothstep(0.106, 0.116, p.y)) * smoothstep(-0.042, -0.026, p.z - 0.55 * max(0.0, p.y - 0.07)) * (1.0 - smoothstep(0.022, 0.032, p.z));
         float b = smoothstep(0.068, 0.0725, ax) * (1.0 - smoothstep(0.114, 0.122, p.y)) * smoothstep(-0.04, -0.03, p.z) * (1.0 - smoothstep(0.02, 0.03, p.z));
         float nape = smoothstep(-0.03, -0.07, p.z); // a longer, finer fade at the nape
@@ -1545,12 +1545,12 @@ function capMaterial() {
       .replace('#include <map_fragment>', `#include <map_fragment>
         float hAn = atan(vCd.y, vCd.x) / 6.2831853, hB = fract(hAn), hU = fwidth(hAn) <= fwidth(hB) + 1e-6 ? hAn : hB;
         float hSt = texture2D(uStripe, vec2(hU * 4.0, acos(clamp(vCd.z, -1.0, 1.0)) * 1.2)).r, hFw = smoothstep(0.35, 1.1, max(fwidth(hU), length(vec2(dFdx(hU), dFdy(hU)))) * 1024.0), hW = scalpW(vHp);
-        float hA = smoothstep(0.0, 0.5, hW - 0.1 - 0.75 * (0.95 - hSt)) * smoothstep(0.02, 0.3, hW);
-        if (hA < 0.02) discard;
+        float hFr = smoothstep(0.0, 0.03, vHp.z), hA = smoothstep(0.0, 0.45, hW - mix(0.1, 0.25, hFr) - 0.75 * (0.95 - hSt)) * smoothstep(mix(0.02, 0.2, hFr), mix(0.3, 0.5, hFr), hW);
+        if (hA < 0.4) discard; hA = 1.0; // (a part-clear edge let the page behind shine through as a pale line)
         hSt = mix(hSt, 0.8, 0.75 * hFw); // too fine to draw from here: broader combed locks instead of dots
         { float lo = texture2D(uStripe, vec2(hU * 1.0 + 0.3, 0.2), -1.0).r, l2 = texture2D(uStripe, vec2(hU * 0.5, 0.6), -1.0).r; hSt *= mix(1.0, 0.5 + 0.62 * (0.5 * lo + 0.5 * l2), 0.85); }
         diffuseColor.a = hA; diffuseColor.rgb *= hSt * (0.45 + 0.55 * smoothstep(0.35, 1.0, hW));`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (0.85 - hSt) * 0.8, 0.3, 1.0);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + 0.12 + (0.85 - hSt) * 0.8, 0.4, 1.0);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1), k = 0.0005 * (1.0 - smoothstep(0.0006, 0.002, length(sx))) * (1.0 - hFw);
           vec3 gr = sign(dt) * (dFdx(hSt) * r1 + dFdy(hSt) * r2) * k; float gl = length(gr), lim = 0.35 * abs(dt); if (gl > lim) gr *= lim / gl; normal = normalize(abs(dt) * normal - gr); }`) // each lock catches the light on its own
@@ -1561,7 +1561,7 @@ function capMaterial() {
 // The shell's own surface: the scalp's triangles split twice, each new point on the curve its neighbours' normals
 // make, so the outline of her head is round. CAP keeps how each point was made, to follow her when her shape changes.
 const CAP = {from: null, lv: [], ver: -1};
-function capBuild(tri, cw, cd, hp) {
+function capBuild(tri, cw, cd, hp, cv) {
   const map = new Map(), from = []; let I = tri.map(v => { let k = map.get(v); if (k === undefined) { map.set(v, k = from.length); from.push(v); } return k; }), n = from.length;
   CAP.from = from; CAP.lv = [];
   for (let l = 0; l < 2; l++) {
@@ -1571,7 +1571,7 @@ function capBuild(tri, cw, cd, hp) {
   }
   const spread = (src, s) => { const o = new Float32Array(n * s); from.forEach((v, i) => { for (let j = 0; j < s; j++) o[s * i + j] = src[s * v + j]; }); let k = from.length; for (const {ea, eb} of CAP.lv) for (let e = 0; e < ea.length; e++, k++) for (let j = 0; j < s; j++) o[s * k + j] = (o[s * ea[e] + j] + o[s * eb[e] + j]) / 2; return o; };
   const g = new THREE.BufferGeometry(), set = (k, a, s) => g.setAttribute(k, new THREE.BufferAttribute(a, s));
-  set('position', new Float32Array(3 * n), 3); set('normal', new Float32Array(3 * n), 3); set('cw', spread(cw, 1), 1); set('cd', spread(cd, 3), 3); set('hp', spread(hp, 3), 3);
+  set('position', new Float32Array(3 * n), 3); set('normal', new Float32Array(3 * n), 3); set('cw', spread(cw, 1), 1); set('cv', spread(cv, 1), 1); set('cd', spread(cd, 3), 3); set('hp', spread(hp, 3), 3);
   // the same bones as her skin, at most four to a point
   const a0 = cache.body.geo.attributes, s0 = a0.skinIndex.array, w0 = a0.skinWeight.array, si = new Uint16Array(4 * n), sw = new Float32Array(4 * n); let k = from.length;
   from.forEach((v, i) => { for (let j = 0; j < 4; j++) { si[4 * i + j] = s0[4 * v + j]; sw[4 * i + j] = w0[4 * v + j]; } });
@@ -1788,12 +1788,82 @@ class Braid {
   }
   dispose() { this.parent.remove(this.mesh, this.tie); this.mesh.geometry.dispose(); this.mat.dispose(); }
 }
+// The hairs over the shell: a few thousand fine ribbons rooted along her hairline and behind it, combed back over her head
+// toward the braid, gathered into loose locks; then short soft ones at the hairline itself and in front of her ears.
+// Works in angles round the point they run to: al away from it, be round it. Also says how far the shell stands off
+// her head (cv): flat at the hairline, fuller over the top, flat again where the braid lies.
+const COMB = {mesh: null, mat: null};
+function combHair({pos, idx, cd, cw, c, u, e1, e2, ax, dom, hi}) {
+  const NB = 240, NA = 96, AM = 2.9, grid = new Float32Array(NB * NA), nv = cw.length, cl = (x, a, b) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { const t = cl((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const Bi = inv(boneX(HV)), al = new Float32Array(nv), be = new Float32Array(nv), rd = new Float32Array(nv);
+  for (let v = 0; v < nv; v++) if (dom[v] === hi) { const q = ap(Bi, [pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]]); rd[v] = len(sub(q, c)); al[v] = Math.acos(cl(cd[3 * v + 2], -1, 1)); be[v] = Math.atan2(cd[3 * v + 1], cd[3 * v]); }
+  // how far her head reaches in each direction
+  const fb = NB / TAU, fa = (NA - 1) / AM;
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], d = idx[t + 2]; if (!rd[a] || !rd[b] || !rd[d]) continue;
+    const un = x => x - TAU * Math.round((x - be[a]) / TAU), x0 = be[a] * fb, x1 = un(be[b]) * fb, x2 = un(be[d]) * fb, y0 = al[a] * fa, y1 = al[b] * fa, y2 = al[d] * fa;
+    const lo = Math.min(x0, x1, x2), up = Math.max(x0, x1, x2), D = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0); if (up - lo > NB / 4 || Math.abs(D) < 1e-9) continue;
+    for (let i = Math.ceil(lo); i <= up; i++) for (let j = Math.ceil(Math.min(y0, y1, y2)); j <= Math.max(y0, y1, y2) && j < NA; j++) {
+      const s = ((i - x0) * (y2 - y0) - (x2 - x0) * (j - y0)) / D, q = ((x1 - x0) * (j - y0) - (i - x0) * (y1 - y0)) / D; if (s < -1e-4 || q < -1e-4 || s + q > 1.0001) continue;
+      const k = ((i % NB) + NB) % NB * NA + j, r = rd[a] + s * (rd[b] - rd[a]) + q * (rd[d] - rd[a]); if (r > grid[k]) grid[k] = r;
+    }
+  }
+  for (let i = 0; i < NB; i++) { let last = 0; for (let j = 0; j < NA; j++) { const k = i * NA + j; if (grid[k]) last = grid[k]; else if (last) grid[k] = last; } for (let j = NA - 1; j >= 0; j--) { const k = i * NA + j; if (grid[k]) last = grid[k]; else grid[k] = last || 0.09 * u; } }
+  for (let it = 0; it < 2; it++) { const g0 = grid.slice(); for (let i = 0; i < NB; i++) for (let j = 1; j < NA - 1; j++) { const k = i * NA + j; grid[k] = Math.max(g0[k], (2 * g0[k] + g0[k - 1] + g0[k + 1] + g0[(i + 1) % NB * NA + j] + g0[(i + NB - 1) % NB * NA + j]) / 6); } }
+  // (the same head and style as last time: the hairs are already there)
+  let key = ax[1] * 1000; for (let i = 0; i < grid.length; i += 7) key = (key * 31 + Math.round(grid[i] / u * 20000)) % 2147483647;
+  if (COMB.mesh && COMB.key === key && COMB.cv.length === nv) { if (COMB.mesh.parent !== bonesObj.head) bonesObj.head.add(COMB.mesh); COMB.mesh.visible = true; return COMB.cv; }
+  const R = (a, b) => { const x = (((b * fb) % NB) + NB) % NB, y = cl(a * fa, 0, NA - 1.001), i = Math.floor(x), j = Math.floor(y), s = x - i, q = y - j, i2 = (i + 1) % NB; return (grid[i * NA + j] * (1 - q) + grid[i * NA + j + 1] * q) * (1 - s) + (grid[i2 * NA + j] * (1 - q) + grid[i2 * NA + j + 1] * q) * s; };
+  const dir = (a, b) => { const s = Math.sin(a), x = s * Math.cos(b), y = s * Math.sin(b), z = Math.cos(a); return [0, 1, 2].map(i => e1[i] * x + e2[i] * y + ax[i] * z); };
+  const at = (a, b, off = 0) => { const d = dir(a, b), r = R(a, b) + off; return [c[0] + d[0] * r, c[1] + d[1] * r, c[2] + d[2] * r]; };
+  const W = (a, b) => A.scalpW(mul(at(a, b), 1 / u));
+  // where the hairline is, going out from that point
+  const line = new Float32Array(NB); for (let i = 0; i < NB; i++) { let a = 0.35; const b = i / fb; while (a < AM - 0.1 && W(a, b) > 0.45) a += 0.012; line[i] = a; }
+  const hl = b => { const x = (((b * fb) % NB) + NB) % NB, i = Math.floor(x), s = x - i; return line[i] * (1 - s) + line[(i + 1) % NB] * s; };
+  const vol = (a, b) => { const d = dir(a, b); return 0.0085 * u * ss(0, 0.6, hl(b) - a) * (0.25 + 0.75 * ss(0.1, 0.75, d[1])) * (1 - ss(0.05, 0.62, -d[2])); };
+  const cv = new Float32Array(nv); for (let v = 0; v < nv; v++) if (rd[v] && cw[v] > 0) cv[v] = vol(al[v], be[v]);
+  const P = [], N = [], C = [], I = [], rnd = rng(23), BX = boneX(HV), iH = restInv('head'), v3 = new THREE.Vector3(), T = new THREE.Vector3(), Nn = new THREE.Vector3(), Sd = new THREE.Vector3();
+  const o3 = v3.fromArray(ap(BX, c)).applyMatrix4(iH).clone();
+  const ribbon = (pts, wd, sh) => {
+    const q = pts.map(p => v3.fromArray(ap(BX, p)).applyMatrix4(iH).clone()), n = q.length, b0 = P.length / 3;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1), w = wd * u * Math.min(1, 0.3 + t * 5) * Math.min(1, 0.12 + (1 - t) * 3.5);
+      T.subVectors(q[Math.min(n - 1, i + 1)], q[Math.max(0, i - 1)]).normalize(); Nn.subVectors(q[i], o3); Nn.addScaledVector(T, -Nn.dot(T)).normalize(); Sd.crossVectors(T, Nn);
+      for (const s of [-1, 1]) { P.push(q[i].x + Sd.x * s * w / 2, q[i].y + Sd.y * s * w / 2, q[i].z + Sd.z * s * w / 2); const x = Nn.x + 0.3 * s * Sd.x, y = Nn.y + 0.3 * s * Sd.y, z = Nn.z + 0.3 * s * Sd.z, l = Math.hypot(x, y, z); N.push(x / l, y / l, z / l); const k = sh * (0.8 + 0.2 * Math.min(1, t * 4)); C.push(k, k, k); }
+      if (i + 1 < n) { const k = b0 + 2 * i; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+  };
+  const lockN = 64, lock = Array.from({length: lockN}, () => [0.8 + 0.34 * rnd(), rnd(), rnd() - 0.5]), BR = 2.25, NP = 15;
+  for (let h = 0; h < 6500; h++) {
+    const b0 = (rnd() * 2 - 1) * BR, H = hl(b0), a0 = H + 0.025 - (rnd() < 0.5 ? 0.11 * rnd() : 0.9 * rnd() * (H - 0.5)), a1 = Math.max(0.3 + 0.25 * rnd(), a0 - (0.5 + 1.3 * rnd()));
+    if (a0 - a1 < 0.15) continue;
+    const L = Math.min(lockN - 1, Math.floor((b0 / BR + 1) / 2 * lockN)), K = lock[L], bc = ((L + 0.5) / lockN * 2 - 1) * BR, hi1 = 0.0002 + 0.0009 * rnd() * rnd() + 0.0005 * K[1], ph = rnd() * 6, pts = []; let ok = true;
+    for (let i = 0; i < NP && ok; i++) {
+      const t = i / (NP - 1), a = a0 + (a1 - a0) * t, b = b0 + (bc - b0) * 0.25 * ss(0, 0.5, t) + 0.022 * K[2] * Math.sin(Math.PI * t) + 0.006 * Math.sin(t * 5 + ph), w = W(a, b);
+      if (i > 1 && w < 0.35) ok = false; // over an ear
+      pts.push(at(a, b, 0.0004 + 0.0038 * w + vol(a, b) + u * (0.0014 * ss(0, 0.12, t) + hi1 * Math.sin(Math.PI * Math.min(1, 0.08 + t * 0.95)) - 0.0009 * ss(0.8, 1, t))));
+    }
+    if (ok) ribbon(pts, 0.0003 + 0.0004 * rnd(), K[0] * (0.78 + 0.36 * rnd()));
+  }
+  // the soft hairline
+  for (let h = 0; h < 1500; h++) {
+    const b0 = (rnd() * 2 - 1) * 1.95, a0 = hl(b0) + 0.055 * rnd() * rnd() - 0.03 * rnd(), lg = 0.1 + 0.2 * rnd(), sw = (rnd() - 0.5) * 0.16, up = 0.0022 * rnd() * rnd(), pts = []; let ok = true;
+    for (let i = 0; i < 7; i++) { const t = i / 6, a = a0 - lg * t, b = b0 + sw * t * (1.4 - 0.6 * t), w = W(a, b), q = mul(at(a, b), 1 / u); if (w < 0.3 && Math.abs(q[0]) > 0.06 && q[2] < 0.03) ok = false; pts.push(at(a, b, 0.0002 + 0.004 * w + vol(a, b) + u * up * Math.sin(Math.PI * t))); }
+    if (ok) ribbon(pts, 0.00013 + 0.00014 * rnd(), 0.95 + 0.35 * rnd());
+  }
+  const geo = new THREE.BufferGeometry(), set = (k, a) => geo.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); set('position', P); set('normal', N); set('color', C); geo.setIndex(I);
+  if (!COMB.mesh) { COMB.mat = new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.46, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12}); COMB.mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); };
+    COMB.mesh = new THREE.Mesh(geo, COMB.mat); COMB.mesh.frustumCulled = false; COMB.mesh.receiveShadow = true; }
+  else { COMB.mesh.geometry.dispose(); COMB.mesh.geometry = geo; }
+  if (COMB.mesh.parent !== bonesObj.head) bonesObj.head.add(COMB.mesh);
+  COMB.mesh.visible = true; COMB.key = key; COMB.cv = cv; return cv;
+}
 // her scalp shell and braid, fitted to her head: the profile of the back of her skull along the middle gives the
 // braid's path, and every scalp vertex gets how much hair covers it and its direction from the skull's centre
 function syncHairStyle() { document.querySelectorAll('[data-hstyle]').forEach(b => { const on = b.dataset.hstyle === (S.p.hairStyle || 'braid'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
 function buildBraid() {
   const ce = cache.body;
-  if (!ce || !act.head || !bonesObj.head) { if (BRAID.cap) BRAID.cap.visible = false; if (BRAID.main) BRAID.main.mesh.visible = BRAID.main.tie.visible = false; return; }
+  if (!ce || !act.head || !bonesObj.head) { if (COMB.mesh) COMB.mesh.visible = false; if (BRAID.cap) BRAID.cap.visible = false; if (BRAID.main) BRAID.main.mesh.visible = BRAID.main.tie.visible = false; return; }
   const pos = ce.m.pos, nv = pos.length / 3, dom = ce.info.dom, hi = A.BONES.indexOf('head'), ni = A.BONES.indexOf('neck'), Bi = inv(boneX(HV)), u = HV.u;
   const c = HCOLL ? HCOLL[0].c : mul(A.HEAD_COLL[0].c, u), T0 = 0.5, T1 = 2.75, NB = 80, rb = new Float32Array(NB), rv = new Int32Array(NB).fill(-1);
   const cw = new Float32Array(nv), cd = new Float32Array(nv * 3), hp = new Float32Array(nv * 3), pad = new Uint8Array(nv), th0 = 0.72, th1 = 2.4, pony = BRAID.pony = S.p.hairStyle === 'pony', thP = 1.02, thp = pony ? thP : (th0 + th1) / 2;
@@ -1833,7 +1903,8 @@ function buildBraid() {
   if (SUB.geo) SUB.ver.position = -1;
   const idx = ce.m.idx, tri = [];
   for (let t = 0; t < idx.length; t += 3) { const a = idx[t], b = idx[t + 1], d = idx[t + 2]; if (pad[a] || pad[b] || pad[d]) tri.push(a, b, d); }
-  const g = capBuild(tri, cw, cd, hp);
+  const cv = combHair({pos, idx, cd, cw, c, u, e1, e2, ax, dom, hi});
+  const g = capBuild(tri, cw, cd, hp, cv);
   if (!BRAID.cap) {
     BRAID.capMat = capMaterial();
     const cap = BRAID.cap = new THREE.SkinnedMesh(g, BRAID.capMat); cap.frustumCulled = false; cap.receiveShadow = true;
@@ -9059,7 +9130,7 @@ function updateHair(dt) {
   const B = BRAID.main;
   if (B) {
     const on = !BRAID.hide && !!act.head;
-    B.mesh.visible = B.tie.visible = on; if (BRAID.cap) BRAID.cap.visible = on;
+    B.mesh.visible = B.tie.visible = on; if (BRAID.cap) BRAID.cap.visible = on; if (COMB.mesh) { COMB.mesh.visible = on; COMB.mat.color.copy(base); }
     if (on) { capSync(); B.len = braidLenM(S.p.braidLen); B.update(dt, hairColliders(), wind, bonesObj, base); BRAID.capMat.color.copy(base); }
     hairExtrasSync(); stepWisps(base, on, dt, wind);
   }
@@ -12275,6 +12346,7 @@ function crewSnapshot() {
     capSync(); for (const k in sg.attributes) cg.setAttribute(k, sg.attributes[k].clone()); cg.setIndex(sg.index.clone());
     cm.color.copy(hc);
     const cap = new THREE.SkinnedMesh(cg, cm); cap.frustumCulled = false; cap.receiveShadow = true; g.add(cap); cap.bind(sk, new THREE.Matrix4());
+    if (COMB.mesh) { const hm = COMB.mat.clone(); hm.color.copy(hc); const h = new THREE.Mesh(COMB.mesh.geometry.clone(), hm); h.frustumCulled = false; h.receiveShadow = true; bones.head.add(h); mats.push(hm); geos.push(h.geometry); }
     braid = new Braid(bones, g, BRAID.path, BRAID.hw, hc, BRAID.pony); braid.len = braidLenM(S.p.braidLen);
     mats.push(cm, braid.mat); geos.push(cg, braid.mesh.geometry);
   }

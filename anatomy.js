@@ -444,7 +444,8 @@ export function earBare(p) {
 // how much of the scalp her hair covers at a point (head units): hair pulled back into a braid shows the whole
 // hairline, low round the ears and at the nape, with a soft edge. pad lowers the line (to find what may hold hair).
 export function scalpW(p, pad = 0) {
-  const y0 = lerpT(HAIRLINE, p[2]) - pad;
+  const ax = Math.abs(p[0]), fr = sstep(0.02, 0.07, p[2]); // over the forehead the line is an arch, lower toward the temples, a little uneven
+  const y0 = lerpT(HAIRLINE, p[2]) - pad + fr * (0.003 - 0.017 * sstep(0.012, 0.07, ax) + 0.0007 * Math.sin(p[0] * 150 + 0.7) + 0.0004 * Math.sin(p[0] * 430));
   const nape = 1 - sstep(-0.07, -0.03, p[2]);
   return sstep(y0 - 0.003 - 0.004 * nape, y0 + 0.009 + 0.012 * nape, p[1]) * (pad ? 1 : 1 - earBare(p));
 }
