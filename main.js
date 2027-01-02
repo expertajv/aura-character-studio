@@ -14,6 +14,7 @@ import {TAILS, rootR, Tail} from './tail.js';
 import {Skin, Crawler} from './crawl.js';
 import {Ant} from './ant.js';
 import {Solids, fly} from './camfly.js';
+import {Legs, CamBot, STAND} from './camlegs.js';
 
 {
 const $ = id => document.getElementById(id);
@@ -9737,7 +9738,7 @@ function stepAntPOV(dt) {
   _pm4.lookAt(camera.position, look, n); camera.quaternion.setFromRotationMatrix(_pm4);
 }
 // ---------------- the tiny camera: fly it anywhere, it never goes through her or anything in the room ----------------
-const TCAM = {on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), r: 0.01, spd: 0.35, sol: new Solids(), t: 0, sub: null, ver: '', hair: null, hit: [], root: [0, 0]};
+const TCAM = {on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), r: 0.01, spd: 0.35, sol: new Solids(), t: 0, sub: null, ver: '', hair: null, hit: [], root: [0, 0], legs: new Legs(), bot: null, view: 'eye', eye: new THREE.Vector3()};
 // what it can't go through. Light beams, steam, splashes, shadows painted on the floor and the pool's water are no obstacle
 function camSolid(o) {
   if (o === floor || o === POOL.water || o === COMB.mesh || o === WISP.mesh || o.userData.noCam) return false; if (o === WASH.foam || o === TOY.bub || o === BED.feathers || o === GX2.leaves) return false;
@@ -9746,22 +9747,57 @@ function camSolid(o) {
 }
 // her body round the camera: which points of her skin are nearest, one for each part of her, looked up once a frame
 function camBody(R) {
-  const s = steerSkin(), pos = SUB.geo.attributes.position, key = SUB.n + '|' + pos.version; TCAM.hit = [];
+  const s = steerSkin(), pos = SUB.geo.attributes.position, key = SUB.n + '|' + pos.version; TCAM.hit = []; TCAM.far = [];
   if (key !== TCAM.ver) { TCAM.ver = key; const st = Math.max(1, Math.floor(s.n / 1800)), L = TCAM.sub = []; for (let v = 0; v < s.n; v += st) { let w = v; while (w < v + st && w < s.n && !s.ok[w]) w++; if (w >= v + st || w >= s.n) continue; let b = 0, bw = -1; for (let k = 0; k < 4; k++) if (s.sw[4 * w + k] > bw) { bw = s.sw[4 * w + k]; b = s.si[4 * w + k]; } L.push([w, b]); }
     // her hair stands off her head
     const H = TCAM.hair = new Float32Array(s.n), Bi = HV && inv(boneX(HV)), hb = A.BONES.indexOf('head'), nb = A.BONES.indexOf('neck'); if (Bi) for (let v = 0; v < s.n; v++) { const b = s.si[4 * v]; if (b !== hb && b !== nb) continue; H[v] = 0.0145 * HV.u * A.scalpW(mul(ap(Bi, [s.P[3 * v], s.P[3 * v + 1], s.P[3 * v + 2]]), 1 / HV.u)); } }
   const best = new Map(), q = new THREE.Vector3(); for (const [v, b] of TCAM.sub) { const d = s.at(v, q).distanceToSquared(TCAM.p), o = best.get(b); if (!o || d < o[0]) best.set(b, [d, v]); }
-  for (const [d, v] of best.values()) if (Math.sqrt(d) < R + 0.09) TCAM.hit.push(v);
+  for (const [d, v] of best.values()) if (Math.sqrt(d) < R + 0.09) { TCAM.far[TCAM.hit.length] = [Math.sqrt(d) - 0.03, TCAM.p.clone()]; TCAM.hit.push(v); } // (only some of her points were looked at: the true distance is a little less)
 }
 const _cfn = new THREE.Vector3(), _cfp = new THREE.Vector3(), _cfm = new THREE.Vector3();
+// a part of her that was d away from a place is still further than R while p hasn't come closer by more than that
+function camFar(i, p, R, set) { const F = TCAM.far, f = F[i]; if (set) { if (f) { f[0] = R; f[1].copy(p); } else F[i] = [R, p.clone()]; return false; } return !!f && f[0] - f[1].distanceTo(p) > R; }
+// the parts of her within R of p: [point, how far]. Only the nearest one of all can say p is inside her; seen from behind
+// another part (a chin, from the nape) p lies on the wrong side of it without being inside
+function camParts(p, R) {
+  const s = STEER.skin, L = []; let m = 1e9; for (let i = 0; i < TCAM.hit.length; i++) { if (camFar(i, p, R)) continue; const v = TCAM.hit[i] = s.near(TCAM.hit[i], p), d = s.at(v, _cfp).distanceTo(p); camFar(i, p, d, true); if (!L.some(l => l[0] === v)) L.push([v, d]); if (d < m) m = d; }
+  return L.filter(([v, d]) => d < m + 1e-7 || d <= R && s.at(v, _cfp, _cfm) && _cfp.subVectors(p, _cfp).dot(_cfm) > -0.3 * d);
+}
+const camOut = v => { const J = SUB.geo.attributes.jig?.array; return (BRAID.hide ? 0 : TCAM.hair[v]) + (J ? Math.abs(J[2 * v]) * U.uJigL.value.length() + Math.abs(J[2 * v + 1]) * U.uJigR.value.length() : 0); }; // how far she stands off her skin there
 function camPush(p, r) {
-  const s = STEER.skin, J = SUB.geo.attributes.jig?.array, jl = U.uJigL.value.length(), jr = U.uJigR.value.length(); let any = false;
-  for (let i = 0; i < TCAM.hit.length; i++) {
-    const v = TCAM.hit[i] = s.near(TCAM.hit[i], p), d = s.at(v, _cfp, _cfm).distanceTo(p), dn = _cfp.subVectors(p, _cfp).dot(_cfm); if (d > r + 0.07 && dn > -0.3 * d) continue;
-    const H = s.height(v, p, 0.008, _cfn), R = r + 0.002 + (BRAID.hide ? 0 : TCAM.hair[v]) + (J ? Math.abs(J[2 * v]) * jl + Math.abs(J[2 * v + 1]) * jr : 0); if (H < R) { p.addScaledVector(_cfn, Math.min(R - H, 0.25)); any = true; }
+  const s = STEER.skin; let any = false;
+  for (const [v, d] of camParts(p, r + 0.1)) {
+    s.at(v, _cfp, _cfm); const dn = _cfp.subVectors(p, _cfp).dot(_cfm); if (d > r + 0.07 && dn > -0.3 * d) continue;
+    const H = s.height(v, p, 0.008, _cfn), R = r + 0.002 + camOut(v); if (H < R && (dn < 0 || d < R + 0.03)) { p.addScaledVector(_cfn, Math.min(R - H, 0.25)); any = true; }
   }
   if (!poolOn() && p.y < r + 0.002) { p.y = r + 0.002; any = true; } return any;
 }
+// the surface nearest to p, within R: her, the floor or a thing in the room
+const _cfq = new THREE.Vector3(), FLOOR0 = {p: new THREE.Vector3(), q: new THREE.Quaternion()};
+function camSurf(p, R) {
+  const s = STEER.skin; let h = TCAM.sol.surface(p, R), best = h ? h.d : R;
+  if (!poolOn() && p.y < best) { best = p.y; h = {c: new THREE.Vector3(p.x, 0, p.z), d: p.y, n: new THREE.Vector3(0, 1, 0), at: () => FLOOR0}; }
+  for (const [v, d] of camParts(p, best + 0.06)) {
+    if (d > best + 0.06) continue; s.at(v, _cfp); const up = camOut(v);
+    let H = s.height(v, p, 0.008, _cfn) - up; if (d - up > H + 0.02) { H = d - up; _cfn.subVectors(p, _cfp).normalize(); } if (H >= best) continue; best = H; const N = s.n, n = _cfn.clone();
+    h = {c: p.clone().addScaledVector(n, -H), d: H, n, skin: true, at: () => { if (STEER.skin.n !== N) return null; s.xf(v); return {p: s.t.clone(), q: s.r.clone()}; }};
+  }
+  return h;
+}
+// how far off the first surface that way is (or -1): goes along in steps no longer than the free space round it
+function camProbe(dir, max) {
+  const C = TCAM, p = C.p.clone(), keep = C.p; let t = 0, out = -1; C.p = p; for (let i = 0; i < 90 && t < max; i++) { C.sol.frame(p, 0.3); camBody(0.3); const h = camSurf(p, 0.25); if (h && h.d < STAND * C.r * 1.05) { out = t; break; } const l = h ? Math.max(0.015, h.d - STAND * C.r) : 0.25; t += l; p.addScaledVector(dir, l); }
+  C.p = keep; return out;
+}
+const camLook = () => new THREE.Vector3(Math.sin(POV.yaw) * Math.cos(POV.pitch), Math.sin(POV.pitch), Math.cos(POV.yaw) * Math.cos(POV.pitch));
+// L: down onto what it looks at, or straight down when there is nothing there; L again: off
+function camLand() {
+  const C = TCAM; if (!C.on) return; if (C.legs.state !== 'fly') { camOff(); return; }
+  steerSkin(); camGather(); const look = camLook(), dn = new THREE.Vector3(0, -1, 0); if (camProbe(look, 2.5) >= 0) C.legs.down(look); else if (camProbe(dn, 8) >= 0) C.legs.down(dn); else { showHint('Nothing to land on here.', 2000); return; } C.v.set(0, 0, 0); camLandUI();
+}
+function camOff() { const L = TCAM.legs; if (L.state === 'on') TCAM.v.copy(L.n).multiplyScalar(0.45); L.off(); camLandUI(); }
+function camLandUI() { const on = TCAM.legs.state !== 'fly', t = on ? 'Take off' : 'Land'; for (const id of ['camland', 'camlandpad']) { const b = $(id); b.textContent = t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } $('camlandpad').hidden = !TCAM.on; }
+function camView(v) { TCAM.view = v; TCAM.eye.set(0, 0, 0); document.querySelectorAll('[data-camview]').forEach(b => { const on = b.dataset.camview === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
 function camGather() { TCAM.sol.collect(scene, camSolid, SUB.mesh.skeleton); TCAM.t = 0; }
 // put it in front of her, on the side the view was from, as far off as there is room
 function camPlace(from) {
@@ -9771,25 +9807,38 @@ function camPlace(from) {
 function setCamFly(on) {
   if (on === TCAM.on || (on && (!SUB.geo || !bonesObj.head))) { $('camflytog').checked = TCAM.on; return; }
   if (on) { if (ANT.on) setAnt(false); if (POV.on) setPOV(false); }
-  TCAM.on = on; paint(); syncBodyTab(); $('camflytog').checked = on; $('camflybox').hidden = !on; for (const k of ['e', 'q', ' ']) KEYS[k] = false;
+  TCAM.on = on; TCAM.legs.reset(); TCAM.eye.set(0, 0, 0); if (on && !TCAM.bot) TCAM.bot = new CamBot(scene); TCAM.bot?.show(false, false); camLandUI(); paint(); syncBodyTab(); $('camflytog').checked = on; $('camflybox').hidden = !on; for (const k of ['e', 'q', ' ']) KEYS[k] = false;
   const b = $('camflybtn'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
-  if (on) { const from = camera.position.clone(); setPOV(true, 'free'); camera.near = 0.3 * TCAM.r; camera.updateProjectionMatrix(); camPlace(from); steerPad('Camera'); showHint('W A S D or arrows fly, E up, Q down, Shift faster. Drag to look round, scroll changes the speed.', 6500); }
+  if (on) { const from = camera.position.clone(); setPOV(true, 'free'); camera.near = 0.3 * TCAM.r; camera.updateProjectionMatrix(); camPlace(from); steerPad('Camera'); showHint('W A S D or arrows fly, E up, Q down, Shift faster. L lands it and takes off again, O shows it from outside. Drag to look round.', 7500); }
   else { if (POV.on) setPOV(false); steerPad(steering() ? 'Snake' : ''); }
 }
 function camFlySpeed(v) { TCAM.spd = Math.max(0.03, Math.min(2, v)); $('camflyspeed').value = TCAM.spd; $('camflyspeed-o').textContent = Math.round(TCAM.spd * 100) + ' cm/s'; }
 function stepCamFly(dt) {
   const C = TCAM, X = STEER.pad; if (!C.on || !bonesObj.head) { setPOV(false); return; }
-  if (Math.hypot(ROOT.x - C.root[0], ROOT.z - C.root[1]) > 1.2) camPlace(camera.position); C.root = [ROOT.x, ROOT.z]; // she is somewhere else now
+  if (Math.hypot(ROOT.x - C.root[0], ROOT.z - C.root[1]) > 1.2) { C.legs.reset(); camLandUI(); camPlace(camera.position); } C.root = [ROOT.x, ROOT.z]; // she is somewhere else now
   if ((C.t += dt) > 0.4) camGather();
-  const y = POV.yaw, p = POV.pitch, f = (KEYS.w || KEYS.arrowup ? 1 : 0) - (KEYS.s || KEYS.arrowdown ? 1 : 0) + X.y, s = (KEYS.d || KEYS.arrowright ? 1 : 0) - (KEYS.a || KEYS.arrowleft ? 1 : 0) + X.x, up = (KEYS.e || KEYS[' '] ? 1 : 0) - (KEYS.q ? 1 : 0) + (X.z || 0);
-  const look = new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)), want = look.clone().multiplyScalar(f); want.x -= Math.cos(y) * s; want.z += Math.sin(y) * s; want.y += up; if (want.lengthSq() > 1) want.normalize(); want.multiplyScalar(C.spd * (KEYS.shift ? 2.5 : 1));
-  C.v.lerp(want, 1 - Math.exp(-dt * 9)); if (C.v.length() < 1e-4) C.v.set(0, 0, 0); const go = C.v.clone().multiplyScalar(dt), was = C.p.clone(), R = go.length() + 3 * C.r + 0.05;
-  C.sol.frame(C.p, R); camBody(R); fly(C.p, go, C.r, C.sol, camPush);
+  const L = C.legs, f = (KEYS.w || KEYS.arrowup ? 1 : 0) - (KEYS.s || KEYS.arrowdown ? 1 : 0) + X.y, s = (KEYS.d || KEYS.arrowright ? 1 : 0) - (KEYS.a || KEYS.arrowleft ? 1 : 0) + X.x, up = (KEYS.e || KEYS[' '] ? 1 : 0) - (KEYS.q ? 1 : 0) + (X.z || 0), out = C.view === 'out';
+  if (L.state !== 'fly' && up > 0 || L.state === 'down' && (f || s)) camOff(); // up takes off; steering breaks a landing off
+  steerSkin(); if (L.state === 'on') POV.yaw += L.ride(C.p); // it goes along with what it stands on
+  const was = C.p.clone(), look = camLook(), right = new THREE.Vector3(-Math.cos(POV.yaw), 0, Math.sin(POV.yaw)), top = right.clone().cross(look), H = STAND * C.r, spd = C.spd * (KEYS.shift ? 2.5 : 1);
+  const want = look.clone().multiplyScalar(f).addScaledVector(right, s); want.y += up; if (want.lengthSq() > 1) want.normalize(); want.multiplyScalar(spd);
+  const flying = L.state === 'fly'; if (flying) { C.v.lerp(want, 1 - Math.exp(-dt * 9)); if (C.v.length() < 1e-4) C.v.set(0, 0, 0); } const go = C.v.clone().multiplyScalar(flying ? dt : 0), R = Math.max(go.length() + 3 * C.r + 0.05, flying ? 0 : 3 * H, L.state === 'down' ? 0.32 : 0, out ? 15 * C.r : 0);
+  C.sol.frame(C.p, R); camBody(R); const env = {surf: camSurf, move: (p, v) => fly(p, v, C.r, C.sol, camPush)};
+  if (flying) {
+    fly(C.p, go, C.r, C.sol, camPush); if (dt > 0 && go.lengthSq() > 0) { const d = C.p.clone().sub(was).divideScalar(dt); if (d.length() < C.v.length()) C.v.lerp(d, 0.5); } // it loses its speed against a wall
+    if (up < 0) { const h = camSurf(C.p, H); if (h && h.n.y > 0.5) { L.down(new THREE.Vector3(0, -1, 0)); C.v.set(0, 0, 0); } } // going down onto something, it lands
+  } else fly(C.p, new THREE.Vector3(), C.r, C.sol, camPush);
+  // on legs it walks at a pace its size allows
+  const ev = L.step(dt, C.p, C.r, {look, top, right, f, s, spd: Math.min(C.spd, 13 * C.r) * (KEYS.shift ? 2.2 : 1)}, env); if (ev) { camLandUI(); if (ev === 'landed') showHint('Landed. W A S D walk, E or L takes off.', 2600); }
   const h = Math.hypot(C.p.x - ROOT.x, C.p.z - ROOT.z); if (h > 14) { C.p.x = ROOT.x + (C.p.x - ROOT.x) * 14 / h; C.p.z = ROOT.z + (C.p.z - ROOT.z) * 14 / h; } C.p.y = Math.min(C.p.y, 8);
-  if (dt > 0 && go.lengthSq() > 0) { const d = C.p.clone().sub(was).divideScalar(dt); if (d.length() < C.v.length()) C.v.lerp(d, 0.5); } // it loses its speed against a wall
-  camera.position.copy(C.p); camera.up.set(0, 1, 0); camera.lookAt(look.add(C.p));
+  camera.up.set(0, 1, 0); let far = 0;
+  if (out) { // from outside: behind and a little above it, nearer where there is no room
+    const e = look.clone().multiplyScalar(-11 * C.r).addScaledVector(top, 4 * C.r); if (C.eye.lengthSq() === 0) C.eye.copy(e); C.eye.lerp(e, 1 - Math.exp(-dt * 12)); const q = C.p.clone(); fly(q, C.eye.clone(), 0.5 * C.r, C.sol, camPush); far = q.distanceTo(C.p); camera.position.copy(q); camera.lookAt(look.clone().multiplyScalar(5 * C.r).add(C.p));
+  } else { camera.position.copy(C.p); camera.lookAt(look.clone().add(C.p)); }
+  C.bot.show(out && far > 2.4 * C.r, out ? far > 2.4 * C.r : L.state !== 'fly'); C.bot.draw(C.p, L, look);
 }
 function initCamFly() {
+  $('camland').addEventListener('click', camLand); $('camlandpad').addEventListener('click', camLand); document.querySelectorAll('[data-camview]').forEach(b => b.addEventListener('click', () => camView(b.dataset.camview)));
   $('camflytog').addEventListener('change', e => setCamFly(e.target.checked)); $('camflybtn').addEventListener('click', () => setCamFly(!TCAM.on)); $('camflyspeed').addEventListener('input', e => camFlySpeed(+e.target.value));
   $('camflysize').addEventListener('input', e => { TCAM.r = e.target.value / 2000; $('camflysize-o').textContent = e.target.value + ' mm'; if (TCAM.on) { camera.near = 0.3 * TCAM.r; camera.updateProjectionMatrix(); } });
 }
@@ -11261,6 +11310,7 @@ function keyDown(e) {
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { KEYS[k] = true; if (k.startsWith('arrow')) e.preventDefault(); return; }
   if (TCAM.on && (k === 'e' || k === 'q' || k === ' ')) { KEYS[k] = true; e.preventDefault(); return; } // the tiny camera goes up and down
   if (e.repeat) return;
+  if (TCAM.on && k === 'l') { camLand(); return; } if (TCAM.on && k === 'o') { camView(TCAM.view === 'out' ? 'eye' : 'out'); return; }
   if (k === 'v') { setPOV(!POV.on, 'her'); return; }
   if (poolOn() && ACT.at === 'water' && (k === ' ' || k === 'e')) { e.preventDefault(); if (k === 'e') poolGo('climbout'); else { ACT.q = []; ACT.cur = null; actMotion('splashplay'); } return; }
   if (k === ' ') { e.preventDefault(); if (ACT.at === 'bath') return; if (ACT.cur || ACT.at) actCancel(); actMotion('jump'); MSTART.jump = time; return; }

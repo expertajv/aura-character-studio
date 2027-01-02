@@ -2,13 +2,13 @@
 // a direction (keys, buttons) or sent to a spot (it finds its own way over her body to get there).
 import * as THREE from 'three';
 const qm = new THREE.Matrix4(), V = () => new THREE.Vector3();
-const t1 = V(), t2 = V(), t3 = V(), t4 = V(), sP = V(), sN = V(), vP = V(), vN = V(), ONE = V();
+const t1 = V(), t2 = V(), t3 = V(), t4 = V(), sP = V(), sN = V(), sQ = V(), vP = V(), vN = V(), ONE = V();
 
 // her surface: where every point of it is right now (the same dual-quaternion skinning the picture uses)
 export class Skin {
   constructor() { this.idx = null; this.dq = null; this.r = new THREE.Quaternion(); this.t = V(); this.lift = null; }
   set(geo, skel) {
-    const a = geo.attributes, idx = geo.index.array; this.P = a.position.array; this.N = a.normal.array; this.si = a.skinIndex.array; this.sw = a.skinWeight.array; this.sk = skel; this.n = this.P.length / 3;
+    const a = geo.attributes, idx = geo.index.array; this.P = a.position.array; this.N = a.normal.array; this.si = a.skinIndex.array; this.sw = a.skinWeight.array; this.sk = skel; this.n = this.P.length / 3; this.now = (this.now ?? 0) + 1; if (this.cs?.length !== this.n) { this.cs = new Int32Array(this.n); this.cp = new Float32Array(6 * this.n); }
     if (this.idx === idx && this.n0 === this.n) return; this.idx = idx; this.n0 = this.n;
     const n = this.n, rep = this.rep = new Int32Array(n), m = new Map(), P = this.P;
     for (let v = 0; v < n; v++) { const k = Math.round(P[3 * v] * 2e4) + ',' + Math.round(P[3 * v + 1] * 2e4) + ',' + Math.round(P[3 * v + 2] * 2e4), r = m.get(k); if (r === undefined) { m.set(k, v); rep[v] = v; } else rep[v] = r; }
@@ -20,6 +20,7 @@ export class Skin {
     this.ok = Uint8Array.from({length: n}, (_, v) => rep[v] === v && seen[v] === bi ? 1 : 0); this.mark = new Int32Array(n); this.stamp = 0;
   }
   frame() {
+    this.now++; // (where a point is gets worked out once a frame, and remembered)
     const B = this.sk.bones, I = this.sk.boneInverses, D = this.dq?.length === B.length * 8 ? this.dq : (this.dq = new Float64Array(B.length * 8)), q = this.r;
     for (let i = 0; i < B.length; i++) { qm.multiplyMatrices(B[i].matrixWorld, I[i]); qm.decompose(t1, q, ONE); D.set([q.x, q.y, q.z, q.w, 0.5 * (t1.x * q.w + t1.y * q.z - t1.z * q.y), 0.5 * (t1.y * q.w + t1.z * q.x - t1.x * q.z), 0.5 * (t1.z * q.w + t1.x * q.y - t1.y * q.x), -0.5 * (t1.x * q.x + t1.y * q.y + t1.z * q.z)], 8 * i); }
   }
@@ -29,7 +30,10 @@ export class Skin {
     const l = Math.hypot(e[0], e[1], e[2], e[3]) || 1, [x, y, z, w, a, b, c, d] = e.map(k => k / l); this.r.set(x, y, z, w);
     this.t.set(2 * (-d * x + a * w - b * z + c * y), 2 * (-d * y + a * z + b * w - c * x), 2 * (-d * z - a * y + b * x + c * w));
   }
-  at(v, p, n) { this.xf(v); p.fromArray(this.P, 3 * v).applyQuaternion(this.r).add(this.t); if (n) n.fromArray(this.N, 3 * v).applyQuaternion(this.r); return p; }
+  at(v, p, n) {
+    const c = this.cp, o = 6 * v; if (this.cs[v] !== this.now) { this.cs[v] = this.now; this.xf(v); sQ.fromArray(this.P, 3 * v).applyQuaternion(this.r).add(this.t).toArray(c, o); sQ.fromArray(this.N, 3 * v).applyQuaternion(this.r).toArray(c, o + 3); }
+    p.fromArray(c, o); if (n) n.fromArray(c, o + 3); return p;
+  }
   nearest(p, step = 1) { let b = -1, bd = 1e9; for (let v = 0; v < this.n; v += step) { if (!this.ok[v]) continue; const d = this.at(v, t1).distanceToSquared(p); if (d < bd) { bd = d; b = v; } } return b < 0 ? b : this.near(b, p); }
   near(v, p) { let d = this.at(v, t1).distanceToSquared(p); for (let it = 0; it < 60; it++) { let b = v; for (let k = this.off[v]; k < this.off[v + 1]; k++) { const a = this.nb[k], e = this.at(a, t1).distanceToSquared(p); if (e < d) { d = e; b = a; } for (let j = this.off[a]; j < this.off[a + 1]; j++) { const c = this.nb[j], f = this.at(c, t1).distanceToSquared(p); if (f < d) { d = f; b = c; } } } if (b === v) break; v = b; } return v; }
   // the smoothed surface round p: its height under p (returned) and its normal (out)

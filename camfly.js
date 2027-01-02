@@ -34,12 +34,12 @@ export class Solids {
   info(g) { let i = this.geo.get(g); const v = g.attributes.position.version; if (!i) this.geo.set(g, i = {v, n: 0, grids: []}); else if (v !== i.v) { i.v = v; i.n++; i.grids = []; g.boundingSphere = null; } i.dyn = i.n > 1 || g.attributes.position.usage === THREE.DynamicDrawUsage; return i; }
   // the things within R of p, for this frame
   frame(p, R) {
-    this.near = []; const put = (o, M, i) => {
+    this.near = []; const put = (o, M, i, j = -1) => {
       const e = M.elements, x = Math.hypot(e[0], e[1], e[2]), y = Math.hypot(e[4], e[5], e[6]), z = Math.hypot(e[8], e[9], e[10]); if (Math.min(x, y, z) < 1e-6) return;
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); _sp.copy(o.geometry.boundingSphere).applyMatrix4(M); if (_sp.center.distanceTo(p) > _sp.radius + R) return;
-      this.near.push({o, i, e: Float64Array.from(e), x: M.determinant() < 0 ? -x : x, y, z}); };
+      this.near.push({o, i, j, e: Float64Array.from(e), x: M.determinant() < 0 ? -x : x, y, z}); };
     for (const o of this.list) { const i = this.info(o.geometry); if (i.dyn) { this.shape(o, p, R); continue; }
-      if (o.isInstancedMesh) { const n = Math.min(o.count, 400); for (let k = 0; k < n; k++) { o.getMatrixAt(k, _im); put(o, _im.premultiply(o.matrixWorld), i); } } else put(o, o.matrixWorld, i); }
+      if (o.isInstancedMesh) { const n = Math.min(o.count, 400); for (let k = 0; k < n; k++) { o.getMatrixAt(k, _im); put(o, _im.premultiply(o.matrixWorld), i, k); } } else put(o, o.matrixWorld, i); }
     for (const s of this.bodies) this.person(s, p, R);
   }
   // something that changes shape all the time (a plait, a tail, a snake, a rope): its points themselves, as small balls
@@ -49,15 +49,38 @@ export class Solids {
     for (const b of s.bones) { const r = size(b.name || ''), kid = b.children.find(c => c.isBone && size(c.name || '')); if (!r) continue; const a = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld), c = kid ? new THREE.Vector3().setFromMatrixPosition(kid.matrixWorld) : a.clone().add(/^head/.test(b.name) ? _w.set(0, 0.09, 0).transformDirection(b.matrixWorld).multiplyScalar(0.09) : _w.set(0, 0, 0)); if (a.distanceTo(p) < R + r + a.distanceTo(c)) L.push({a, c, r}); }
     if (L.length) this.near.push({L});
   }
+  // the grid of a near thing, and p as that thing sees it (_q)
+  into(k, p) {
+    const {e, x, y, z, i, o} = k; let g = i.grids.find(g => Math.abs(g.s[0] - x) < 0.01 * Math.abs(x) && Math.abs(g.s[1] - y) < 0.01 * y && Math.abs(g.s[2] - z) < 0.01 * z); if (!g) { if (i.grids.length > 24) i.grids.shift(); i.grids.push(g = new Grid(o.geometry, x, y, z)); }
+    const a = p.x - e[12], b = p.y - e[13], c = p.z - e[14]; _q.set((e[0] * a + e[1] * b + e[2] * c) / x, (e[4] * a + e[5] * b + e[6] * c) / y, (e[8] * a + e[9] * b + e[10] * c) / z); return g;
+  }
+  // and back into the room
+  back({e, x, y, z}, v) { const {x: a, y: b, z: c} = v; return v.set(e[0] / x * a + e[4] / y * b + e[8] / z * c + e[12], e[1] / x * a + e[5] / y * b + e[9] / z * c + e[13], e[2] / x * a + e[6] / y * b + e[10] / z * c + e[14]); }
+  // the nearest surface within R of p, to land on: {c: the point, d: how far, n: out of it, at(): where that place is now}.
+  // (Other people are only known roughly, so nothing lands on them)
+  surface(p, R) {
+    let best = R, hit = null; for (const k of this.near) {
+      if (k.L) continue; if (k.B) { const h = this.shapeAt(k.o, p, best); if (h) { best = h.d; hit = h; } continue; }
+      const d = this.into(k, p).closest(_q, best, _c); if (d < best) { best = d; hit = {c: this.back(k, _c.clone()), d, k}; } }
+    if (!hit) return null; const {c, d, k} = hit; hit.n = d > 1e-6 ? new THREE.Vector3().subVectors(p, c).divideScalar(d) : new THREE.Vector3(0, 1, 0);
+    if (k) { const o = k.o, j = k.j; hit.at = () => { if (!this.list.includes(o)) return null; _im.identity(); if (j >= 0) o.getMatrixAt(j, _im); _im.premultiply(o.matrixWorld); const t = {p: new THREE.Vector3(), q: new THREE.Quaternion()}; _im.decompose(t.p, t.q, _w); return t; }; } return hit;
+  }
+  // the same on something that changes shape (a plait, a tail, a snake): its triangles as they are now
+  shapeAt(o, p, R) {
+    const a = o.geometry.attributes.position, A = a.array, ix = o.geometry.index?.array, n = Math.min(ix ? ix.length : a.count, o.geometry.drawRange.start + o.geometry.drawRange.count), s = o.matrixWorld.getMaxScaleOnAxis(), q = o.worldToLocal(p.clone()); let best = R / s, t = -1; const c = new THREE.Vector3(), S = a.itemSize;
+    if (a.isInterleavedBufferAttribute) return null;
+    for (let i = o.geometry.drawRange.start; i + 2 < n; i += 3) { const u = S * (ix ? ix[i] : i), v = S * (ix ? ix[i + 1] : i + 1), w = S * (ix ? ix[i + 2] : i + 2); let far = false; for (let k = 0; k < 3; k++) { const g = k ? k > 1 ? q.z : q.y : q.x; if (Math.min(A[u + k], A[v + k], A[w + k]) > g + best || Math.max(A[u + k], A[v + k], A[w + k]) < g - best) { far = true; break; } } if (far) continue;
+      _tri.a.fromArray(A, u); _tri.b.fromArray(A, v); _tri.c.fromArray(A, w); _tri.closestPointToPoint(q, _b); const d = _b.distanceTo(q); if (d < best) { best = d; t = i; c.copy(_b); } }
+    if (t < 0) return null; const at = () => { if (!this.list.includes(o)) return null; const P = [0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(a, ix ? ix[t + k] : t + k).applyMatrix4(o.matrixWorld)), x = P[1].clone().sub(P[0]).normalize(), z = x.clone().cross(P[2].clone().sub(P[0])).normalize(); if (z.lengthSq() < 0.5) return null; return {p: P[0].add(P[1]).add(P[2]).divideScalar(3), q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z))}; };
+    return {c: o.localToWorld(c), d: best * s, at};
+  }
   // push p (a ball of radius r) out of everything near; true if it touched something
   push(p, r) {
     let any = false; const out = (c, d, r) => { any = true; if (d > 1e-7) p.addScaledVector(_d.subVectors(p, c), (r - d) / d); else p.y += r; };
     for (const k of this.near) {
       if (k.B) { const R = r + 0.004, B = k.B; for (let i = 0; i < B.length; i += 3) { _c.set(B[i], B[i + 1], B[i + 2]); const d = _c.distanceTo(p); if (d < R) out(_c, d, R); } continue; }
       if (k.L) { for (const {a, c, r: q} of k.L) { _w.subVectors(c, a); const l = _w.lengthSq(), t = l ? Math.max(0, Math.min(1, _d.subVectors(p, a).dot(_w) / l)) : 0; _c.copy(a).addScaledVector(_w, t); const d = _c.distanceTo(p); if (d < q + r) out(_c, d, q + r); } continue; }
-      const {e, x, y, z, i, o} = k; let g = i.grids.find(g => Math.abs(g.s[0] - x) < 0.01 * Math.abs(x) && Math.abs(g.s[1] - y) < 0.01 * y && Math.abs(g.s[2] - z) < 0.01 * z); if (!g) { if (i.grids.length > 24) i.grids.shift(); i.grids.push(g = new Grid(o.geometry, x, y, z)); }
-      const a = p.x - e[12], b = p.y - e[13], c = p.z - e[14]; _q.set((e[0] * a + e[1] * b + e[2] * c) / x, (e[4] * a + e[5] * b + e[6] * c) / y, (e[8] * a + e[9] * b + e[10] * c) / z);
-      const d = g.closest(_q, r, _c); if (d >= r) continue; const h = _c.clone(); _c.set(e[0] / x * h.x + e[4] / y * h.y + e[8] / z * h.z + e[12], e[1] / x * h.x + e[5] / y * h.y + e[9] / z * h.z + e[13], e[2] / x * h.x + e[6] / y * h.y + e[10] / z * h.z + e[14]); out(_c, d, r);
+      const d = this.into(k, p).closest(_q, r, _c); if (d < r) out(this.back(k, _c), d, r);
     }
     return any;
   }
