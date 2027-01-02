@@ -229,6 +229,9 @@ float fine(float w, float px){ return 1.0 - smoothstep(0.25, 0.6, px / w); } // 
 float ln(float d, float w, float e){ return 1.0 - smoothstep(w - e, w + e, abs(d)); }
 // a row of stitches: a line cut into dashes along s
 float stitch(float d, float s, float e){ return ln(d, 0.0007, e) * mix(0.62, smoothstep(0.15, 0.3, abs(fract(s / 0.0036) - 0.5) * 2.0 * 0.8 + 0.1), fine(0.0036, e)); }
+// seen from very near: jersey stitches (a little v each), and denim twill, where a pale thread shows under every third blue one
+float jersey(vec2 q, float px){ float x = abs(fract(q.x / 0.0008) - 0.5) * 2.0, y = abs(fract(q.y / 0.0007 + x * 0.5) - 0.5) * 2.0; return mix(1.0, 0.8 + 0.16 * (1.0 - x * x) + 0.12 * y, fine(0.0007, px)); }
+vec2 twill(vec2 q){ vec2 g = q / 0.00055, c = floor(g), f = fract(g) - 0.5; float up = step(0.5, mod(c.x + c.y, 3.0)); return vec2(up, 1.0 - 2.6 * (up > 0.5 ? f.x * f.x : f.y * f.y)); }
 float seamH(float d, float w){ return exp(-d*d/(w*w)); }
 // a bound edge round it: a raised band, a row of stitches, and the cloth dipping in at the rim
 void tailRing(vec3 p, float e, inout float h, inout float shade){
@@ -249,7 +252,7 @@ void garment(inout vec3 col){
   float edge = min(eN, arm ? eS : eH); if (edge < 0.0) discard;
   vec3 n = abs(vPN); float across = arm ? ra * 0.07 : (n.z > n.x ? p.x : p.z), down = arm ? s : p.y;
   float h = 0.0, shade = 1.0;
-  if (uGf < 0.5) { float w = 0.0011; h += 0.00005 * sin(across / w * 6.283) * sin(down / w * 4.0) * fine(w, px); }
+  if (uGf < 0.5) { float w = 0.0011; h += 0.00005 * sin(across / w * 6.283) * sin(down / w * 4.0) * fine(w, px) * 0.3; shade *= jersey(vec2(across, down), px); }
   else if (uGf < 1.5) { float w = 0.0016; float a1 = cvn(vec3(across / 0.0011, down / 0.03, 1.0)), a2 = cvn(vec3(across / 0.03, down / 0.0011, 5.0)); shade *= 1.0 - 0.13 * (a1 * a2) * fine(0.0011, px) + 0.05 * (cvn(vec3(across / 0.006, down / 0.06, 2.0)) - 0.5); h += 0.00009 * (a1 + a2) * fine(w, px); }
   else if (uGf < 2.5) { float w = 0.0046, r = 0.5 + 0.5 * cos(across / w * 6.283); h += 0.0006 * r * fine(w, px); shade *= mix(1.0, 0.8 + 0.2 * r, fine(w, px)); }
   else if (uGf > 3.5) { h += 0.00035 * cvn(p * 900.0) * fine(0.0011, px) + 0.0006 * cvn(p * 220.0) * fine(0.0045, px); shade *= 0.95 + 0.08 * cvn(p * 300.0); }
@@ -283,9 +286,10 @@ void garment(inout vec3 col){
   if (den > 0.5) {
     col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))), 0.28) * 0.85;
     // twill: fine diagonal ribs, uneven yarns running down, and the colour worn pale where cloth rubs
-    float w = 0.0017, tw = 0.5 + 0.5 * sin((across * 1.0 + p.y * 0.8) / w * 6.283); float f = fine(w, px);
+    float w = 0.0012, tw = 0.5 + 0.5 * sin((across * 1.0 + p.y * 0.8) / w * 6.283); float f = fine(w, px);
     float yarn = cvn(vec3(across / 0.0009, p.y / 0.035, 2.0)), y2 = cvn(vec3(across / 0.004, p.y / 0.09, 4.0));
-    h += 0.00012 * tw * f; col *= 1.0 + 0.16 * (tw - 0.5) * f + 0.2 * (yarn - 0.5) * fine(0.0009, px) + 0.12 * (y2 - 0.5);
+    { vec2 tt = twill(vec2(across, p.y)); col *= mix(1.0, 0.45 + 0.6 * tt.y, fine(0.00055, px)); col = mix(col, col * 0.5 + vec3(0.3, 0.32, 0.34) * tt.y, (1.0 - tt.x) * 0.6 * fine(0.00055, px)); f *= 1.0 - 0.7 * fine(0.00055, px); }
+    h += 0.00006 * tw * f; col *= 1.0 + 0.16 * (tw - 0.5) * f + 0.2 * (yarn - 0.5) * fine(0.0009, px) + 0.12 * (y2 - 0.5);
     float fr = smoothstep(0.25, 0.95, sin(th)) * smoothstep(uGk.y - 0.13*u, uGk.y + 0.04*u, p.y) * (1.0 - smoothstep(-0.14, -0.02, r.y)), bk = smoothstep(0.2, 0.9, -r.z * 9.0) * smoothstep(-0.16, -0.08, r.y) * (1.0 - smoothstep(-0.03, 0.03, r.y)) * 0.7;
     float wr = clamp(max(fr, bk) * (0.75 + 0.5 * cvn(p * 22.0)), 0.0, 1.0);
     col = mix(col, mix(col, vec3(0.66, 0.71, 0.77), 0.45), wr * mix(0.3, 0.8, wash)); col = mix(col, mix(col, vec3(0.7, 0.76, 0.82), 0.3), wash * 0.8);

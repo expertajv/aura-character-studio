@@ -2346,8 +2346,8 @@ function hairColliders(bo = bonesObj) {
 function paint() {
   const sk = new THREE.Color(S.p.skin), hr = new THREE.Color(S.p.hair);
   matSk.color.copy(sk); matRg.color.copy(sk); matHF.color.copy(sk); U.uCloth.value.set(S.p.cloth);
-  U.uWear.value.set(A.wearId('base', S.p.base), A.wearId('top', S.p.top), A.wearId('bottom', S.p.bottom));
-  U.uRide.value = ANT.on && ANT.base ? 1 : 0; // on the ant ride her sports set has real shorts
+  const ride = ANT.on && ANTBARE.includes(S.p.base); U.uWear.value.set(A.wearId('base', ride ? 'sport' : S.p.base), A.wearId('top', S.p.top), A.wearId('bottom', S.p.bottom));
+  U.uRide.value = ANT.on && (ride || S.p.base === 'sport') ? 1 : 0; // on the ant ride her sports set has real shorts
   U.uKeep.value = S.p.baseUnder === 'show' ? 1 : 0; applySkin(); applyMakeup();
   garmentLook(); shoeLook(); hairExtras();
   U.uBrowC.value.set(S.p.hair).multiplyScalar(Math.max(0.15, 0.95 - 0.35 * (S.p.browDark - 1)));
@@ -8659,7 +8659,7 @@ function buildBodyTab() {
     slider('s-shapeAmt', 'Shape strength', 0, 1, 0.01, S.p.shapeAmt, pct) +
     SLG.map(([t, rows]) => `<h2>${t}</h2>` + rows.map(([k, l, a, b, st, f]) => slider('s-' + k, l, a, b, st, S.p[k], f)).join('')).join('') +
     ['skin', 'eyes'].map(sw).join('') +
-    `<h2>Base layer</h2><div class="chips" role="group" aria-label="Base layer">${A.WEAR.base.map(w => `<button class="chip" data-wear="base" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('cloth') +
+    `<h2>Base layer</h2><div class="chips" role="group" aria-label="Base layer">${A.WEAR.base.map(w => `<button class="chip" data-wear="base" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div><p id="basenote" style="margin:6px 0;font-size:13px;opacity:.75" hidden>On the ant ride she wears her sports set. Your choice is kept and comes back when the ride ends.</p>` + sw('cloth') +
     `<h2>T-shirt</h2><div class="chips" role="group" aria-label="T-shirt">${A.WEAR.top.map(w => `<button class="chip" data-wear="top" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('topCol') +
     `<div class="chips" role="group" aria-label="Top fabric">${Object.entries(WG.TOP_FAB).map(([k, f]) => `<button class="chip" data-fab="topFab" data-v="${k}" aria-pressed="false">${f.n}</button>`).join('')}</div>` +
     `<h2>Jeans</h2><div class="chips" role="group" aria-label="Bottom">${A.WEAR.bottom.map(w => `<button class="chip" data-wear="bottom" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('botCol') +
@@ -8781,6 +8781,7 @@ function syncBodyTab() {
   { const c = $('c-horn'); if (c) c.value = S.p.horn; }
   document.querySelectorAll('[data-brow]').forEach(b => { const on = S.p.browStyle === b.dataset.brow; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   for (const [k] of BROWSL) { const el = $('s-' + k); if (el) { el.value = S.p[k]; $('s-' + k + '-o').textContent = (k === 'browArch' ? sgn : pct)(S.p[k]); } }
+  if ($('basenote')) $('basenote').hidden = !(ANT.on && ANTBARE.includes(S.p.base));
   if ($('baseon')) $('baseon').checked = S.p.base !== 'none';
   document.querySelectorAll('[data-under]').forEach(b => { const on = S.p.baseUnder === b.dataset.under; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   for (const [a, k, d] of [['data-htie', 'hairTie', 'plain']]) document.querySelectorAll('[' + a + ']').forEach(b => { const on = (S.p[k] ?? d) === b.getAttribute(a); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
@@ -9585,10 +9586,16 @@ function steerUI(on) { if (on && ANT.on) setAnt(false); if (!ANT.on) steerPad(on
   $('snakecambox').hidden = !on; STEER.key = ''; STEER.v = 0; if (on && STEER.cam && !POV.on && camera.position.distanceTo(controls.target) > 1.9) zoom.goal = 1.7; // close enough to see where it goes
   if (on) showHint('Hold an arrow key: the snake goes that way on the screen, Shift goes faster. Or click a place and it goes there.', 5200); }
 const steering = () => SNAKE.on && SNAKE.act === 'steer';
+// whether a point of the T-shirt or the jeans is inside its hems, sleeves and neckline (past them the cloth is cut away)
+function topDrawn(x, y, z, arm) {
+  const e = U.uGe.value, n = U.uGn.value, s = U.uGs.value, d = U.uGd.value, v = U.uGv.value, line = n.x + n.y * z; if (arm > 0.5) return (Math.abs(x) - Math.abs(s.x)) * Math.abs(d.x) + (y - s.y) * d.y + (z - s.z) * d.z < e.y;
+  let k = Math.max((line - y) * 0.85, Math.hypot(x, z - n.z) - n.w); if (v > 0) k = Math.min(k, Math.max((line - v + 0.8 * Math.abs(x) - y) * 0.78, Math.abs(x) - 0.075 * U.uGp.value.w, n.z - z)); return k > 0 && y > e.x;
+}
+const jeansDrawn = (x, y) => y < U.uGe.value.z && y > U.uGe.value.w;
 function steerSkin() {
   const s = STEER.skin; s.set(SUB.geo, SUB.mesh.skeleton);
   const key = [SUB.n, S.p.top !== 'none' && GARM.top?.ver, S.p.bottom !== 'none' && GARM.bottom?.ver, SHOE.L?.visible && SHOE.ver].join('|');
-  if (key !== STEER.wear && performance.now() - (STEER.wat ?? 0) > 600) { STEER.wear = key; STEER.wat = performance.now(); s.wear([S.p.top !== 'none' && GARM.top?.mesh, S.p.bottom !== 'none' && GARM.bottom?.mesh, SHOE.L?.visible && SHOE.L, SHOE.R?.visible && SHOE.R].filter(Boolean).map(o => o.geometry)); }
+  if (key !== STEER.wear && performance.now() - (STEER.wat ?? 0) > 600) { STEER.wear = key; STEER.wat = performance.now(); s.wear([S.p.top !== 'none' && GARM.top?.mesh, S.p.bottom !== 'none' && GARM.bottom?.mesh, SHOE.L?.visible && SHOE.L, SHOE.R?.visible && SHOE.R].filter(Boolean).map(o => ({geo: o.geometry, keep: o === GARM.top?.mesh ? topDrawn : o === GARM.bottom?.mesh ? jeansDrawn : null}))); }
   s.frame(); return s;
 }
 function arrowWay(X, c, kx, ky, dt, turned) {
@@ -9664,9 +9671,9 @@ function steerClick(x, y) {
 }
 // ---------------- ant ride: you are a tiny ant exploring her ----------------
 // It walks anywhere over her skin, hair and clothes or over the floor while she goes on moving; you ride just behind it.
-const ANT = {on: false, o: null, c: null, size: 0.008, spd: 1, view: 'wide', cam: true, w: new THREE.Vector3(), wn: new THREE.Vector3(0, 1, 0), key: '0,0', az: 0, tg: new THREE.Vector3(), d: 1, n: new THREE.Vector3(0, 1, 0), h: new THREE.Vector3(0, 0, 1), seen: new Set(), at: '', base: null};
+const ANT = {on: false, o: null, c: null, size: 0.008, spd: 1, view: 'wide', cam: true, w: new THREE.Vector3(), wn: new THREE.Vector3(0, 1, 0), key: '0,0', az: 0, tg: new THREE.Vector3(), d: 1, n: new THREE.Vector3(0, 1, 0), h: new THREE.Vector3(0, 0, 1), seen: new Set(), at: ''};
 const ANTPL = [['head', 'her head'], ['neck', 'her neck'], ['chest', 'her upper body'], ['abdomen', 'her waist'], ['pelvis', 'her hips'], ['upperArm', 'upper arm'], ['forearm', 'forearm'], ['hand', 'hand'], ['f', 'fingers'], ['thigh', 'thigh'], ['shin', 'lower leg'], ['foot', 'foot']];
-const ANTBARE = ['none', 'nano', 'micro']; // the ride is so close that she wears her sports set instead of these
+const ANTBARE = ['none', 'nano', 'micro']; // the ride is so close that she is drawn in her sports set instead of these; the choice itself (S.p.base) is never touched
 const ANTALL = 2 + 3 + 7 * 2 + 1; // every place there is, the floor too
 function antPlace(c) {
   if (c.v < 0) return 'the floor'; const s = STEER.skin; let b = 0, bw = -1; for (let k = 0; k < 4; k++) if (s.sw[4 * c.v + k] > bw) { bw = s.sw[4 * c.v + k]; b = s.si[4 * c.v + k]; }
@@ -9675,21 +9682,19 @@ function antPlace(c) {
 }
 function setAnt(on) {
   if (on === ANT.on || (on && (!SUB.geo || !bonesObj.head))) { $('anttog').checked = ANT.on; return; }
-  ANT.on = on; if (!on) U.uRide.value = 0; $('anttog').checked = on; $('antbox').hidden = !on; $('anthud').hidden = !on;
+  ANT.on = on; paint(); syncBodyTab(); $('anttog').checked = on; $('antbox').hidden = !on; $('anthud').hidden = !on;
   if (on) {
     if (steering()) snakeAct('climb'); if (POV.on) setPOV(false);
-    if (ANTBARE.includes(S.p.base)) { ANT.base = S.p.base; S.p.base = 'sport'; paint(); syncBodyTab?.(); } // up this close she wears her sports set
     ANT.o ??= new Ant(scene); ANT.o.g.visible = true; const s = steerSkin(), c = ANT.c = new Crawler(s), V3 = () => new THREE.Vector3(); c.weave = 0; c.rad = 0.009; c.rail = true; c.fl = groundY();
-    const a = bonesObj.upperArm_L.getWorldPosition(V3()), b = bonesObj.neck.getWorldPosition(V3()), p = a.clone().lerp(b, 0.25); p.y += 0.07; const v = s.nearest(p, 1), q = s.at(v, V3()), off = 0.1 * ANT.size;
+    const a = bonesObj.upperArm_L.getWorldPosition(V3()), b = bonesObj.neck.getWorldPosition(V3()), p = a.clone().lerp(b, 0.25); p.y += 0.07; const v = s.nearest(p, 1), q = s.at(v, V3()), off = 0.1 * ANT.size + (s.lift?.[v] ?? 0);
     c.v = v; c.p.copy(q); c.h.copy(a).sub(b).normalize(); s.height(v, q, 0.009, c.n); c.h.addScaledVector(c.n, -c.h.dot(c.n)).normalize(); c.p.addScaledVector(c.n, off); c.hold();
     c.seeds = ['foot_L', 'foot_R', 'shin_L', 'shin_R', 'hand_L', 'hand_R', 'pelvis', 'chest', 'head'].filter(b => bonesObj[b]).map(b => s.nearest(bonesObj[b].getWorldPosition(V3()), 5));
     ANT.w.set(0, 0, 0); ANT.key = ''; ANT.n.copy(c.n); ANT.h.copy(c.h); ANT.seen.clear(); ANT.at = ''; ANT.d = 1; setPOV(true, 'ant'); steerPad('Ant');
-  } else { if (ANT.o) ANT.o.g.visible = false; if (ANT.ring) ANT.ring.visible = false; if (POV.on && POV.mode === 'ant') setPOV(false); steerPad(''); if (ANT.base) { if (S.p.base === 'sport') S.p.base = ANT.base; ANT.base = null; paint(); syncBodyTab?.(); } }
+  } else { if (ANT.o) ANT.o.g.visible = false; if (ANT.ring) ANT.ring.visible = false; if (POV.on && POV.mode === 'ant') setPOV(false); steerPad(''); }
 }
 function steerPad(name) { const b = $('snakepad'); b.hidden = !name; if (name) b.querySelector('span').textContent = name; STEER.pad.x = STEER.pad.y = 0; }
 function stepAnt(dt) {
   if (!ANT.on) return; const c = ANT.c, s = steerSkin(), L = ANT.size, off = 0.1 * L, X = STEER.pad; c.s = s; c.water = ACT.at === 'water'; c.fl = groundY(); c.lim = c.fl > 0.05 ? [ROOT.x, ROOT.z, ACT.at === 'stage' || ACT.at === 'pole' ? 1.5 : 0.75] : null;
-  if (ANTBARE.includes(S.p.base)) { ANT.base ??= S.p.base; S.p.base = 'sport'; paint(); syncBodyTab?.(); showHint('She keeps her sports set on during the ride', 2200); }
   const t = (KEYS.arrowright ? 1 : 0) - (KEYS.arrowleft ? 1 : 0) + X.x, f = (KEYS.arrowup ? 1 : 0) + Math.max(0, X.y), b = KEYS.arrowdown || X.y < 0;
   const ky = (KEYS.arrowup ? 1 : 0) - (KEYS.arrowdown ? 1 : 0) + X.y, key = t + ',' + ky, wide = ANT.view === 'wide'; let want = null;
   if (wide) { if (t || ky) { c.ride(); c.goal = null; want = arrowWay(ANT, c, t, ky, dt, key !== ANT.key); } ANT.key = key; } // seen from outside, it goes the way the arrow points
