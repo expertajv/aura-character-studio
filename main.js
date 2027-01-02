@@ -174,7 +174,7 @@ const U = {uSel: {value: -1}, uBump: {value: 0.00007}, uSss: {value: 1}, uChT: {
   uWrap: {value: new THREE.Vector4()}, uCos: {value: 0}, uCosK: {value: 0}, uCosA: {value: new THREE.Color()}, uCosB: {value: new THREE.Color()}, uCosC: {value: new THREE.Color()},
   uMaskK: {value: 0}, uMaskC: {value: new THREE.Color('#9fcfae')}, uToe: {value: new THREE.Vector4(0, 0, -9, -9)}, uNailK: {value: new THREE.Vector2()}, uNailC: {value: new THREE.Color('#c41a3b')}, uLotion: {value: 0}, uHeadI: {value: -9},
   uTime: {value: 0}, uHitP: {value: new THREE.Vector3()}, uHitC: {value: new THREE.Color()}, uHitK: {value: 0}, uHitR: {value: 0.06}, uHitL: {value: 4},
-  uSkR: {value: 0}, uSkCC: {value: 0}, uMot: {value: 1}, uVel: {value: 0}, uMole: {value: Array.from({length: 16}, () => new THREE.Vector4(0, -9, 0, 0))}, uMoleN: {value: 0},
+  uSkR: {value: 0}, uSkCC: {value: 0}, uMot: {value: 1}, uVel: {value: 0}, uMole: {value: Array.from({length: 16}, () => new THREE.Vector4(0, -9, 0, 0))}, uMoleN: {value: 0}, uBite: {value: Array.from({length: 12}, () => new THREE.Vector4(0, -9, 0, 1))}, uBiteA: {value: Array.from({length: 12}, () => new THREE.Vector3(1, 0, 0))}, uBiteN: {value: Array.from({length: 12}, () => new THREE.Vector3(0, 0, 1))}, uBiteC: {value: 0},
   uTA: {value: null}, uTG: {value: 2}, uTatN: {value: 0},
   ...Object.fromEntries([['uTC', [0, 0, 0, 1]], ['uTU', [1, 0, 0, 1]], ['uTV', [0, 1, 0, 0]], ['uTN', [0, 0, 1, 0]]].map(([k, v]) => [k, {value: Array.from({length: 16}, () => new THREE.Vector4(...v))}])),
   uPalmO: {value: new THREE.Vector4(0, -9, 0, 1)}, uPalmD: {value: new THREE.Vector3(0, 1, 0)}, uPalmX: {value: new THREE.Vector3(1, 0, 0)},
@@ -434,7 +434,7 @@ void landmarks(vec3 p){
 // Skin detail: pores (tiny darker dots), freckles (face, shoulders or all over), tan lines (paler skin where a
 // swimsuit would sit, soft edged) and water beads when she is wet. Positions are rest-pose, so all of it rides on the skin.
 const SKH = `
-uniform vec4 uMole[16]; uniform float uMoleN; uniform float uSkR; uniform float uSkCC; uniform float uMot; uniform float uVel; uniform float uDet; uniform float uPore; uniform float uFrk; uniform float uFrkZ; uniform vec4 uEye; uniform float uTan; uniform float uTanS; uniform float uWet;
+uniform vec4 uMole[16]; uniform float uMoleN; uniform vec4 uBite[12]; uniform vec3 uBiteA[12]; uniform vec3 uBiteN[12]; uniform float uBiteC; uniform float uSkR; uniform float uSkCC; uniform float uMot; uniform float uVel; uniform float uDet; uniform float uPore; uniform float uFrk; uniform float uFrkZ; uniform vec4 uEye; uniform float uTan; uniform float uTanS; uniform float uWet;
 float gDrop = 0.0, gDropH = 0.0;
 
 // Makeup, drawn per pixel so every edge is clean whatever the mesh: lipstick on the lips (their outline taken from
@@ -553,6 +553,11 @@ void skinDetail(inout vec3 col){
   { float pf = 1.0 - smoothstep(0.25, 0.6, px * 1400.0); float pd = smoothstep(0.72, 0.92, vn(vOP * 1400.0)); col *= 1.0 - 0.2 * uPore * pd * pf * vec3(0.7, 1.0, 1.0); }
   // beauty marks
   for (int i = 0; i < 16; i++) { if (float(i) >= uMoleN) break; float r = uMole[i].w, m = 1.0 - smoothstep(r * 0.4, r, distance(vOP, uMole[i].xyz)); col = mix(col, col * vec3(0.4, 0.28, 0.23), m * 0.92); }
+  for (int i = 0; i < 12; i++) { // where the snake bit: two small dots in a little redness
+    if (float(i) >= uBiteC) break; vec3 p = vOP - uBite[i].xyz; float g = uBite[i].w, h = dot(p, uBiteN[i]); if (abs(h) > 0.02 || dot(p, p) > 0.0025) continue; p -= uBiteN[i] * h;
+    float d = min(length(p - uBiteA[i] * g * 0.5), length(p + uBiteA[i] * g * 0.5)), k = max(0.0011, 0.15 * g);
+    col = mix(col, col * vec3(1.05, 0.62, 0.58), 0.55 * (1.0 - smoothstep(0.3 * g, 1.5 * g, length(p)))); col = mix(col, col * vec3(0.95, 0.5, 0.46), 0.6 * (1.0 - smoothstep(k, 2.6 * k, d))); col = mix(col, vec3(0.2, 0.03, 0.03), 0.9 * (1.0 - smoothstep(0.55 * k, 1.15 * k, d)));
+  }
   // freckles
   if (uFrk > 0.001) {
     vec3 q = (vOP - uChT.xyz) / uChT.w; float er = uEye.w;
@@ -8985,12 +8990,13 @@ $('shotclose').addEventListener('click', () => { $('shotbox').hidden = true; });
 // zoom buttons and slider: the slider runs from far (left) to close (right) on a log scale, like the scroll wheel
 const zLog = Math.log(10 / 0.25), dOf = v => 0.25 * Math.exp((1 - v) * zLog), vOf = d => 1 - Math.log(Math.max(0.25, Math.min(10, d)) / 0.25) / zLog;
 let zoomDrag = false;
-const zoomBy = f => { focus = null; const cur = zoom.goal ?? camera.position.distanceTo(controls.target); zoom.goal = Math.max(controls.minDistance, Math.min(controls.maxDistance, cur * f)); };
+const snakeZoom = d => { S3.d = Math.max(0.7, Math.min(2.2, d)); }, s3On = () => POV.on && POV.mode === 'snake3'; // in the snake's third person the zoom moves that camera
+const zoomBy = f => { if (s3On()) { snakeZoom(S3.d * f); return; } focus = null; const cur = zoom.goal ?? camera.position.distanceTo(controls.target); zoom.goal = Math.max(controls.minDistance, Math.min(controls.maxDistance, cur * f)); };
 $('zoomin').addEventListener('click', () => zoomBy(0.8));
 $('zoomout').addEventListener('click', () => zoomBy(1.25));
-$('zoomr').addEventListener('input', e => { zoomDrag = true; focus = null; zoom.goal = dOf(+e.target.value); });
+$('zoomr').addEventListener('input', e => { zoomDrag = true; if (s3On()) { snakeZoom(0.7 * Math.pow(2.2 / 0.7, 1 - e.target.value)); return; } focus = null; zoom.goal = dOf(+e.target.value); });
 $('zoomr').addEventListener('change', () => { zoomDrag = false; });
-function syncZoom() { if (!zoomDrag) $('zoomr').value = vOf(zoom.goal ?? camera.position.distanceTo(controls.target)); }
+function syncZoom() { if (!zoomDrag) $('zoomr').value = s3On() ? 1 - Math.log(S3.d / 0.7) / Math.log(2.2 / 0.7) : vOf(zoom.goal ?? camera.position.distanceTo(controls.target)); }
 for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (!(document.fullscreenElement || document.webkitFullscreenElement) && $('app').classList.contains('fs')) setFull(false); });
 
 document.querySelector('.tabs').addEventListener('click', e => {
@@ -9624,27 +9630,33 @@ function steerAim(X, c, kx, ky) {
 function steerPath(R, Ls, dt, u) {
   const s = steerSkin(), off = 0.9 * R, c = STEER.c ??= Object.assign(new Crawler(s), {weave: 0}), gy = groundY(), V3 = () => new THREE.Vector3(), X = STEER;
   c.water = ACT.at === 'water'; c.lim = gy > 0.05 ? [ROOT.x, ROOT.z, ACT.at === 'stage' || ACT.at === 'pole' ? 1.5 : 0.75] : null;
+  { const b = blockers().lim; c.box = [b[0] + 0.35, b[1] - 0.35, b[2] + 0.35, b[3] - 0.35]; } // it stays in the room, so the view behind it always can too
   if (X.on && gy !== c.fl) { const d = gy - c.fl; for (const n of X.nodes) if (n.v < 0) n.p.y += d; if (c.v < 0) c.p.y += d; } c.fl = gy;
   if (!X.on) { // it carries on from exactly how it lies now
     const sp = SNAKE.spine, sub = []; if (!sp) return null; for (let v = 0; v < s.n; v += 3) if (s.ok[v]) { const q = s.at(v, V3()); sub.push(v, q); }
     X.nodes = []; for (let i = sp.length - 1; i >= 0; i -= 2) { let b = -1, bd = 1e9; for (let k = 0; k < sub.length; k += 2) { const d = sub[k + 1].distanceToSquared(sp[i]); if (d < bd) { bd = d; b = sub[k]; } } X.nodes.push(steerNode(sp[i], bd > 9 * R * R && sp[i].y < gy + 2 * R ? -1 : s.near(b, sp[i]), null)); }
-    c.place(sp[0], V3().subVectors(sp[0], sp[8]), off); c.seeds = ['foot_L', 'foot_R', 'shin_L', 'shin_R', 'hand_L', 'hand_R', 'pelvis', 'chest', 'head'].filter(b => bonesObj[b]).map(b => s.nearest(bonesObj[b].getWorldPosition(V3()), 5)); X.on = true; X.root = [ROOT.x, ROOT.z];
+    c.place(sp[0], V3().subVectors(sp[0], sp[8]), off); c.seeds = ['foot_L', 'foot_R', 'shin_L', 'shin_R', 'hand_L', 'hand_R', 'pelvis', 'chest', 'head'].filter(b => bonesObj[b]).map(b => s.nearest(bonesObj[b].getWorldPosition(V3()), 5)); X.on = true; X.tip = null; X.tv = 0; X.gl = false; X.root = [ROOT.x, ROOT.z];
   }
   { const dx = ROOT.x - X.root[0], dz = ROOT.z - X.root[1]; if (Math.hypot(dx, dz) > 0.4) { for (const n of X.nodes) if (n.v < 0) { n.p.x += dx; n.p.z += dz; } if (c.v < 0) { c.p.x += dx; c.p.z += dz; } } X.root = [ROOT.x, ROOT.z]; }
   const kx = (KEYS.arrowright ? 1 : 0) - (KEYS.arrowleft ? 1 : 0) + X.pad.x, ky = (KEYS.arrowup ? 1 : 0) - (KEYS.arrowdown ? 1 : 0) + X.pad.y; let want = null;
   const key = kx + ',' + ky, eyes = POV.on && (POV.mode === 'snake' || POV.mode === 'snake3');
-  if ((kx || ky) && eyes) { // through its eyes or from behind it: up goes straight on, left and right turn it, down turns it round
+  X.tv = (X.tv ?? 0) + ((eyes ? kx : 0) - (X.tv ?? 0)) * Math.min(1, dt * 9); let pace = 1; // it bends into a turn and out of it
+  if ((kx || ky) && eyes) { // through its eyes or from behind it, like the ant: up goes straight on, left and right turn it nearly on the spot (with up: in a curve), down turns it round
     c.ride(); c.goal = null;
-    if (kx) { c.h.applyAxisAngle(c.n, -kx * 1.9 * dt); c.aim(c.h); c.turning = false; want = c.h.clone(); }
+    if (kx) { if (ky <= 0) pace = 0.35; c.h.applyAxisAngle(c.n, -X.tv * 2.1 * dt); c.aim(c.h); c.turning = false; want = c.h.clone(); }
     else { if (X.key !== 'e' + key || !c.m) c.aim(c.h.clone().multiplyScalar(ky < 0 ? -1 : 1)); want = c.way(); }
   } else if (kx || ky) {
     c.ride(); if (key !== X.key || !c.m) steerAim(X, c, kx, ky); want = c.way();
   }
   X.key = (eyes ? 'e' : '') + key;
-  X.v += ((want || c.goal ? 1 : 0) - X.v) * Math.min(1, dt * (want || c.goal ? 7 : 20)); // it gets going softly
-  c.step(dt, want, 0.34 * u * SNAKE.spd * (KEYS.shift ? 2.2 : 1) * (0.25 + 0.75 * X.v), off); X.move = !!(want || c.goal); steerMark(R);
-  const P = [c.p.clone()], I = [c.n.clone().negate()]; let len = 0, i = X.nodes.length - 1;
-  const last = X.nodes[i]; if (!last || steerAt(last, V3(), V3()).distanceTo(c.p) > 0.4 * R) { X.nodes.push(steerNode(c.p, c.v, c.n)); }
+  const go = want || c.goal; if (SNAKE.bk !== undefined) { want = null; X.v = 0; X.gl = false; } // it holds still to bite
+  X.v += ((go ? 1 : 0) - X.v) * Math.min(1, dt * (go ? 5 : 9)); X.pace = (X.pace ?? 1) + (pace - (X.pace ?? 1)) * Math.min(1, dt * 7); // it gets going softly, and glides to a stop
+  if (want) X.gl = true; else if (X.gl && !c.goal && c.m && X.v > 0.04) want = c.way(); else X.gl = false;
+  c.step(dt, want, 0.34 * u * SNAKE.spd * (KEYS.shift ? 2.2 : 1) * X.pace * (SNAKE.bk !== undefined ? 0 : go ? 0.1 + 0.9 * X.v : X.v), off); X.move = !!go; steerMark(R);
+  // the head you see follows that point softly, riding along with her skin: a bump or a tight corner (under the chin) gives no jolt
+  const tp = c.p.clone(), tn = c.n.clone(); if (X.tip) { const a = V3(), b = V3(); steerAt(X.tip, a, b); if (a.distanceTo(c.p) < 4 * R + 0.05) { tp.lerp(a, Math.exp(-dt * 14)); tn.lerp(b, Math.exp(-dt * 10)); if (tn.lengthSq() < 0.01) tn.copy(c.n); tn.normalize(); } } X.tip = steerNode(tp, c.v, tn);
+  const P = [tp.clone()], I = [tn.clone().negate()]; let len = 0, i = X.nodes.length - 1;
+  const last = X.nodes[i]; if (!last || steerAt(last, V3(), V3()).distanceTo(tp) > 0.4 * R) { X.nodes.push(steerNode(tp, c.v, tn)); }
   for (; i >= 0 && len < Ls * 1.02; i--) { const p = V3(), n = V3(); steerAt(X.nodes[i], p, n); const d = p.distanceTo(P[P.length - 1]); if (d < 1e-5) continue; len += d; P.push(p); I.push(n.negate()); }
   if (i > 0) X.nodes.splice(0, i);
   P.reverse(); I.reverse(); return [P, I];
@@ -9704,7 +9716,7 @@ function setAnt(on) {
     ANT.w.set(0, 0, 0); ANT.key = ''; ANT.n.copy(c.n); ANT.h.copy(c.h); ANT.seen.clear(); ANT.at = ''; ANT.d = 1; setPOV(true, 'ant'); steerPad('Ant');
   } else { if (ANT.o) ANT.o.g.visible = false; if (ANT.ring) ANT.ring.visible = false; if (POV.on && POV.mode === 'ant') setPOV(false); steerPad(''); }
 }
-function steerPad(name) { const b = $('snakepad'); b.hidden = !name; if (name) b.querySelector('span').textContent = name; STEER.pad.x = STEER.pad.y = STEER.pad.z = 0; }
+function steerPad(name) { const b = $('snakepad'); b.hidden = !name; $('padbite').hidden = name !== 'Snake'; if (name) b.querySelector('span').textContent = name; STEER.pad.x = STEER.pad.y = STEER.pad.z = 0; }
 function stepAnt(dt) {
   if (!ANT.on) return; const c = ANT.c, s = steerSkin(), L = ANT.size, off = 0.1 * L, X = STEER.pad; c.s = s; c.water = ACT.at === 'water'; c.fl = groundY(); c.lim = c.fl > 0.05 ? [ROOT.x, ROOT.z, ACT.at === 'stage' || ACT.at === 'pole' ? 1.5 : 0.75] : null;
   const t = (KEYS.arrowright ? 1 : 0) - (KEYS.arrowleft ? 1 : 0) + X.x, f = (KEYS.arrowup ? 1 : 0) + Math.max(0, X.y), b = KEYS.arrowdown || X.y < 0;
@@ -9787,6 +9799,23 @@ function snakeAct(a) {
   if (ACT.at || ACT.cur || ACT.q.length) return; // on the stage, in bed, on a seat or in the water she carries on with what she is doing
   startMotion(isR(a) ? 'snakeroam' : {charm: 'snakecharm', peek: 'snakepeek', boop: 'snakeboop', sway: 'snakesway', yawn: 'snakepet', climb: 'snakepet', rest: 'snakepet', look: 'snakelook', nuzzle: 'snakenuzzle', arm: 'snakearm', taste: 'snakepet', hiss: 'snakehiss', hug: 'snakehug', nap: 'snakepet'}[a] ?? 'snakepet');
 }
+// the bite: it draws its head back, strikes at the skin just in front of it and lets go; two small dots stay there
+const BITES = []; // {p, a, n, g}: the place, across the fangs and straight out of the skin, all on her body at rest
+function biteSync() { U.uBiteC.value = BITES.length; BITES.forEach((b, i) => { U.uBite.value[i].set(b.p.x, b.p.y, b.p.z, b.g); U.uBiteA.value[i].copy(b.a); U.uBiteN.value[i].copy(b.n); }); if ($('snakebiteoff')) $('snakebiteoff').hidden = !BITES.length; }
+function snakeBite() {
+  if (!SNAKE.on || !SNAKE.spine || SNAKE.bk !== undefined || SNAKE.snap) return; const s = steerSkin(), hd = SNAKE.head, sc = hd.scale.x, V3 = () => new THREE.Vector3(), f = V3().set(0, 0, 1).applyQuaternion(hd.quaternion), up = V3().set(0, 1, 0).applyQuaternion(hd.quaternion);
+  const q = hd.position.clone().addScaledVector(f, 1.5 * sc).addScaledVector(up, -0.8 * sc), v = s.nearest(q), n = V3(), at = s.at(v, V3(), n), l = s.lift?.[v] ?? 0; SNAKE.bk = 0; SNAKE.bv = -1; SNAKE.bf = f;
+  if (at.distanceTo(q) > l + 2.5 * sc + 0.03) { showHint('It snapped at the air: bring its head close to her skin first', 2200); return; }
+  const o = q.sub(at); o.addScaledVector(n, -o.dot(n)); if (o.length() > 0.012) o.setLength(0.012); s.xf(v); const i = s.r.clone().invert(), a = V3().set(1, 0, 0).applyQuaternion(hd.quaternion); a.addScaledVector(n, -a.dot(n)); if (a.lengthSq() < 1e-4) a.copy(f).cross(n); a.normalize().applyQuaternion(i);
+  SNAKE.bv = v; SNAKE.bl = l; SNAKE.bm = {p: V3().fromArray(s.P, 3 * v).add(o.applyQuaternion(i)), a, n: V3().fromArray(s.N, 3 * v).normalize(), g: Math.max(0.004, Math.min(0.013, 0.34 * sc))};
+}
+function stepBite(dt, sp, si, R) {
+  const was = SNAKE.bk, t = SNAKE.bk += dt, back = kf(t, [[0, 0], [0.2, 1], [0.3, 0]]), hit = kf(t, [[0.2, 0], [0.3, 1], [0.52, 1], [0.9, 0]]), d = new THREE.Vector3(), up = si[0].clone().negate(), f = new THREE.Vector3().subVectors(sp[0], sp[8]).normalize();
+  if (SNAKE.bv >= 0) { const s = steerSkin(), n = new THREE.Vector3(); s.at(SNAKE.bv, d, n); d.addScaledVector(n, SNAKE.bl + 0.9 * R).addScaledVector(f, -1.5 * R).sub(sp[0]); if (d.length() > 4 * R) d.setLength(4 * R); } else d.copy(f).multiplyScalar(1.2 * R);
+  d.multiplyScalar(hit).addScaledVector(up, 1.1 * R * back).addScaledVector(f, -0.9 * R * back); const K = Math.min(sp.length - 2, 46); for (let i = 0; i < K; i++) sp[i].addScaledVector(d, (1 - s3(i / K)));
+  if (was < 0.3 && t >= 0.3 && SNAKE.bv >= 0) { BITES.push(SNAKE.bm); if (BITES.length > 12) BITES.shift(); biteSync(); if (SNAKE.bl > 0.0005) showHint('The mark is on her skin, under her clothes', 2400); }
+  if (t > 0.9) SNAKE.bk = undefined;
+}
 function stepSnake(dt) {
   if (!SNAKE.on || !SK || !SNAKE.grp) return;
   if (!SNAKE.sec) snakeMeasure(); if (!SNAKE.sec) return;
@@ -9825,10 +9854,12 @@ function stepSnake(dt) {
   };
   const sp = [], si = [];
   for (let i = 0; i < N; i++) { const a = new THREE.Vector3(), b = new THREE.Vector3(), q = hs - Ls * i / (N - 1); if (roam && q < 0 && hs - Ls * (i - 1) / (N - 1) >= 0) seg = P.length - 2; at(q, a, b); sp.push(a); si.push(b); }
-  for (let pass = 0; pass < 4; pass++) { let a = sp[0].clone(); for (let i = 1; i < N - 1; i++) { const o = sp[i].clone(); sp[i].multiplyScalar(2).add(a).add(sp[i + 1]).multiplyScalar(0.25); a = o; } } // no corners in its curves
+  { let a = new Float64Array(3 * N), b = new Float64Array(3 * N); sp.forEach((v, i) => v.toArray(a, 3 * i)); b.set(a); // no corners in its curves
+    for (let pass = steer || roam ? 22 : 8; pass > 0; pass--) { for (let k = 3; k < 3 * N - 3; k++) b[k] = 0.25 * a[k - 3] + 0.5 * a[k] + 0.25 * a[k + 3]; [a, b] = [b, a]; } sp.forEach((v, i) => v.fromArray(a, 3 * i)); }
   SNAKE.spine = sp; snakeU.uSkR.value = R;
   // smooth the belly directions along the body so the rings never twist suddenly
-  for (let pass = 0; pass < 6; pass++) for (let i = 1; i < N - 1; i++) si[i].add(si[i - 1]).add(si[i + 1]).normalize();
+  for (let pass = 0; pass < 12; pass++) for (let i = 1; i < N - 1; i++) si[i].add(si[i - 1]).add(si[i + 1]).normalize();
+  if (SNAKE.bk !== undefined) stepBite(dt, sp, si, R);
   const pos = SNAKE.geo.attributes.position.array, nor = SNAKE.geo.attributes.normal.array, uvA = SNAKE.geo.attributes.uv.array;
   const T = new THREE.Vector3(), D = new THREE.Vector3(), Sd = new THREE.Vector3(), d = new THREE.Vector3(), hood = SNAKE.hoodK;
   let ulen = 0;
@@ -9859,7 +9890,7 @@ function stepSnake(dt) {
   const hd = SNAKE.head, fwd = T.subVectors(sp[0], sp[8]).normalize(), dn = si[0].clone();
   const ya = dn.negate().addScaledVector(fwd, dn.dot(fwd) * -1); if (ya.lengthSq() < 1e-6) ya.set(0, 1, 0); ya.normalize();
   const xa = new THREE.Vector3().crossVectors(ya, fwd).normalize(); ya.crossVectors(fwd, xa);
-  hd.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xa, ya, fwd));
+  { const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xa, ya, fwd)), a = SNAKE.hq?.angleTo(q); if (a !== undefined && SNAKE.t > 0.2) { SNAKE.hq.rotateTowards(q, Math.min(a * (1 - Math.exp(-dt * 14)), 7 * dt)); SNAKE.hs.slerp(SNAKE.hq, 1 - Math.exp(-dt * 14)); } else { SNAKE.hq = q; SNAKE.hs = q.clone(); } hd.quaternion.copy(SNAKE.hs); fwd.set(0, 0, 1).applyQuaternion(SNAKE.hs); } // its head swings round, it never flips over in one go
   hd.position.copy(sp[0]).addScaledVector(fwd, R * 0.85); hd.scale.setScalar(R * 1.05);
   // switching to or from roaming, it glides from where it was instead of jumping
   if (SNAKE.snap) {
@@ -9872,15 +9903,17 @@ function stepSnake(dt) {
   { const hp = bonesObj.head.getWorldPosition(new THREE.Vector3()), dd = hd.position.clone().sub(hp), lfv = new THREE.Vector3(Math.cos(ROOT.yaw), 0, -Math.sin(ROOT.yaw)), fwv = new THREE.Vector3(Math.sin(ROOT.yaw), 0, Math.cos(ROOT.yaw));
     const xl = dd.dot(lfv), zf = dd.dot(fwv), ly = Math.max(-1.0, Math.min(1.0, Math.atan2(xl, Math.max(zf, -0.2 * Math.abs(xl))))), lx = Math.max(-0.4, Math.min(0.8, Math.atan2(-dd.y, Math.hypot(xl, zf) + 0.05 * u)));
     const k = Math.min(1, dt * 3); SNAKE.lkY += (ly - SNAKE.lkY) * k; SNAKE.lkX += (lx - SNAKE.lkX) * k; }
+  if (SNAKE.bk !== undefined) SNAKE.jawK = kf(SNAKE.bk, [[0, 0], [0.2, 1.5], [0.3, 1.3], [0.36, 0.3], [0.55, 0.35], [0.8, 0]]);
   SNAKE.jaw.rotation.x = 0.75 * SNAKE.jawK; SNAKE.mouth.visible = SNAKE.jawK > 0.04; // the inside of the mouth only shows when it opens
   // the tongue: a quick double flick every couple of seconds, more often when it is tasting the air, never asleep
   const per = act === 'taste' ? 0.9 : roam ? 1.8 : act === 'nap' || (act === 'yawn' && SNAKE.jawK > 0.05) ? 1e9 : act === 'hiss' ? 1.1 : act === 'charm' ? 1.6 : 2.6, fl = SNAKE.t % per, out = fl < 0.42 ? Math.sin(fl / 0.42 * Math.PI) * (0.7 + 0.3 * Math.sin(fl * 30)) : 0;
   SNAKE.tongue.visible = out > 0.02; SNAKE.tongue.scale.set(1, 1, 0.2 + 1.2 * out); SNAKE.tongue.rotation.x = 0.25 * Math.sin(fl * 44) * out - 0.2 * SNAKE.jawK;
 }
 SNAKE.type = SNAKE_TYPES[localStorage.getItem('bc_snake')] ? localStorage.getItem('bc_snake') : 'ball';
-SNAKE.size = Math.max(0.5, Math.min(1.6, +localStorage.getItem('bc_snake_size') || 1));
+SNAKE.size = Math.max(0.2, Math.min(1.6, +localStorage.getItem('bc_snake_size') || 1));
 SNAKE.spd = Math.max(0.1, Math.min(2, +localStorage.getItem('bc_snake_speed') || 0.6));
 if ($('snakespeed')) { const el = $('snakespeed'), show = () => { $('snakespeed-o').textContent = Math.round(SNAKE.spd * 100) + '%'; }; el.value = SNAKE.spd; show(); el.addEventListener('input', () => { SNAKE.spd = +el.value; localStorage.setItem('bc_snake_speed', SNAKE.spd); show(); }); }
+for (const k of ['snakebite', 'padbite']) $(k).addEventListener('click', snakeBite); $('snakebiteoff').addEventListener('click', () => { BITES.length = 0; biteSync(); });
 if ($('snakesize')) { const o = $('snakesize-o'), show = () => { if (o) o.textContent = Math.round(SNAKE.size * 100) + '%'; }; $('snakesize').value = SNAKE.size; show();
   $('snakesize').addEventListener('input', e => { SNAKE.size = +e.target.value; SNAKE.keepProg = SNAKE.prog; localStorage.setItem('bc_snake_size', SNAKE.size); show(); }); }
 if ($('snaketypes')) { $('snaketypes').insertAdjacentHTML('beforeend', Object.entries(SNAKE_TYPES).map(([k, T]) => `<button class="pill" data-st="${k}">${T.name}</button>`).join('')); $('snaketypes').addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (b) setSnakeType(b.dataset.st); }); setSnakeType(SNAKE.type); }
@@ -11121,7 +11154,7 @@ function stepSnakePOV(dt) {
   camera.quaternion.copy(POV.q);
 }
 // third person: riding along behind and above its head, so that the way it goes is always up the screen
-const SNAKE3_TIP = 'Behind the snake. With "You control it": up goes straight on, left and right turn it, down turns it round. Drag to look round, scroll to zoom.';
+const SNAKE3_TIP = 'Behind the snake. With "You control it": up goes straight on, left and right turn it, up and a turn together go in a curve, down turns it round. Drag to look round, scroll to zoom.';
 const S3 = {n: new THREE.Vector3(), h: new THREE.Vector3(), p: new THREE.Vector3(), out: new THREE.Vector3(), o: new THREE.Vector3(), d: 1.1, cv: -1, k: 0};
 function stepSnake3(dt) {
   if (!SNAKE.on || !SNAKE.head) { setPOV(false); return; }
@@ -11238,6 +11271,7 @@ function keyDown(e) {
   const k = e.key.toLowerCase(); if (!SK) return;
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { KEYS[k] = true; if (k.startsWith('arrow')) e.preventDefault(); return; }
   if (e.repeat) return;
+  if (k === 'b' && SNAKE.on) { snakeBite(); return; }
   if (k === 'v') { setPOV(!POV.on, 'her'); return; }
   if (poolOn() && ACT.at === 'water' && (k === ' ' || k === 'e')) { e.preventDefault(); if (k === 'e') poolGo('climbout'); else { ACT.q = []; ACT.cur = null; actMotion('splashplay'); } return; }
   if (k === ' ') { e.preventDefault(); if (ACT.at === 'bath') return; if (ACT.cur || ACT.at) actCancel(); actMotion('jump'); MSTART.jump = time; return; }
@@ -11252,7 +11286,7 @@ addEventListener('blur', () => { for (const k in KEYS) KEYS[k] = false; });
 stage.addEventListener('pointerdown', e => { if (!POV.on || e.target !== canvas) return; e.stopImmediatePropagation(); POV.drag = {x: e.clientX, y: e.clientY}; canvas.setPointerCapture(e.pointerId); }, true);
 stage.addEventListener('pointermove', e => { if (!POV.on) return; if (POV.drag) { POV.yaw -= (e.clientX - POV.drag.x) * 0.005; POV.pitch = Math.max(-1.3, Math.min(1.3, POV.pitch - (e.clientY - POV.drag.y) * 0.005)); POV.drag = {x: e.clientX, y: e.clientY}; } e.stopImmediatePropagation(); }, true);
 stage.addEventListener('pointerup', e => { if (!POV.on) return; POV.drag = null; e.stopImmediatePropagation(); }, true);
-stage.addEventListener('wheel', e => { if (!POV.on || e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation(); if (POV.mode === 'snake3') { S3.d = Math.max(0.7, Math.min(2.2, S3.d * (e.deltaY > 0 ? 1.1 : 1 / 1.1))); return; } if (POV.mode === 'ant' && ANT.view !== 'eye') { ANT.d = Math.max(0.5, Math.min(ANT.view === 'wide' ? 4 : 12, ANT.d * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); return; } POV.fov = Math.max(40, Math.min(100, POV.fov + Math.sign(e.deltaY) * 4)); camera.fov = POV.fov; camera.updateProjectionMatrix(); }, {capture: true, passive: false});
+stage.addEventListener('wheel', e => { if (!POV.on || e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation(); if (POV.mode === 'snake3') { snakeZoom(S3.d * (e.deltaY > 0 ? 1.1 : 1 / 1.1)); return; } if (POV.mode === 'ant' && ANT.view !== 'eye') { ANT.d = Math.max(0.5, Math.min(ANT.view === 'wide' ? 4 : 12, ANT.d * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); return; } POV.fov = Math.max(40, Math.min(100, POV.fov + Math.sign(e.deltaY) * 4)); camera.fov = POV.fov; camera.updateProjectionMatrix(); }, {capture: true, passive: false});
 function initPOV() { initAnt(); $('snake3p')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'snake3'), 'snake3')); $('povbtn')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'her'), 'her')); $('snakepov')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'snake'), 'snake')); $('keyhelp')?.addEventListener('click', () => $('keys').hidden = !$('keys').hidden); }
 
 // ---- the steamed-up mirror: a film of condensation over the vanity mirror's glass, drawn into a small canvas
@@ -12373,7 +12407,7 @@ const nFrames = n => new Promise(r => { const f = () => (--n <= 0 ? r() : reques
 function cloneU() {
   const o = {};
   for (const k in U) { const v = U[k].value; o[k] = {value: v && typeof v.clone === 'function' && !v.isTexture ? v.clone() : v}; }
-  if (o.uSel) o.uSel.value = -1; if (o.uHitK) o.uHitK.value = 0; o.uJigL?.value.set(0, 0, 0); o.uJigR?.value.set(0, 0, 0); if (o.uPaint) o.uPaint.value = null; for (const k of ['uTA', 'uTG', 'uTC', 'uTU', 'uTV', 'uTN']) o[k] = U[k]; o.uTatN = {value: 0}; o.uMole = U.uMole; o.uMoleN = {value: 0};
+  if (o.uSel) o.uSel.value = -1; if (o.uHitK) o.uHitK.value = 0; o.uJigL?.value.set(0, 0, 0); o.uJigR?.value.set(0, 0, 0); if (o.uPaint) o.uPaint.value = null; for (const k of ['uTA', 'uTG', 'uTC', 'uTU', 'uTV', 'uTN']) o[k] = U[k]; o.uTatN = {value: 0}; o.uMole = U.uMole; o.uMoleN = {value: 0}; for (const k of ['uBite', 'uBiteA', 'uBiteN']) o[k] = U[k]; o.uBiteC = {value: 0};
   o.uHide?.value.set(0, 0, 0); // look-alikes wear neither garment
   o.uTime = U.uTime; if (U.uWet) o.uWet = {value: 0}; if (o.uLaugh) o.uLaugh.value = 0; if (o.uPout) o.uPout.value = 0; if (o.uYawn) o.uYawn.value = 0;
   return o;

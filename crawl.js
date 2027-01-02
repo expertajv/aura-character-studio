@@ -112,6 +112,7 @@ export class Crawler {
       const y0 = this.fl + off; if (!this.water && this.p.y < y0) this.p.y = y0; // (in the water it may go below the surface)
       if ((drop && Math.abs(this.p.y - y0) < 0.6) || (want && this.weave === 0 && !this.water && this.p.y < y0 + 0.08 && this.h.y < -0.15) || (!this.water && this.p.y < y0 + 0.05 * off + 0.004 && this.h.y < -0.15 && !(g && g.v >= 0))) { this.v = -1; t3.copy(this.n).setY(0); this.h.setY(0).addScaledVector(t3, 1.2).normalize(); this.n.set(0, 1, 0); this.p.addScaledVector(t3, 0.3 * off); this.free = 0.5; }
     } else {
+      if (this.box && !this.lim) { const b = this.box; this.p.x = Math.max(Math.min(b[0], was.x), Math.min(Math.max(b[1], was.x), this.p.x)); this.p.z = Math.max(Math.min(b[2], was.z), Math.min(Math.max(b[3], was.z), this.p.z)); } // the room's walls
       if (this.lim) { const a = this.p.x - this.lim[0], b = this.p.z - this.lim[1], l = Math.hypot(a, b); if (l > this.lim[2]) { this.p.x -= a * (1 - this.lim[2] / l); this.p.z -= b * (1 - this.lim[2] / l); } } // it stays on the bed or the stage
       { const d = this.fl + off - this.p.y, m = Math.max(0.3, 1.5 * speed) * dt; this.p.y += Math.max(-m, Math.min(m, d * Math.min(1, dt * 10))); } // it lets itself down, it doesn't fall
       this.free = Math.max(0, (this.free ?? 0) - dt);
