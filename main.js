@@ -9632,13 +9632,15 @@ function steerPath(R, Ls, dt, u) {
   }
   { const dx = ROOT.x - X.root[0], dz = ROOT.z - X.root[1]; if (Math.hypot(dx, dz) > 0.4) { for (const n of X.nodes) if (n.v < 0) { n.p.x += dx; n.p.z += dz; } if (c.v < 0) { c.p.x += dx; c.p.z += dz; } } X.root = [ROOT.x, ROOT.z]; }
   const kx = (KEYS.arrowright ? 1 : 0) - (KEYS.arrowleft ? 1 : 0) + X.pad.x, ky = (KEYS.arrowup ? 1 : 0) - (KEYS.arrowdown ? 1 : 0) + X.pad.y; let want = null;
-  const key = kx + ',' + ky, eyes = POV.on && POV.mode === 'snake';
-  if ((kx || ky) && eyes) { // through its own eyes: left and right turn it, up goes on, down stops
-    c.ride(); c.goal = null; if (kx) { c.h.applyAxisAngle(c.n, -kx * 1.9 * dt); c.hold(); } if (ky >= 0) want = c.h.clone();
+  const key = kx + ',' + ky, eyes = POV.on && (POV.mode === 'snake' || POV.mode === 'snake3');
+  if ((kx || ky) && eyes) { // through its eyes or from behind it: up goes straight on, left and right turn it, down turns it round
+    c.ride(); c.goal = null;
+    if (kx) { c.h.applyAxisAngle(c.n, -kx * 1.9 * dt); c.aim(c.h); c.turning = false; want = c.h.clone(); }
+    else { if (X.key !== 'e' + key || !c.m) c.aim(c.h.clone().multiplyScalar(ky < 0 ? -1 : 1)); want = c.way(); }
   } else if (kx || ky) {
     c.ride(); if (key !== X.key || !c.m) steerAim(X, c, kx, ky); want = c.way();
   }
-  X.key = eyes ? '' : key;
+  X.key = (eyes ? 'e' : '') + key;
   X.v += ((want || c.goal ? 1 : 0) - X.v) * Math.min(1, dt * (want || c.goal ? 7 : 20)); // it gets going softly
   c.step(dt, want, 0.34 * u * SNAKE.spd * (KEYS.shift ? 2.2 : 1) * (0.25 + 0.75 * X.v), off); X.move = !!(want || c.goal); steerMark(R);
   const P = [c.p.clone()], I = [c.n.clone().negate()]; let len = 0, i = X.nodes.length - 1;
@@ -9760,7 +9762,7 @@ function setSnake(on) {
   SNAKE.on = on; $('snaketog') && ($('snaketog').checked = on);
   if (!on) $('snakecambox').hidden = true;
   for (const id of ['snaketypes', 'snakesizebox', 'snakespeedbox', 'snakeacts', 'snakepovbox']) if ($(id)) $(id).hidden = !on;
-  if (!on && POV.on && POV.mode === 'snake') setPOV(false); if (!on) steerUI(false);
+  if (!on && POV.on && (POV.mode === 'snake' || POV.mode === 'snake3')) setPOV(false); if (!on) steerUI(false);
   if (on) {
     if (!SNAKE.grp) buildSnake();
     snakeMeasure(); SNAKE.s = 0; SNAKE.t = 0; SNAKE.anc = null; SNAKE.grp.visible = true;
@@ -11078,11 +11080,12 @@ const KEYS = {};
 const _pe1 = new THREE.Vector3(), _pe2 = new THREE.Vector3(), _pf = new THREE.Vector3(), _phq = new THREE.Quaternion(), _pm4 = new THREE.Matrix4();
 function setPOV(on, mode = 'her') {
   if (!SK) return;
-  if (on && mode === 'snake' && !SNAKE.on) return;
+  if (on && (mode === 'snake' || mode === 'snake3') && !SNAKE.on) return;
   if (ANT.on && mode !== 'ant' && (on || POV.mode === 'ant')) { setAnt(false); if (!on) return; }
   if (on && POV.on) { // switching between her eyes and the snake's
     if (mode === POV.mode) return;
     POV.mode = mode; POV.yaw = POV.pitch = 0; POV.init = false; if (SNAKE.head) SNAKE.head.visible = mode !== 'snake'; hairRoot.visible = true; if (hornGrp) hornGrp.visible = true; povButtons();
+    camera.fov = POV.fov; camera.near = mode === 'snake' ? 0.004 : 0.01; camera.updateProjectionMatrix(); if (mode === 'snake3') { showHint(SNAKE3_TIP, 4200); return; }
     showHint(mode === 'snake' ? "Snake's view: drag to look round, scroll to change the view" : 'First-person view: drag to look round, scroll to change the view, V to leave', 2200); return;
   }
   if (on === POV.on) return;
@@ -11092,11 +11095,12 @@ function setPOV(on, mode = 'her') {
   else { const s = POV.saved; if (s) { camera.position.copy(s.p); controls.target.copy(s.t); camera.fov = s.fov; } camera.near = 0.02; controls.enabled = true; hairRoot.visible = true; if (hornGrp) hornGrp.visible = true; }
   camera.updateProjectionMatrix();
   if (on && mode === 'snake') { camera.near = 0.004; camera.updateProjectionMatrix(); showHint("Snake's view: drag to look round, scroll to change the view, press it again to leave", 2600); return; }
+  if (on && mode === 'snake3') { showHint(SNAKE3_TIP, 4200); return; }
   if (on && mode === 'ant') { camera.near = 0.0012; camera.updateProjectionMatrix(); antView(ANT.view); return; }
   showHint(on ? 'First-person view: drag to look round, scroll to change the view, V to leave' : 'Back to the orbit view', 2200);
 }
 function povButtons() {
-  for (const [id, m] of [['povbtn', 'her'], ['snakepov', 'snake']]) { const b = $(id), on = POV.on && POV.mode === m; b?.classList.toggle('on', on); b?.setAttribute('aria-pressed', on); }
+  for (const [id, m] of [['povbtn', 'her'], ['snakepov', 'snake'], ['snake3p', 'snake3']]) { const b = $(id), on = POV.on && POV.mode === m; b?.classList.toggle('on', on); b?.setAttribute('aria-pressed', on); }
 }
 // through the snake's eyes: just above and behind its snout, looking the way it is going; it rolls a little with
 // the snake as it winds round her, but mostly stays level so the view is not dizzying
@@ -11116,7 +11120,32 @@ function stepSnakePOV(dt) {
   if (!POV.init) { POV.q.copy(_sq); POV.init = true; } else POV.q.slerp(_sq, Math.min(1, dt * 8));
   camera.quaternion.copy(POV.q);
 }
+// third person: riding along behind and above its head, so that the way it goes is always up the screen
+const SNAKE3_TIP = 'Behind the snake. With "You control it": up goes straight on, left and right turn it, down turns it round. Drag to look round, scroll to zoom.';
+const S3 = {n: new THREE.Vector3(), h: new THREE.Vector3(), p: new THREE.Vector3(), out: new THREE.Vector3(), o: new THREE.Vector3(), d: 1.1, cv: -1, k: 0};
+function stepSnake3(dt) {
+  if (!SNAKE.on || !SNAKE.head) { setPOV(false); return; }
+  const hd = SNAKE.head, c = steering() && STEER.on ? STEER.c : null, first = !POV.init, n = _su, h = _sf; POV.init = true;
+  if (c) { n.copy(c.n); h.copy(c.h); } else { n.set(0, 1, 0).applyQuaternion(hd.quaternion); h.set(0, 0, 1).applyQuaternion(hd.quaternion); }
+  if (first) { S3.n.copy(n).normalize(); S3.h.copy(h); S3.p.copy(hd.position); S3.out.set(0, 0, 0); S3.cv = -1; S3.k = 0; if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); } }
+  // its back and its heading, followed softly; the heading swings round its back, so a U-turn never flips the picture
+  S3.n.lerp(n, 1 - Math.exp(-dt * 4)); if (S3.n.lengthSq() < 1e-3) S3.n.copy(n); S3.n.normalize();
+  S3.h.addScaledVector(S3.n, -S3.h.dot(S3.n)); if (S3.h.lengthSq() < 1e-4) S3.h.set(S3.n.y, S3.n.z, S3.n.x).addScaledVector(S3.n, -S3.h.dot(S3.n)); S3.h.normalize();
+  h.addScaledVector(S3.n, -h.dot(S3.n)); if (h.lengthSq() > 0.02) { h.normalize(); const a = Math.atan2(_pe1.crossVectors(S3.h, h).dot(S3.n), S3.h.dot(h)); S3.h.applyAxisAngle(S3.n, a * (1 - Math.exp(-dt * 3.5))); }
+  S3.p.lerp(hd.position, first ? 1 : 1 - Math.exp(-dt * 10));
+  const D = S3.d, up = Math.max(0.15, Math.min(1.45, 0.7 - POV.pitch)), w = _pf.copy(S3.h).applyAxisAngle(S3.n, POV.yaw), cam = camera.position;
+  cam.copy(S3.p).addScaledVector(w, -D * Math.cos(up)).addScaledVector(S3.n, D * Math.sin(up));
+  // never inside her, the floor or the room's walls
+  const s = c ? STEER.skin : steerSkin(), q = _pe1.copy(cam).add(S3.out); if (S3.cv < 0 || S3.k++ % 3 === 0) S3.cv = s.nearest(q, 4); else S3.cv = s.near(S3.cv, q);
+  const H = s.height(S3.cv, q, 0.05, _su), far = s.at(S3.cv, _pe2).distanceTo(q), gap = 0.32; if (far < 0.5 && H < gap) S3.out.addScaledVector(_su, (gap - H) * (first ? 1 : Math.min(1, dt * (H < 0.2 ? 24 : 10)))); else S3.out.multiplyScalar(Math.exp(-dt * 1.5));
+  if (S3.out.length() > 0.9) S3.out.setLength(0.9); cam.add(S3.out).sub(S3.p);
+  if (first) S3.o.copy(cam); else S3.o.lerp(cam, 1 - Math.exp(-dt * 6)); cam.copy(S3.p).add(S3.o); // no jolts
+  for (let i = 0; i < 2; i++) { const v = s.near(S3.cv, cam), e = s.height(v, cam, 0.05, _su), r = s.at(v, _pe2).distanceTo(cam); if (r < 0.3 && e < 0.2) cam.addScaledVector(_su, Math.min(0.2 - e, first ? 1 : 1.5 * dt)); } S3.o.copy(cam).sub(S3.p);
+  const B = blockers().lim; cam.x = Math.max(B[0] + 0.05, Math.min(B[1] - 0.05, cam.x)); cam.z = Math.max(B[2] + 0.05, Math.min(B[3] - 0.05, cam.z)); cam.y = Math.max(cam.y, groundY() + 0.1);
+  camera.up.copy(w).multiplyScalar(0.5).add(S3.n).normalize(); camera.lookAt(_pe2.copy(S3.p).addScaledVector(w, 0.14 * D)); camera.up.set(0, 1, 0);
+}
 function stepPOV(dt) {
+  if (POV.on && POV.mode === 'snake3') { stepSnake3(dt); return; }
   if (POV.on && POV.mode === 'snake') { stepSnakePOV(dt); return; }
   if (POV.on && POV.mode === 'ant') { stepAntPOV(dt); return; }
   if (!POV.on || !eyes.length || !bonesObj.head) return;
@@ -11223,8 +11252,8 @@ addEventListener('blur', () => { for (const k in KEYS) KEYS[k] = false; });
 stage.addEventListener('pointerdown', e => { if (!POV.on || e.target !== canvas) return; e.stopImmediatePropagation(); POV.drag = {x: e.clientX, y: e.clientY}; canvas.setPointerCapture(e.pointerId); }, true);
 stage.addEventListener('pointermove', e => { if (!POV.on) return; if (POV.drag) { POV.yaw -= (e.clientX - POV.drag.x) * 0.005; POV.pitch = Math.max(-1.3, Math.min(1.3, POV.pitch - (e.clientY - POV.drag.y) * 0.005)); POV.drag = {x: e.clientX, y: e.clientY}; } e.stopImmediatePropagation(); }, true);
 stage.addEventListener('pointerup', e => { if (!POV.on) return; POV.drag = null; e.stopImmediatePropagation(); }, true);
-stage.addEventListener('wheel', e => { if (!POV.on || e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation(); if (POV.mode === 'ant' && ANT.view !== 'eye') { ANT.d = Math.max(0.5, Math.min(ANT.view === 'wide' ? 4 : 12, ANT.d * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); return; } POV.fov = Math.max(40, Math.min(100, POV.fov + Math.sign(e.deltaY) * 4)); camera.fov = POV.fov; camera.updateProjectionMatrix(); }, {capture: true, passive: false});
-function initPOV() { initAnt(); $('povbtn')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'her'), 'her')); $('snakepov')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'snake'), 'snake')); $('keyhelp')?.addEventListener('click', () => $('keys').hidden = !$('keys').hidden); }
+stage.addEventListener('wheel', e => { if (!POV.on || e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation(); if (POV.mode === 'snake3') { S3.d = Math.max(0.7, Math.min(2.2, S3.d * (e.deltaY > 0 ? 1.1 : 1 / 1.1))); return; } if (POV.mode === 'ant' && ANT.view !== 'eye') { ANT.d = Math.max(0.5, Math.min(ANT.view === 'wide' ? 4 : 12, ANT.d * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); return; } POV.fov = Math.max(40, Math.min(100, POV.fov + Math.sign(e.deltaY) * 4)); camera.fov = POV.fov; camera.updateProjectionMatrix(); }, {capture: true, passive: false});
+function initPOV() { initAnt(); $('snake3p')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'snake3'), 'snake3')); $('povbtn')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'her'), 'her')); $('snakepov')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'snake'), 'snake')); $('keyhelp')?.addEventListener('click', () => $('keys').hidden = !$('keys').hidden); }
 
 // ---- the steamed-up mirror: a film of condensation over the vanity mirror's glass, drawn into a small canvas
 // (white is fog). Her hand wipes it clear where it touches the glass; it fogs over again slowly, faster while the
