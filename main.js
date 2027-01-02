@@ -9790,12 +9790,24 @@ function camParts(p, R) {
   return L.filter(([v, d]) => d < m + 1e-7 || d <= R && s.at(v, _cfp, _cfm) && _cfp.subVectors(p, _cfp).dot(_cfm) > -0.3 * d);
 }
 const camOut = v => { const J = SUB.geo.attributes.jig?.array; return (BRAID.hide ? 0 : TCAM.hair[v]) + (J ? Math.abs(J[2 * v]) * U.uJigL.value.length() + Math.abs(J[2 * v + 1]) * U.uJigR.value.length() : 0); }; // how far she stands off her skin there
-const mqKeep = () => TCAM.on && ANTBARE.includes(S.p.base) ? 0.2 : 0; // no base layer (or the smallest bikinis): it keeps about 20 cm from her
+const mqKeep = () => TCAM.on && ANTBARE.includes(S.p.base) ? 0.2 : 0; // no base layer (or the smallest bikinis): it keeps about 20 cm from her private areas
+// her private areas: skin carried mostly by the pelvis, belly, chest, breasts or glutes, and the upper half of the thighs.
+// Only where that skin is bare (no top or jeans over it) does the mosquito keep away; face, neck, arms, hands, lower legs and feet are free
+const MQZ = {key: '', z: null, T: new Set(['pelvis', 'abdomen', 'chest', 'breast_L', 'breast_R', 'glute_L', 'glute_R', 'belly'])};
+function mqPriv(v) {
+  const s = STEER.skin; if (!mqKeep() || !s.si) return false;
+  const key = s.n + '|' + SUB.geo.attributes.position.version;
+  if (key !== MQZ.key) { MQZ.key = key; const z = MQZ.z = new Uint8Array(s.n), B = A.BONES, tL = B.indexOf('thigh_L'), tR = B.indexOf('thigh_R');
+    const mid = SK ? (SK.thigh_L.t[1] + SK.shin_L.t[1]) / 2 : -1e9;
+    for (let i = 0; i < s.n; i++) { let bi = s.si[4 * i], bw = s.sw[4 * i]; for (let k = 1; k < 4; k++) if (s.sw[4 * i + k] > bw) { bw = s.sw[4 * i + k]; bi = s.si[4 * i + k]; }
+      z[i] = MQZ.T.has(B[bi]) || (bi === tL || bi === tR) && s.P[3 * i + 1] > mid ? 1 : 0; } }
+  return MQZ.z[v] === 1 && (s.lift?.[v] ?? 0) <= 0.0005;
+}
 function camPush(p, r) {
-  const K = mqKeep();
+  const K0 = mqKeep();
   const s = STEER.skin; let any = false;
-  for (const [v, d] of camParts(p, r + 0.1 + K)) {
-    s.at(v, _cfp, _cfm); const dn = _cfp.subVectors(p, _cfp).dot(_cfm); if (d > r + 0.07 + K && dn > -0.3 * d) continue;
+  for (const [v, d] of camParts(p, r + 0.1 + K0)) {
+    const K = mqPriv(v) ? K0 : 0; s.at(v, _cfp, _cfm); const dn = _cfp.subVectors(p, _cfp).dot(_cfm); if (d > r + 0.07 + K && dn > -0.3 * d) continue;
     const H = s.height(v, p, 0.008, _cfn), R = r + 0.002 + camOut(v) + K; if (H < R && (dn < 0 || d < R + 0.03)) { p.addScaledVector(_cfn, Math.min(R - H, 0.25)); any = true; }
   }
   if (!poolOn() && p.y < r + 0.002) { p.y = r + 0.002; any = true; } return any;
@@ -9805,9 +9817,8 @@ const _cfq = new THREE.Vector3(), FLOOR0 = {p: new THREE.Vector3(), q: new THREE
 function camSurf(p, R) {
   const s = STEER.skin; let h = TCAM.sol.surface(p, R), best = h ? h.d : R;
   if (!poolOn() && p.y < best) { best = p.y; h = {c: new THREE.Vector3(p.x, 0, p.z), d: p.y, n: new THREE.Vector3(0, 1, 0), at: () => FLOOR0}; }
-  if (mqKeep()) return h; // (it can't land on her then)
   for (const [v, d] of camParts(p, best + 0.06)) {
-    if (d > best + 0.06) continue; s.at(v, _cfp); const up = camOut(v);
+    if (d > best + 0.06 || mqPriv(v)) continue; s.at(v, _cfp); const up = camOut(v); // (never lands on her bare private areas)
     let H = s.height(v, p, 0.008, _cfn) - up; if (d - up > H + 0.02) { H = d - up; _cfn.subVectors(p, _cfp).normalize(); } if (H >= best) continue; best = H; const N = s.n, n = _cfn.clone();
     h = {c: p.clone().addScaledVector(n, -H), d: H, n, skin: true, at: () => { if (STEER.skin.n !== N) return null; s.xf(v); return {p: s.t.clone(), q: s.r.clone()}; }};
   }
