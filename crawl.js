@@ -70,13 +70,22 @@ export class Skin {
 
 export class Crawler {
   constructor(skin) { this.s = skin; this.p = V(); this.h = V().set(0, 0, 1); this.n = V().set(0, 1, 0); this.v = -1; this.goal = null; this.seeds = []; this.fl = 0; this.water = false; this.lim = null; this.rp = V(); this.rh = V(); this.rn = V(); }
-  hold() { if (this.v < 0) return; this.s.xf(this.v); const q = this.s.r.clone().invert(); this.rp.copy(this.p).sub(this.s.t).applyQuaternion(q); this.rh.copy(this.h).applyQuaternion(q); this.rn.copy(this.n).applyQuaternion(q); }
-  ride() { if (this.v < 0) return; this.s.xf(this.v); this.p.copy(this.rp).applyQuaternion(this.s.r).add(this.s.t); this.h.copy(this.rh).applyQuaternion(this.s.r); this.n.copy(this.rn).applyQuaternion(this.s.r); }
+  hold() { if (this.v < 0) return; this.s.xf(this.v); const q = this.s.r.clone().invert(); this.rp.copy(this.p).sub(this.s.t).applyQuaternion(q); this.rh.copy(this.h).applyQuaternion(q); this.rn.copy(this.n).applyQuaternion(q); if (this.m) (this.rm ??= V()).copy(this.m).applyQuaternion(q); }
+  ride() { if (this.v < 0) return; this.s.xf(this.v); this.p.copy(this.rp).applyQuaternion(this.s.r).add(this.s.t); this.h.copy(this.rh).applyQuaternion(this.s.r); this.n.copy(this.rn).applyQuaternion(this.s.r); if (this.m && this.rm) this.m.copy(this.rm).applyQuaternion(this.s.r); }
   place(p, h, off) { this.p.copy(p); this.h.copy(h).normalize(); const v = this.s.nearest(p, 2), d = v < 0 ? 9 : this.s.at(v, t3).distanceTo(p); if (p.y < this.fl + 1.6 * off && d > 2.5 * off) { this.v = -1; this.n.set(0, 1, 0); } else { this.v = v; this.s.height(v, p, 3 * off, this.n); } this.goal = null; this.hold(); }
   // standing still it stays on top: if she puts something on, it comes up through it, and down again when that goes
   settle(dt, rad, off) { if (!this.rail || this.v < 0) return; const e = off - this.s.height(this.v, this.p, rad, sN); if (Math.abs(e) > 0.15 * off) this.p.addScaledVector(this.n, e * Math.min(1, dt * 12)); }
   // send it to a point of her skin, or (v < 0) to a place on the floor
   send(v, p) { let src = [v]; if (v < 0) { const s = this.s, y = []; let lo = 1e9; for (let i = 0; i < s.n; i++) if (s.ok[i]) { const h = s.at(i, t1).y; y[i] = h; if (h < lo) lo = h; } const at = Math.max(lo, this.fl); src = []; for (const i in y) if (Math.abs(y[i] - at) < 0.015) src.push(+i); } this.goal = {v, p: p.clone(), F: this.s.field(src), t: 0, best: 1e9}; }
+  // a dead straight line: aim() fixes the flat slice through her (m, its side) that the line lies in, way() is the way on
+  // along it from where it is now. The slice rides along with her, and nothing but a new aim() turns it
+  aim(w, m) { this.m = m ? m.clone() : V().crossVectors(this.n, w); if (this.m.lengthSq() < 1e-6) this.m.crossVectors(this.n, this.h); this.m.normalize(); this.turning = true; this.flat = null; this.hold(); }
+  way() {
+    const u = V().crossVectors(this.m, this.n), l = u.length(); if (l > 1e-6) u.divideScalar(l); const k = u.dot(this.h); if (k > 0.8) this.turning = false;
+    if (l < 0.25 && !this.turning) { this.flat ||= this.h.clone(); return this.h.clone(); } // the slice lies flat on her here: straight on over it
+    if (this.flat) { const was = u.dot(this.flat); this.flat = null; if (was < -0.5 && !this.turning && Math.abs(this.m.y) > 0.7) { this.m.negate(); this.hold(); u.negate(); } } // a level line going over her shoulder: on the other side still on, not back. (up stays up)
+    return u;
+  }
   // want: the way to go, as a direction in the room; off: how high its middle rides; returns how far it went
   step(dt, want, speed, off) {
     const s = this.s, rad = this.rad ?? Math.max(0.02, 1.5 * off), g = this.goal, u = V(); this.ride(); let drop = false, slide = false;
@@ -91,12 +100,17 @@ export class Crawler {
     u.addScaledVector(this.n, -u.dot(this.n)); const go = u.length() > 1e-4; if (!go) { this.settle(dt, rad, off); this.hold(); return 0; } u.normalize(); u.addScaledVector(t3.crossVectors(this.n, u), (this.weave ?? 1) * (this.v < 0 ? 0.6 : 0.3) * Math.sin((this.d ??= 0) / (4.5 * off))).normalize(); // the slither
     // it turns smoothly; asked to go straight back, it swings round one side
     if (u.dot(this.h) < -0.6) u.addScaledVector(t3.crossVectors(this.n, this.h), this.side ??= 0.8).normalize(); else this.side = undefined;
-    this.h.lerp(u, Math.min(1, dt * Math.max(2.2, speed / (2.2 * off)))).addScaledVector(this.n, -this.h.dot(this.n)).normalize();
+    this.h.lerp(u, Math.min(1, dt * (this.weave === 0 && !this.rail ? Math.max(4, speed / (1.5 * off)) : Math.max(2.2, speed / (2.2 * off))))).addScaledVector(this.n, -this.h.dot(this.n)).normalize();
+    if (want && this.weave === 0 && this.m && !this.turning) this.h.copy(u); // on its line: exactly along it
     const was = t4.copy(this.p); this.p.addScaledVector(this.h, speed * dt);
     if (this.v >= 0) {
-      this.v = s.near(this.v, sP.copy(this.p).addScaledVector(this.n, -off)); const H = s.height(this.v, this.p, rad, sN); this.p.addScaledVector(sN, Math.max(-1, Math.min(1, (off - H) * Math.min(1, dt * 12)))); this.n.lerp(sN, Math.min(1, dt * 12)).normalize(); this.h.addScaledVector(this.n, -this.h.dot(this.n)).normalize();
+      this.v = s.near(this.v, sP.copy(this.p).addScaledVector(this.n, -off)); let H = s.height(this.v, this.p, rad, sN);
+      if (!this.rail) { // past an edge (an ear, a fingertip) there is no skin under it any more: what counts is how far the nearest skin is, or it would go straight on through the air
+        let d = s.at(this.v, t3).distanceTo(this.p), l = s.lift ? s.lift[this.v] : 0; if (d > l + 2 * off + 0.03 && (this.seek = (this.seek ?? 0) + 1) % 6 === 1) { this.v = s.nearest(this.p, 2); H = s.height(this.v, this.p, rad, sN); d = s.at(this.v, t3).distanceTo(this.p); l = s.lift ? s.lift[this.v] : 0; }
+        if (d > H + l + 0.02 && d > off + l + 0.01) { H = d - l; sN.copy(this.p).sub(t3).divideScalar(d); } }
+      this.p.addScaledVector(sN, Math.max(-1, Math.min(1, (off - H) * Math.min(1, dt * 12)))); if (want && this.weave === 0 && this.m && !this.turning) this.p.addScaledVector(this.m, -t3.copy(this.p).sub(t4).dot(this.m)); this.n.lerp(sN, Math.min(1, dt * 12)).normalize(); this.h.addScaledVector(this.n, -this.h.dot(this.n)).normalize();
       const y0 = this.fl + off; if (!this.water && this.p.y < y0) this.p.y = y0; // (in the water it may go below the surface)
-      if ((drop && Math.abs(this.p.y - y0) < 0.6) || (!this.water && this.p.y < y0 + 0.05 * off + 0.004 && this.h.y < -0.15 && !(g && g.v >= 0))) { this.v = -1; t3.copy(this.n).setY(0); this.h.setY(0).addScaledVector(t3, 1.2).normalize(); this.n.set(0, 1, 0); this.p.addScaledVector(t3, 0.3 * off); this.free = 0.5; }
+      if ((drop && Math.abs(this.p.y - y0) < 0.6) || (want && this.weave === 0 && !this.water && this.p.y < y0 + 0.08 && this.h.y < -0.15) || (!this.water && this.p.y < y0 + 0.05 * off + 0.004 && this.h.y < -0.15 && !(g && g.v >= 0))) { this.v = -1; t3.copy(this.n).setY(0); this.h.setY(0).addScaledVector(t3, 1.2).normalize(); this.n.set(0, 1, 0); this.p.addScaledVector(t3, 0.3 * off); this.free = 0.5; }
     } else {
       if (this.lim) { const a = this.p.x - this.lim[0], b = this.p.z - this.lim[1], l = Math.hypot(a, b); if (l > this.lim[2]) { this.p.x -= a * (1 - this.lim[2] / l); this.p.z -= b * (1 - this.lim[2] / l); } } // it stays on the bed or the stage
       { const d = this.fl + off - this.p.y, m = Math.max(0.3, 1.5 * speed) * dt; this.p.y += Math.max(-m, Math.min(m, d * Math.min(1, dt * 10))); } // it lets itself down, it doesn't fall

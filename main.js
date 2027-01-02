@@ -9585,7 +9585,7 @@ const STEER = {on: false, skin: new Skin(), c: null, nodes: [], pad: {x: 0, y: 0
 const _stq = new THREE.Quaternion();
 function steerUI(on) { if (on && ANT.on) setAnt(false); if (!ANT.on) steerPad(on ? 'Snake' : ''); STEER.pad.x = STEER.pad.y = 0; if (on && G.float) { G.float = false; STEER.float = true; $('floattog').checked = false; } else if (!on && STEER.float) { STEER.float = false; G.float = true; $('floattog').checked = true; }
   $('snakecambox').hidden = !on; STEER.key = ''; STEER.v = 0; if (on && STEER.cam && !POV.on && camera.position.distanceTo(controls.target) > 1.9) zoom.goal = 1.7; // close enough to see where it goes
-  if (on) showHint('Hold an arrow key: the snake goes that way on the screen, Shift goes faster. Or click a place and it goes there.', 5200); }
+  if (on) showHint('Hold an arrow key: the snake goes that way in a straight line, Shift goes faster. Or click a place and it goes there.', 5200); }
 const steering = () => SNAKE.on && SNAKE.act === 'steer';
 // whether a point of the T-shirt or the jeans is inside its hems, sleeves and neckline (past them the cloth is cut away)
 function topDrawn(x, y, z, arm) {
@@ -9612,8 +9612,17 @@ function arrowWay(X, c, kx, ky, dt, turned) {
   if (!fl && kx && !ky && Math.abs(c.n.y) < 0.7) X.w.y *= 1 - Math.min(1, dt * 7); // sideways stays level round her
   X.w.addScaledVector(c.n, -X.w.dot(c.n)); if (X.w.lengthSq() < 0.01) X.w.copy(c.h); X.w.normalize(); X.wn.copy(c.n); return X.w.clone();
 }
+// an arrow was just pressed: the straight line it stands for. Left and right run level round her, up and down run
+// straight up and down her; on the floor (or lying flat) up is away from you and down is towards you
+function steerAim(X, c, kx, ky) {
+  const e = camera.matrixWorld.elements, V3 = (x, y, z) => new THREE.Vector3(x, y, z), rt = V3(e[0], e[1], e[2]), flat = c.v < 0 || Math.abs(c.n.y) > 0.7;
+  if (c.v >= 0 && X.cam && c.n.dot(V3(e[12], e[13], e[14]).sub(c.p).normalize()) < -0.1) rt.negate(); // on her far side: right as it will be once the view has come round
+  if (kx && !ky && !flat) { const m = V3(0, 1, 0); if (m.clone().cross(c.n).dot(rt) * kx < 0) m.negate(); c.aim(null, m); return; }
+  const on = flat ? V3(-e[8], 0, -e[10]) : V3(0, 1, 0); if (on.lengthSq() < 0.01) on.set(e[4], 0, e[6]); on.addScaledVector(c.n, -on.dot(c.n)).normalize(); rt.addScaledVector(c.n, -rt.dot(c.n)).normalize();
+  c.aim(rt.multiplyScalar(kx).addScaledVector(on, ky));
+}
 function steerPath(R, Ls, dt, u) {
-  const s = steerSkin(), off = 0.9 * R, c = STEER.c ??= new Crawler(s), gy = groundY(), V3 = () => new THREE.Vector3(), X = STEER;
+  const s = steerSkin(), off = 0.9 * R, c = STEER.c ??= Object.assign(new Crawler(s), {weave: 0}), gy = groundY(), V3 = () => new THREE.Vector3(), X = STEER;
   c.water = ACT.at === 'water'; c.lim = gy > 0.05 ? [ROOT.x, ROOT.z, ACT.at === 'stage' || ACT.at === 'pole' ? 1.5 : 0.75] : null;
   if (X.on && gy !== c.fl) { const d = gy - c.fl; for (const n of X.nodes) if (n.v < 0) n.p.y += d; if (c.v < 0) c.p.y += d; } c.fl = gy;
   if (!X.on) { // it carries on from exactly how it lies now
@@ -9627,9 +9636,9 @@ function steerPath(R, Ls, dt, u) {
   if ((kx || ky) && eyes) { // through its own eyes: left and right turn it, up goes on, down stops
     c.ride(); c.goal = null; if (kx) { c.h.applyAxisAngle(c.n, -kx * 1.9 * dt); c.hold(); } if (ky >= 0) want = c.h.clone();
   } else if (kx || ky) {
-    want = arrowWay(X, c, kx, ky, dt, key !== X.key);
+    c.ride(); if (key !== X.key || !c.m) steerAim(X, c, kx, ky); want = c.way();
   }
-  X.key = key;
+  X.key = eyes ? '' : key;
   X.v += ((want || c.goal ? 1 : 0) - X.v) * Math.min(1, dt * (want || c.goal ? 7 : 20)); // it gets going softly
   c.step(dt, want, 0.34 * u * SNAKE.spd * (KEYS.shift ? 2.2 : 1) * (0.25 + 0.75 * X.v), off); X.move = !!(want || c.goal); steerMark(R);
   const P = [c.p.clone()], I = [c.n.clone().negate()]; let len = 0, i = X.nodes.length - 1;
