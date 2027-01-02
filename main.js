@@ -13,8 +13,6 @@ import * as WG from './clothes.js';
 import {TAILS, rootR, Tail} from './tail.js';
 import {Skin, Crawler} from './crawl.js';
 import {Ant} from './ant.js';
-import {Solids, fly} from './camfly.js';
-import {Legs, CamBot, STAND} from './camlegs.js';
 
 {
 const $ = id => document.getElementById(id);
@@ -2348,8 +2346,8 @@ function hairColliders(bo = bonesObj) {
 function paint() {
   const sk = new THREE.Color(S.p.skin), hr = new THREE.Color(S.p.hair);
   matSk.color.copy(sk); matRg.color.copy(sk); matHF.color.copy(sk); U.uCloth.value.set(S.p.cloth);
-  const ride = (ANT.on || TCAM.on) && ANTBARE.includes(S.p.base); U.uWear.value.set(A.wearId('base', ride ? 'sport' : S.p.base), A.wearId('top', S.p.top), A.wearId('bottom', S.p.bottom));
-  U.uRide.value = (ANT.on || TCAM.on) && (ride || S.p.base === 'sport') ? 1 : 0; // on the ant ride her sports set has real shorts
+  const ride = ANT.on && ANTBARE.includes(S.p.base); U.uWear.value.set(A.wearId('base', ride ? 'sport' : S.p.base), A.wearId('top', S.p.top), A.wearId('bottom', S.p.bottom));
+  U.uRide.value = ANT.on && (ride || S.p.base === 'sport') ? 1 : 0; // on the ant ride her sports set has real shorts
   U.uKeep.value = S.p.baseUnder === 'show' ? 1 : 0; applySkin(); applyMakeup();
   garmentLook(); shoeLook(); hairExtras();
   U.uBrowC.value.set(S.p.hair).multiplyScalar(Math.max(0.15, 0.95 - 0.35 * (S.p.browDark - 1)));
@@ -8661,7 +8659,7 @@ function buildBodyTab() {
     slider('s-shapeAmt', 'Shape strength', 0, 1, 0.01, S.p.shapeAmt, pct) +
     SLG.map(([t, rows]) => `<h2>${t}</h2>` + rows.map(([k, l, a, b, st, f]) => slider('s-' + k, l, a, b, st, S.p[k], f)).join('')).join('') +
     ['skin', 'eyes'].map(sw).join('') +
-    `<h2>Base layer</h2><div class="chips" role="group" aria-label="Base layer">${A.WEAR.base.map(w => `<button class="chip" data-wear="base" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div><p id="basenote" style="margin:6px 0;font-size:13px;opacity:.75" hidden>On the ant ride and with the tiny camera she wears her sports set. Your choice is kept and comes back afterwards.</p>` + sw('cloth') +
+    `<h2>Base layer style</h2><div class="chips" role="group" aria-label="Base layer">${A.WEAR.base.filter(w => w[0] !== 'none').map(w => `<button class="chip" data-wear="base" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div><p id="basenote" style="margin:6px 0;font-size:13px;opacity:.75" hidden>On the ant ride she wears her sports set. Your choice is kept and comes back afterwards.</p>` + sw('cloth') +
     `<h2>T-shirt</h2><div class="chips" role="group" aria-label="T-shirt">${A.WEAR.top.map(w => `<button class="chip" data-wear="top" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('topCol') +
     `<div class="chips" role="group" aria-label="Top fabric">${Object.entries(WG.TOP_FAB).map(([k, f]) => `<button class="chip" data-fab="topFab" data-v="${k}" aria-pressed="false">${f.n}</button>`).join('')}</div>` +
     `<h2>Jeans</h2><div class="chips" role="group" aria-label="Bottom">${A.WEAR.bottom.map(w => `<button class="chip" data-wear="bottom" data-v="${w[0]}" aria-pressed="false">${esc(w[1])}</button>`).join('')}</div>` + sw('botCol') +
@@ -8746,7 +8744,8 @@ function buildBodyTab() {
     if (sh) { S.p.shape = sh.dataset.shape; syncBodyTab(); commit(); requestBuild(); }
     const w = e.target.closest('[data-wear]');
     if (w && w.dataset.wear !== 'base') { S.p[w.dataset.wear] = w.dataset.v; if (w.dataset.wear === 'tail' && TAILS[w.dataset.v]) { S.p.tailCol = TAILS[w.dataset.v].a; S.p.tailTip = TAILS[w.dataset.v].b; S.p.tailBel = TAILS[w.dataset.v].c; } paint(); syncBodyTab(); commit(); }
-    else if (w) { if (w.dataset.v !== 'none') S.p.baseLast = w.dataset.v; S.p.base = w.dataset.v; paint(); syncBodyTab(); commit(); }
+    else if (w) { S.p.baseLast = w.dataset.v; if (S.p.base !== 'none') S.p.base = w.dataset.v; // the style only; on or off is the switch beside the view
+      paint(); syncBodyTab(); commit(); }
     const fb = e.target.closest('[data-fab]');
     if (fb) { S.p[fb.dataset.fab] = fb.dataset.v; paint(); syncBodyTab(); commit(); }
     const pr = e.target.closest('[data-preset]');
@@ -8783,13 +8782,13 @@ function syncBodyTab() {
   { const c = $('c-horn'); if (c) c.value = S.p.horn; }
   document.querySelectorAll('[data-brow]').forEach(b => { const on = S.p.browStyle === b.dataset.brow; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   for (const [k] of BROWSL) { const el = $('s-' + k); if (el) { el.value = S.p[k]; $('s-' + k + '-o').textContent = (k === 'browArch' ? sgn : pct)(S.p[k]); } }
-  if ($('basenote')) $('basenote').hidden = !((ANT.on || TCAM.on) && ANTBARE.includes(S.p.base));
-  if ($('baseon')) $('baseon').checked = S.p.base !== 'none';
+  if ($('basenote')) $('basenote').hidden = !(ANT.on && ANTBARE.includes(S.p.base));
+  if ($('baseon')) { const b = $('baseon'); b.checked = ANT.on || S.p.base !== 'none'; b.disabled = ANT.on; b.parentElement.title = ANT.on ? 'Always on during the ant ride' : 'Base layer on or off'; }
   document.querySelectorAll('[data-under]').forEach(b => { const on = S.p.baseUnder === b.dataset.under; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   for (const [a, k, d] of [['data-htie', 'hairTie', 'plain']]) document.querySelectorAll('[' + a + ']').forEach(b => { const on = (S.p[k] ?? d) === b.getAttribute(a); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('[data-strands]').forEach(b => { const on = (S.p.strands || 0) === +b.dataset.strands; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('[data-fab]').forEach(b => { const on = S.p[b.dataset.fab] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  document.querySelectorAll('[data-wear]').forEach(b => { const on = S.p[b.dataset.wear] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('[data-wear]').forEach(b => { const k = b.dataset.wear, on = (k === 'base' && S.p.base === 'none' ? S.p.baseLast || 'micro' : S.p[k]) === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
 function setColor(k, c, doCommit) {
   S.p[k] = c;
@@ -9584,7 +9583,7 @@ function snakeRoamPath(R, Ls, route) {
 // ---- steering it yourself: arrow keys, the buttons on the picture, or a click on the place it should go
 const STEER = {on: false, skin: new Skin(), c: null, nodes: [], pad: {x: 0, y: 0}, wear: '', root: null, key: '', v: 0, move: false, cam: localStorage.getItem('bc_snakecam') !== '0', held: false, hold: 0, n: new THREE.Vector3(0, 0, 1), w: new THREE.Vector3(), wn: new THREE.Vector3(0, 1, 0), mark: null};
 const _stq = new THREE.Quaternion();
-function steerUI(on) { if (on && ANT.on) setAnt(false); if (on && TCAM.on) setCamFly(false); if (!ANT.on && !TCAM.on) steerPad(on ? 'Snake' : ''); STEER.pad.x = STEER.pad.y = 0; if (on && G.float) { G.float = false; STEER.float = true; $('floattog').checked = false; } else if (!on && STEER.float) { STEER.float = false; G.float = true; $('floattog').checked = true; }
+function steerUI(on) { if (on && ANT.on) setAnt(false); if (!ANT.on) steerPad(on ? 'Snake' : ''); STEER.pad.x = STEER.pad.y = 0; if (on && G.float) { G.float = false; STEER.float = true; $('floattog').checked = false; } else if (!on && STEER.float) { STEER.float = false; G.float = true; $('floattog').checked = true; }
   $('snakecambox').hidden = !on; STEER.key = ''; STEER.v = 0; if (on && STEER.cam && !POV.on && camera.position.distanceTo(controls.target) > 1.9) zoom.goal = 1.7; // close enough to see where it goes
   if (on) showHint('Hold an arrow key: the snake goes that way on the screen, Shift goes faster. Or click a place and it goes there.', 5200); }
 const steering = () => SNAKE.on && SNAKE.act === 'steer';
@@ -9694,7 +9693,7 @@ function setAnt(on) {
     ANT.w.set(0, 0, 0); ANT.key = ''; ANT.n.copy(c.n); ANT.h.copy(c.h); ANT.seen.clear(); ANT.at = ''; ANT.d = 1; setPOV(true, 'ant'); steerPad('Ant');
   } else { if (ANT.o) ANT.o.g.visible = false; if (ANT.ring) ANT.ring.visible = false; if (POV.on && POV.mode === 'ant') setPOV(false); steerPad(''); }
 }
-function steerPad(name) { const b = $('snakepad'); b.hidden = !name; if (name) b.querySelector('span').textContent = name; b.querySelectorAll('[data-rise]').forEach(x => x.hidden = name !== 'Camera'); STEER.pad.x = STEER.pad.y = STEER.pad.z = 0; }
+function steerPad(name) { const b = $('snakepad'); b.hidden = !name; if (name) b.querySelector('span').textContent = name; STEER.pad.x = STEER.pad.y = STEER.pad.z = 0; }
 function stepAnt(dt) {
   if (!ANT.on) return; const c = ANT.c, s = steerSkin(), L = ANT.size, off = 0.1 * L, X = STEER.pad; c.s = s; c.water = ACT.at === 'water'; c.fl = groundY(); c.lim = c.fl > 0.05 ? [ROOT.x, ROOT.z, ACT.at === 'stage' || ACT.at === 'pole' ? 1.5 : 0.75] : null;
   const t = (KEYS.arrowright ? 1 : 0) - (KEYS.arrowleft ? 1 : 0) + X.x, f = (KEYS.arrowup ? 1 : 0) + Math.max(0, X.y), b = KEYS.arrowdown || X.y < 0;
@@ -9736,111 +9735,6 @@ function stepAntPOV(dt) {
   if (c.v >= 0) { const s = STEER.skin; ANT.cv = s.near(ANT.cv >= 0 ? ANT.cv : c.v, camera.position); for (let i = 0; i < 2; i++) { const H = s.height(ANT.cv, camera.position, 0.009, _su), d = camera.position.distanceTo(s.at(ANT.cv, _pe2)); if (d < 0.06 && H < 0.5 * L) camera.position.addScaledVector(_su, 0.5 * L - H); } } else ANT.cv = -1;
   if (!c.water) camera.position.y = Math.max(camera.position.y, c.fl + 0.25 * L);
   _pm4.lookAt(camera.position, look, n); camera.quaternion.setFromRotationMatrix(_pm4);
-}
-// ---------------- the tiny camera: fly it anywhere, it never goes through her or anything in the room ----------------
-const TCAM = {on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), r: 0.01, spd: 0.35, sol: new Solids(), t: 0, sub: null, ver: '', hair: null, hit: [], root: [0, 0], legs: new Legs(), bot: null, view: 'eye', eye: new THREE.Vector3()};
-// what it can't go through. Light beams, steam, splashes, shadows painted on the floor and the pool's water are no obstacle
-function camSolid(o) {
-  if (o === floor || o === POOL.water || o === COMB.mesh || o === WISP.mesh || o.userData.noCam) return false; if (o === WASH.foam || o === TOY.bub || o === BED.feathers || o === GX2.leaves) return false;
-  const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m || m.visible === false || m.colorWrite === false || m.blending === THREE.AdditiveBlending || o === ANT.ring || o === STEER.mark) return false;
-  if (o.isReflector) return true; return m.depthWrite !== false || !!m.isMeshPhysicalMaterial && m.opacity > 0.05; // (clear glass is solid)
-}
-// her body round the camera: which points of her skin are nearest, one for each part of her, looked up once a frame
-function camBody(R) {
-  const s = steerSkin(), pos = SUB.geo.attributes.position, key = SUB.n + '|' + pos.version; TCAM.hit = []; TCAM.far = [];
-  if (key !== TCAM.ver) { TCAM.ver = key; const st = Math.max(1, Math.floor(s.n / 1800)), L = TCAM.sub = []; for (let v = 0; v < s.n; v += st) { let w = v; while (w < v + st && w < s.n && !s.ok[w]) w++; if (w >= v + st || w >= s.n) continue; let b = 0, bw = -1; for (let k = 0; k < 4; k++) if (s.sw[4 * w + k] > bw) { bw = s.sw[4 * w + k]; b = s.si[4 * w + k]; } L.push([w, b]); }
-    // her hair stands off her head
-    const H = TCAM.hair = new Float32Array(s.n), Bi = HV && inv(boneX(HV)), hb = A.BONES.indexOf('head'), nb = A.BONES.indexOf('neck'); if (Bi) for (let v = 0; v < s.n; v++) { const b = s.si[4 * v]; if (b !== hb && b !== nb) continue; H[v] = 0.0145 * HV.u * A.scalpW(mul(ap(Bi, [s.P[3 * v], s.P[3 * v + 1], s.P[3 * v + 2]]), 1 / HV.u)); } }
-  const best = new Map(), q = new THREE.Vector3(); for (const [v, b] of TCAM.sub) { const d = s.at(v, q).distanceToSquared(TCAM.p), o = best.get(b); if (!o || d < o[0]) best.set(b, [d, v]); }
-  for (const [d, v] of best.values()) if (Math.sqrt(d) < R + 0.09) { TCAM.far[TCAM.hit.length] = [Math.sqrt(d) - 0.03, TCAM.p.clone()]; TCAM.hit.push(v); } // (only some of her points were looked at: the true distance is a little less)
-}
-const _cfn = new THREE.Vector3(), _cfp = new THREE.Vector3(), _cfm = new THREE.Vector3();
-// a part of her that was d away from a place is still further than R while p hasn't come closer by more than that
-function camFar(i, p, R, set) { const F = TCAM.far, f = F[i]; if (set) { if (f) { f[0] = R; f[1].copy(p); } else F[i] = [R, p.clone()]; return false; } return !!f && f[0] - f[1].distanceTo(p) > R; }
-// the parts of her within R of p: [point, how far]. Only the nearest one of all can say p is inside her; seen from behind
-// another part (a chin, from the nape) p lies on the wrong side of it without being inside
-function camParts(p, R) {
-  const s = STEER.skin, L = []; let m = 1e9; for (let i = 0; i < TCAM.hit.length; i++) { if (camFar(i, p, R)) continue; const v = TCAM.hit[i] = s.near(TCAM.hit[i], p), d = s.at(v, _cfp).distanceTo(p); camFar(i, p, d, true); if (!L.some(l => l[0] === v)) L.push([v, d]); if (d < m) m = d; }
-  return L.filter(([v, d]) => d < m + 1e-7 || d <= R && s.at(v, _cfp, _cfm) && _cfp.subVectors(p, _cfp).dot(_cfm) > -0.3 * d);
-}
-const camOut = v => { const J = SUB.geo.attributes.jig?.array; return (BRAID.hide ? 0 : TCAM.hair[v]) + (J ? Math.abs(J[2 * v]) * U.uJigL.value.length() + Math.abs(J[2 * v + 1]) * U.uJigR.value.length() : 0); }; // how far she stands off her skin there
-function camPush(p, r) {
-  const s = STEER.skin; let any = false;
-  for (const [v, d] of camParts(p, r + 0.1)) {
-    s.at(v, _cfp, _cfm); const dn = _cfp.subVectors(p, _cfp).dot(_cfm); if (d > r + 0.07 && dn > -0.3 * d) continue;
-    const H = s.height(v, p, 0.008, _cfn), R = r + 0.002 + camOut(v); if (H < R && (dn < 0 || d < R + 0.03)) { p.addScaledVector(_cfn, Math.min(R - H, 0.25)); any = true; }
-  }
-  if (!poolOn() && p.y < r + 0.002) { p.y = r + 0.002; any = true; } return any;
-}
-// the surface nearest to p, within R: her, the floor or a thing in the room
-const _cfq = new THREE.Vector3(), FLOOR0 = {p: new THREE.Vector3(), q: new THREE.Quaternion()};
-function camSurf(p, R) {
-  const s = STEER.skin; let h = TCAM.sol.surface(p, R), best = h ? h.d : R;
-  if (!poolOn() && p.y < best) { best = p.y; h = {c: new THREE.Vector3(p.x, 0, p.z), d: p.y, n: new THREE.Vector3(0, 1, 0), at: () => FLOOR0}; }
-  for (const [v, d] of camParts(p, best + 0.06)) {
-    if (d > best + 0.06) continue; s.at(v, _cfp); const up = camOut(v);
-    let H = s.height(v, p, 0.008, _cfn) - up; if (d - up > H + 0.02) { H = d - up; _cfn.subVectors(p, _cfp).normalize(); } if (H >= best) continue; best = H; const N = s.n, n = _cfn.clone();
-    h = {c: p.clone().addScaledVector(n, -H), d: H, n, skin: true, at: () => { if (STEER.skin.n !== N) return null; s.xf(v); return {p: s.t.clone(), q: s.r.clone()}; }};
-  }
-  return h;
-}
-// how far off the first surface that way is (or -1): goes along in steps no longer than the free space round it
-function camProbe(dir, max) {
-  const C = TCAM, p = C.p.clone(), keep = C.p; let t = 0, out = -1; C.p = p; for (let i = 0; i < 90 && t < max; i++) { C.sol.frame(p, 0.3); camBody(0.3); const h = camSurf(p, 0.25); if (h && h.d < STAND * C.r * 1.05) { out = t; break; } const l = h ? Math.max(0.015, h.d - STAND * C.r) : 0.25; t += l; p.addScaledVector(dir, l); }
-  C.p = keep; return out;
-}
-const camLook = () => new THREE.Vector3(Math.sin(POV.yaw) * Math.cos(POV.pitch), Math.sin(POV.pitch), Math.cos(POV.yaw) * Math.cos(POV.pitch));
-// L: down onto what it looks at, or straight down when there is nothing there; L again: off
-function camLand() {
-  const C = TCAM; if (!C.on) return; if (C.legs.state !== 'fly') { camOff(); return; }
-  steerSkin(); camGather(); const look = camLook(), dn = new THREE.Vector3(0, -1, 0); if (camProbe(look, 2.5) >= 0) C.legs.down(look); else if (camProbe(dn, 8) >= 0) C.legs.down(dn); else { showHint('Nothing to land on here.', 2000); return; } C.v.set(0, 0, 0); camLandUI();
-}
-function camOff() { const L = TCAM.legs; if (L.state === 'on') TCAM.v.copy(L.n).multiplyScalar(0.45); L.off(); camLandUI(); }
-function camLandUI() { const on = TCAM.legs.state !== 'fly', t = on ? 'Take off' : 'Land'; for (const id of ['camland', 'camlandpad']) { const b = $(id); b.textContent = t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } $('camlandpad').hidden = !TCAM.on; }
-function camView(v) { TCAM.view = v; TCAM.eye.set(0, 0, 0); document.querySelectorAll('[data-camview]').forEach(b => { const on = b.dataset.camview === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
-function camGather() { TCAM.sol.collect(scene, camSolid, SUB.mesh.skeleton); TCAM.t = 0; }
-// put it in front of her, on the side the view was from, as far off as there is room
-function camPlace(from) {
-  const h = bonesObj.head.getWorldPosition(new THREE.Vector3()), d = from.clone().sub(h).setY(0); if (d.lengthSq() < 1e-4) d.set(0, 0, 1); d.normalize(); TCAM.p.copy(h).addScaledVector(d, 0.28); TCAM.v.set(0, 0, 0); camGather(); TCAM.sol.frame(TCAM.p, 1); camBody(0.7); fly(TCAM.p, d.multiplyScalar(0.5), TCAM.r, TCAM.sol, camPush);
-  const a = h.sub(TCAM.p); POV.yaw = Math.atan2(a.x, a.z); POV.pitch = Math.atan2(a.y, Math.hypot(a.x, a.z)); TCAM.root = [ROOT.x, ROOT.z];
-}
-function setCamFly(on) {
-  if (on === TCAM.on || (on && (!SUB.geo || !bonesObj.head))) { $('camflytog').checked = TCAM.on; return; }
-  if (on) { if (ANT.on) setAnt(false); if (POV.on) setPOV(false); }
-  TCAM.on = on; TCAM.legs.reset(); TCAM.eye.set(0, 0, 0); if (on && !TCAM.bot) TCAM.bot = new CamBot(scene); TCAM.bot?.show(false, false); camLandUI(); paint(); syncBodyTab(); $('camflytog').checked = on; $('camflybox').hidden = !on; for (const k of ['e', 'q', ' ']) KEYS[k] = false;
-  const b = $('camflybtn'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
-  if (on) { const from = camera.position.clone(); setPOV(true, 'free'); camera.near = 0.3 * TCAM.r; camera.updateProjectionMatrix(); camPlace(from); steerPad('Camera'); showHint('W A S D or arrows fly, E up, Q down, Shift faster. L lands it and takes off again, O shows it from outside. Drag to look round.', 7500); }
-  else { if (POV.on) setPOV(false); steerPad(steering() ? 'Snake' : ''); }
-}
-function camFlySpeed(v) { TCAM.spd = Math.max(0.03, Math.min(2, v)); $('camflyspeed').value = TCAM.spd; $('camflyspeed-o').textContent = Math.round(TCAM.spd * 100) + ' cm/s'; }
-function stepCamFly(dt) {
-  const C = TCAM, X = STEER.pad; if (!C.on || !bonesObj.head) { setPOV(false); return; }
-  if (Math.hypot(ROOT.x - C.root[0], ROOT.z - C.root[1]) > 1.2) { C.legs.reset(); camLandUI(); camPlace(camera.position); } C.root = [ROOT.x, ROOT.z]; // she is somewhere else now
-  if ((C.t += dt) > 0.4) camGather();
-  const L = C.legs, f = (KEYS.w || KEYS.arrowup ? 1 : 0) - (KEYS.s || KEYS.arrowdown ? 1 : 0) + X.y, s = (KEYS.d || KEYS.arrowright ? 1 : 0) - (KEYS.a || KEYS.arrowleft ? 1 : 0) + X.x, up = (KEYS.e || KEYS[' '] ? 1 : 0) - (KEYS.q ? 1 : 0) + (X.z || 0), out = C.view === 'out';
-  if (L.state !== 'fly' && up > 0 || L.state === 'down' && (f || s)) camOff(); // up takes off; steering breaks a landing off
-  steerSkin(); if (L.state === 'on') POV.yaw += L.ride(C.p); // it goes along with what it stands on
-  const was = C.p.clone(), look = camLook(), right = new THREE.Vector3(-Math.cos(POV.yaw), 0, Math.sin(POV.yaw)), top = right.clone().cross(look), H = STAND * C.r, spd = C.spd * (KEYS.shift ? 2.5 : 1);
-  const want = look.clone().multiplyScalar(f).addScaledVector(right, s); want.y += up; if (want.lengthSq() > 1) want.normalize(); want.multiplyScalar(spd);
-  const flying = L.state === 'fly'; if (flying) { C.v.lerp(want, 1 - Math.exp(-dt * 9)); if (C.v.length() < 1e-4) C.v.set(0, 0, 0); } const go = C.v.clone().multiplyScalar(flying ? dt : 0), R = Math.max(go.length() + 3 * C.r + 0.05, flying ? 0 : 3 * H, L.state === 'down' ? 0.32 : 0, out ? 15 * C.r : 0);
-  C.sol.frame(C.p, R); camBody(R); const env = {surf: camSurf, move: (p, v) => fly(p, v, C.r, C.sol, camPush)};
-  if (flying) {
-    fly(C.p, go, C.r, C.sol, camPush); if (dt > 0 && go.lengthSq() > 0) { const d = C.p.clone().sub(was).divideScalar(dt); if (d.length() < C.v.length()) C.v.lerp(d, 0.5); } // it loses its speed against a wall
-    if (up < 0) { const h = camSurf(C.p, H); if (h && h.n.y > 0.5) { L.down(new THREE.Vector3(0, -1, 0)); C.v.set(0, 0, 0); } } // going down onto something, it lands
-  } else fly(C.p, new THREE.Vector3(), C.r, C.sol, camPush);
-  // on legs it walks at a pace its size allows
-  const ev = L.step(dt, C.p, C.r, {look, top, right, f, s, spd: Math.min(C.spd, 13 * C.r) * (KEYS.shift ? 2.2 : 1)}, env); if (ev) { camLandUI(); if (ev === 'landed') showHint('Landed. W A S D walk, E or L takes off.', 2600); }
-  const h = Math.hypot(C.p.x - ROOT.x, C.p.z - ROOT.z); if (h > 14) { C.p.x = ROOT.x + (C.p.x - ROOT.x) * 14 / h; C.p.z = ROOT.z + (C.p.z - ROOT.z) * 14 / h; } C.p.y = Math.min(C.p.y, 8);
-  camera.up.set(0, 1, 0); let far = 0;
-  if (out) { // from outside: behind and a little above it, nearer where there is no room
-    const e = look.clone().multiplyScalar(-11 * C.r).addScaledVector(top, 4 * C.r); if (C.eye.lengthSq() === 0) C.eye.copy(e); C.eye.lerp(e, 1 - Math.exp(-dt * 12)); const q = C.p.clone(); fly(q, C.eye.clone(), 0.5 * C.r, C.sol, camPush); far = q.distanceTo(C.p); camera.position.copy(q); camera.lookAt(look.clone().multiplyScalar(5 * C.r).add(C.p));
-  } else { camera.position.copy(C.p); camera.lookAt(look.clone().add(C.p)); }
-  C.bot.show(out && far > 2.4 * C.r, out ? far > 2.4 * C.r : L.state !== 'fly'); C.bot.draw(C.p, L, look);
-}
-function initCamFly() {
-  $('camland').addEventListener('click', camLand); $('camlandpad').addEventListener('click', camLand); document.querySelectorAll('[data-camview]').forEach(b => b.addEventListener('click', () => camView(b.dataset.camview)));
-  $('camflytog').addEventListener('change', e => setCamFly(e.target.checked)); $('camflybtn').addEventListener('click', () => setCamFly(!TCAM.on)); $('camflyspeed').addEventListener('input', e => camFlySpeed(+e.target.value));
-  $('camflysize').addEventListener('input', e => { TCAM.r = e.target.value / 2000; $('camflysize-o').textContent = e.target.value + ' mm'; if (TCAM.on) { camera.near = 0.3 * TCAM.r; camera.updateProjectionMatrix(); } });
 }
 function initAnt() {
   const pc = v => Math.round(v * 100) + '%', set = (id, f, o) => $(id).addEventListener('input', e => { f(+e.target.value); $(id + '-o').textContent = o(+e.target.value); });
@@ -11176,7 +11070,6 @@ const _pe1 = new THREE.Vector3(), _pe2 = new THREE.Vector3(), _pf = new THREE.Ve
 function setPOV(on, mode = 'her') {
   if (!SK) return;
   if (on && mode === 'snake' && !SNAKE.on) return;
-  if (TCAM.on && mode !== 'free' && (on || POV.mode === 'free')) { setCamFly(false); if (!on) return; }
   if (ANT.on && mode !== 'ant' && (on || POV.mode === 'ant')) { setAnt(false); if (!on) return; }
   if (on && POV.on) { // switching between her eyes and the snake's
     if (mode === POV.mode) return;
@@ -11190,7 +11083,6 @@ function setPOV(on, mode = 'her') {
   else { const s = POV.saved; if (s) { camera.position.copy(s.p); controls.target.copy(s.t); camera.fov = s.fov; } camera.near = 0.02; controls.enabled = true; hairRoot.visible = true; if (hornGrp) hornGrp.visible = true; }
   camera.updateProjectionMatrix();
   if (on && mode === 'snake') { camera.near = 0.004; camera.updateProjectionMatrix(); showHint("Snake's view: drag to look round, scroll to change the view, press it again to leave", 2600); return; }
-  if (on && mode === 'free') return;
   if (on && mode === 'ant') { camera.near = 0.0012; camera.updateProjectionMatrix(); antView(ANT.view); return; }
   showHint(on ? 'First-person view: drag to look round, scroll to change the view, V to leave' : 'Back to the orbit view', 2200);
 }
@@ -11218,7 +11110,6 @@ function stepSnakePOV(dt) {
 function stepPOV(dt) {
   if (POV.on && POV.mode === 'snake') { stepSnakePOV(dt); return; }
   if (POV.on && POV.mode === 'ant') { stepAntPOV(dt); return; }
-  if (POV.on && POV.mode === 'free') { stepCamFly(dt); return; }
   if (!POV.on || !eyes.length || !bonesObj.head) return;
   const u = SK.pelvis.u;
   _pe1.set(0, 0, 0); for (const e of eyes) _pe1.add(e.getWorldPosition(_pe2)); _pe1.divideScalar(eyes.length);
@@ -11276,7 +11167,7 @@ function useNearest() {
 }
 function stepKeys(dt) {
   if (!SK || world) return;
-  const ar = !steering() && !ANT.on, f = TCAM.on ? 0 : (KEYS.w || ar && KEYS.arrowup ? 1 : 0) - (KEYS.s || ar && KEYS.arrowdown ? 1 : 0), t = TCAM.on ? 0 : (KEYS.a || ar && KEYS.arrowleft ? 1 : 0) - (KEYS.d || ar && KEYS.arrowright ? 1 : 0); // while you steer the snake, the arrows are its
+  const ar = !steering() && !ANT.on, f = (KEYS.w || ar && KEYS.arrowup ? 1 : 0) - (KEYS.s || ar && KEYS.arrowdown ? 1 : 0), t = (KEYS.a || ar && KEYS.arrowleft ? 1 : 0) - (KEYS.d || ar && KEYS.arrowright ? 1 : 0); // while you steer the snake, the arrows are its
   if (poolOn() && ACT.at === 'water') { swimKeys(dt, f, t); return; }
   const u = SK.pelvis.u, jumping = G.motion === 'jump' && time - (MSTART.jump ?? 0) < 1.8;
   if (f || t) { if (ACT.cur || ACT.at) actCancel(); ACT.q = []; AUTOW.on = false; }
@@ -11308,9 +11199,7 @@ function keyDown(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase(); if (!SK) return;
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { KEYS[k] = true; if (k.startsWith('arrow')) e.preventDefault(); return; }
-  if (TCAM.on && (k === 'e' || k === 'q' || k === ' ')) { KEYS[k] = true; e.preventDefault(); return; } // the tiny camera goes up and down
   if (e.repeat) return;
-  if (TCAM.on && k === 'l') { camLand(); return; } if (TCAM.on && k === 'o') { camView(TCAM.view === 'out' ? 'eye' : 'out'); return; }
   if (k === 'v') { setPOV(!POV.on, 'her'); return; }
   if (poolOn() && ACT.at === 'water' && (k === ' ' || k === 'e')) { e.preventDefault(); if (k === 'e') poolGo('climbout'); else { ACT.q = []; ACT.cur = null; actMotion('splashplay'); } return; }
   if (k === ' ') { e.preventDefault(); if (ACT.at === 'bath') return; if (ACT.cur || ACT.at) actCancel(); actMotion('jump'); MSTART.jump = time; return; }
@@ -11325,8 +11214,8 @@ addEventListener('blur', () => { for (const k in KEYS) KEYS[k] = false; });
 stage.addEventListener('pointerdown', e => { if (!POV.on || e.target !== canvas) return; e.stopImmediatePropagation(); POV.drag = {x: e.clientX, y: e.clientY}; canvas.setPointerCapture(e.pointerId); }, true);
 stage.addEventListener('pointermove', e => { if (!POV.on) return; if (POV.drag) { POV.yaw -= (e.clientX - POV.drag.x) * 0.005; POV.pitch = Math.max(-1.3, Math.min(1.3, POV.pitch - (e.clientY - POV.drag.y) * 0.005)); POV.drag = {x: e.clientX, y: e.clientY}; } e.stopImmediatePropagation(); }, true);
 stage.addEventListener('pointerup', e => { if (!POV.on) return; POV.drag = null; e.stopImmediatePropagation(); }, true);
-stage.addEventListener('wheel', e => { if (!POV.on || e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation(); if (POV.mode === 'free') { camFlySpeed(TCAM.spd * (e.deltaY > 0 ? 1 / 1.12 : 1.12)); return; } if (POV.mode === 'ant' && ANT.view !== 'eye') { ANT.d = Math.max(0.5, Math.min(ANT.view === 'wide' ? 4 : 12, ANT.d * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); return; } POV.fov = Math.max(40, Math.min(100, POV.fov + Math.sign(e.deltaY) * 4)); camera.fov = POV.fov; camera.updateProjectionMatrix(); }, {capture: true, passive: false});
-function initPOV() { initAnt(); initCamFly(); $('povbtn')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'her'), 'her')); $('snakepov')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'snake'), 'snake')); $('keyhelp')?.addEventListener('click', () => $('keys').hidden = !$('keys').hidden); }
+stage.addEventListener('wheel', e => { if (!POV.on || e.target !== canvas) return; e.preventDefault(); e.stopImmediatePropagation(); if (POV.mode === 'ant' && ANT.view !== 'eye') { ANT.d = Math.max(0.5, Math.min(ANT.view === 'wide' ? 4 : 12, ANT.d * (e.deltaY > 0 ? 1.12 : 1 / 1.12))); return; } POV.fov = Math.max(40, Math.min(100, POV.fov + Math.sign(e.deltaY) * 4)); camera.fov = POV.fov; camera.updateProjectionMatrix(); }, {capture: true, passive: false});
+function initPOV() { initAnt(); $('povbtn')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'her'), 'her')); $('snakepov')?.addEventListener('click', () => setPOV(!(POV.on && POV.mode === 'snake'), 'snake')); $('keyhelp')?.addEventListener('click', () => $('keys').hidden = !$('keys').hidden); }
 
 // ---- the steamed-up mirror: a film of condensation over the vanity mirror's glass, drawn into a small canvas
 // (white is fog). Her hand wipes it clear where it touches the glass; it fogs over again slowly, faster while the

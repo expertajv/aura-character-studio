@@ -35,7 +35,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .pill:disabled{opacity:.45;cursor:default}
 #hint{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:10px;font-size:14px;max-width:calc(100% - 24px);text-align:center;pointer-events:none}
 #hint[hidden]{display:none}body:has(#snakepad:not([hidden])) #hint{bottom:172px}
-#anthud{position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:13px;pointer-events:none;z-index:3;white-space:nowrap}#anthud[hidden]{display:none}#snakepad{position:absolute;right:52px;bottom:14px;display:grid;grid-template-areas:"t u f" "l s r" "q d e";gap:4px;z-index:3;touch-action:none;user-select:none}#snakepad[hidden]{display:none}#snakepad span{grid-area:t;font-size:12px;align-self:center;text-align:center;color:var(--ink)}#snakepad button{width:46px;height:46px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);font-size:15px;box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:pointer}#snakepad button:active{background:var(--ink);color:var(--bg)}
+#anthud{position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:13px;pointer-events:none;z-index:3;white-space:nowrap}#anthud[hidden]{display:none}#snakepad{position:absolute;right:52px;bottom:14px;display:grid;grid-template-areas:"t u ." "l s r" "q d e";gap:4px;z-index:3;touch-action:none;user-select:none}#snakepad[hidden]{display:none}#snakepad span{grid-area:t;font-size:12px;align-self:center;text-align:center;color:var(--ink)}#snakepad button{width:46px;height:46px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);font-size:15px;box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:pointer}#snakepad button:active{background:var(--ink);color:var(--bg)}
 #revive{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);font-size:16px;padding:10px 22px}
 .dmgnum{position:absolute;pointer-events:none;font:800 18px/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,.6);animation:dmgup 1s ease-out forwards;transform:translate(-50%,-50%)}
 .dmgnum.crit{color:#ffd34d;font-size:24px}
@@ -459,21 +459,12 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <label class="ctl">Ant speed <input type="range" id="antspeed" min="0.2" max="3" step="0.1" value="1"><output id="antspeed-o">100%</output></label>
       <div class="acts"><button class="pill on" data-antview="wide" title="See the ant from outside, with half a metre of her in view" aria-pressed="true">Wide view</button><button class="pill" data-antview="close" title="Ride just behind the ant" aria-pressed="false">Behind the ant</button><button class="pill" data-antview="eye" title="Look out of the ant's own eyes" aria-pressed="false">Ant's eyes</button></div>
       </div></div>
-      <h2>Tiny camera</h2>
-      <div class="stack">
-      <label class="ctl" title="Fly a tiny camera anywhere; it slides along her and the things in the room and never goes through them"><input type="checkbox" id="camflytog"> Fly a tiny camera</label>
-      <div id="camflybox" class="stack" hidden>
-      <label class="ctl">Camera size <input type="range" id="camflysize" min="8" max="80" step="2" value="20"><output id="camflysize-o">20 mm</output></label>
-      <label class="ctl">Camera speed <input type="range" id="camflyspeed" min="0.03" max="2" step="0.01" value="0.35"><output id="camflyspeed-o">35 cm/s</output></label>
-      <div class="acts"><button class="pill" id="camland" title="Land on what the camera looks at, or straight below it. Lands on the floor, walls, furniture and on her" aria-pressed="false">Land</button><button class="pill on" data-camview="eye" title="Look through the tiny camera" aria-pressed="true">Through the camera</button><button class="pill" data-camview="out" title="See the tiny camera and its legs" aria-pressed="false">From outside</button></div>
-      </div></div>
       <h2>Settings</h2>
       <div class="stack">
       <label class="ctl" title="She hovers in the air, so her feet never need to meet the floor"><input type="checkbox" id="floattog"> Float in air</label>
       <label class="ctl" title="Low: lighter hair, shadows and resolution for slower computers and phones. High: the usual. Ultra: smoothest body, sharpest shadows and finest skin, for a strong computer. Drops a step by itself if it gets slow.">Quality <select id="qualsel"><option value="low">Low (fast)</option><option value="high">High</option><option value="ultra">Ultra (smoothest)</option></select></label><input type="checkbox" id="perftog" hidden>
       <label class="ctl" title="Power-up, transformation and hit sounds"><input type="checkbox" id="sndtog" checked> Sound</label>
       <label class="ctl">Volume <input type="range" id="sndvol" min="0" max="1" step="0.01" value="0.6"><output id="sndvol-o">60%</output></label>
-      <label class="ctl" title="Wear the base layer or take it off completely"><input type="checkbox" id="baseon" checked> Base layer</label>
       <label class="ctl" title="Gusts of wind that come and go, lifting skirts, dresses and her hair"><input type="checkbox" id="breeze"> Breeze</label>
       <label class="ctl">Wind strength <input type="range" id="wind" min="0" max="1.5" step="0.01" value="0"><output id="wind-o">0%</output></label>
       <label class="ctl physonly" hidden><input type="checkbox" id="hold" checked style="width:20px;height:20px"> Hold upright</label>
@@ -489,12 +480,13 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
   </aside>
   <main id="stage">
     <canvas id="view" aria-label="3D view of the character. Drag to orbit, scroll to zoom, click a part to select it."></canvas>
-    <div id="keys" hidden><b>Keyboard</b><br>W A S D / arrows: walk and turn · Shift: run<br>Space: jump · C: sit · X: lie down · R: roll over · Q: stand<br>E: use what is nearest · V: first-person view<br>Tiny camera: W A S D / arrows fly · E up · Q down · Shift faster · L land / take off · O see it from outside<br>1 shower · 2 bath · 3 wash face · 4 mirror · 5 dry off · 6 bath edge · 7 full mirror · 0 centre</div>
+    <div id="keys" hidden><b>Keyboard</b><br>W A S D / arrows: walk and turn · Shift: run<br>Space: jump · C: sit · X: lie down · R: roll over · Q: stand<br>E: use what is nearest · V: first-person view<br>1 shower · 2 bath · 3 wash face · 4 mirror · 5 dry off · 6 bath edge · 7 full mirror · 0 centre</div>
     <div id="loading">Loading the body…</div>
     <div id="viewbar">
       <button class="pill" id="undo" disabled>Undo</button>
       <button class="pill" id="redo" disabled>Redo</button>
       <div class="pill zoomctl" role="group" aria-label="Zoom"><button id="zoomin" aria-label="Zoom in">+</button><input type="range" id="zoomr" min="0" max="1" step="0.001" value="0.5" aria-label="Zoom" aria-orientation="vertical"><button id="zoomout" aria-label="Zoom out">−</button></div>
+      <label class="pill tiltck" title="Base layer on or off"><input type="checkbox" id="baseon" checked> Base layer</label>
       <label class="pill tiltck" title="Loop the pelvic tilt slider from one end to the other"><input type="checkbox" id="tiltloop"> Tilt loop</label>
       <label class="pill tiltck" title="Her voice: spoken lines, whispers, giggles and laughs (uses the sound volume)"><input type="checkbox" id="voicetog"> Her voice</label>
       <label class="pill tiltck" title="She keeps talking to you: flirty whispers, teasing and sweet lines, every few seconds (needs Her voice on)"><input type="checkbox" id="talktog"> Flirty talk</label>
@@ -506,11 +498,10 @@ label.sel{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}la
       <button class="pill" id="fullview" title="Frame her whole body (F)">Full view</button>
       <button class="pill" id="fullscreen" title="Full screen (Esc to leave)">Full screen</button>
       <button class="pill" id="povbtn" title="See through her eyes (V)" aria-pressed="false">POV</button>
-      <button class="pill" id="camflybtn" title="Fly a tiny camera anywhere" aria-pressed="false">Tiny camera</button>
       <button class="pill" id="keyhelp" title="Keyboard controls">Keys</button>
     </div>
     <div id="anthud" aria-live="polite" hidden></div>
-    <div id="snakepad" role="group" aria-label="Steer the snake" hidden><span>Snake</span><button data-sd="0,1" style="grid-area:u" aria-label="Up">▲</button><button data-sd="-1,0" style="grid-area:l" aria-label="Left">◀</button><button data-sd="0,0" style="grid-area:s" aria-label="Stop">■</button><button data-sd="1,0" style="grid-area:r" aria-label="Right">▶</button><button data-sd="0,-1" style="grid-area:d" aria-label="Down">▼</button><button data-sd="0,0,-1" data-rise style="grid-area:q" aria-label="Lower" title="Lower" hidden>−</button><button data-sd="0,0,1" data-rise style="grid-area:e" aria-label="Higher" title="Higher" hidden>+</button><button id="camlandpad" style="grid-area:f;font-size:12px" aria-pressed="false" hidden>Land</button></div>
+    <div id="snakepad" role="group" aria-label="Steer the snake" hidden><span>Snake</span><button data-sd="0,1" style="grid-area:u" aria-label="Up">▲</button><button data-sd="-1,0" style="grid-area:l" aria-label="Left">◀</button><button data-sd="0,0" style="grid-area:s" aria-label="Stop">■</button><button data-sd="1,0" style="grid-area:r" aria-label="Right">▶</button><button data-sd="0,-1" style="grid-area:d" aria-label="Down">▼</button></div>
     <div id="hint" hidden></div>
     <button class="edgebtn" id="hideL" title="Hide or show the left panel ([)" aria-pressed="false">&#8249;</button>
     <button class="edgebtn" id="hideR" title="Hide or show the right panel (])" aria-pressed="false">&#8250;</button>
