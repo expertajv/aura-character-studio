@@ -8354,7 +8354,7 @@ function restore(j) {
   S = JSON.parse(j); save();
   if (sel?.kind === 'att' && !S.att.some(a => a.id === sel.id)) sel = null;
   eyeMat.map.dispose(); eyeMat.map = eyeTexture(S.p.eyes); eyeMat.needsUpdate = true;
-  syncBodyTab(); requestLive(); requestBuild('full');
+  paint(); syncBodyTab(); requestLive(); requestBuild('full');
 }
 function undo() { if (hi > 0) { hi--; restore(hist[hi]); updateUndo(); } }
 function redo() { if (hi < hist.length - 1) { hi++; restore(hist[hi]); updateUndo(); } }
